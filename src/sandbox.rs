@@ -374,9 +374,8 @@ pub fn snapshot(
             bail!("{name} looks like a credential file; refusing to send it to models");
         }
         mkdir(dst)?;
-        if screen(&root, &name, &mut hits)? {
-            copy(&root, &dst.join(&name))?;
-            files.push((name.clone(), sha256_hex(&std::fs::read(dst.join(&name))?)));
+        if let Some(h) = take(&root, &dst.join(&name), &name, &mut hits)? {
+            files.push((name.clone(), h));
         }
     } else {
         let exclude = exclude.canonicalize()?;
@@ -499,8 +498,13 @@ fn mkdir(p: &Path) -> Result<()> {
 }
 
 fn copy(from: &Path, to: &Path) -> Result<()> {
+    write_as(from, to, &std::fs::read(from)?)
+}
+
+/// Writes `b` to `to` with `from`'s executable bit.
+fn write_as(from: &Path, to: &Path, b: &[u8]) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
-    std::fs::copy(from, to)?;
+    std::fs::write(to, b)?;
     let exec = std::fs::metadata(from)?.permissions().mode() & 0o111 != 0;
     std::fs::set_permissions(
         to,
@@ -558,26 +562,25 @@ fn copy_tree(root: &Path, dir: &Path, dst: &Path, files: &mut Vec<(String, Strin
             mkdir(&dst.join(&rel))?;
             copy_tree(root, &p, dst, files)?;
         } else {
-            copy(&p, &dst.join(&rel))?;
-            files.push((rel, sha256_hex(&std::fs::read(&p)?)));
+            let h = take(&p, &dst.join(&rel), &rel, &mut None)?.unwrap_or_default();
+            files.push((rel, h));
         }
     }
     Ok(())
 }
 
-/// False, and the file noted in `hits`, when screening is on and it holds a credential.
-fn screen(p: &Path, rel: &str, hits: &mut Option<Vec<String>>) -> Result<bool> {
-    let Some(hits) = hits else {
-        return Ok(true);
-    };
+/// Copies `p` to `to` from one read, so the bytes screened are the bytes written. None, and the
+/// file noted in `hits`, when screening is on and it holds a credential; else the copy's hash.
+fn take(p: &Path, to: &Path, rel: &str, hits: &mut Option<Vec<String>>) -> Result<Option<String>> {
     let b = std::fs::read(p)?;
-    match token(&String::from_utf8_lossy(&b)) {
-        Some(k) => {
+    if let Some(hits) = hits {
+        if let Some(k) = token(&String::from_utf8_lossy(&b)) {
             hits.push(format!("{rel} ({k})"));
-            Ok(false)
+            return Ok(None);
         }
-        None => Ok(true),
     }
+    write_as(p, to, &b)?;
+    Ok(Some(sha256_hex(&b)))
 }
 
 fn walk(
@@ -618,10 +621,8 @@ fn walk(
         if p.is_dir() {
             mkdir(&dst.join(&rel))?;
             walk(root, &p, dst, exclude, files, skipped, hits)?;
-        } else if screen(&p, &rel, hits)? {
-            let to = dst.join(&rel);
-            copy(&p, &to)?;
-            files.push((rel, sha256_hex(&std::fs::read(&to)?)));
+        } else if let Some(h) = take(&p, &dst.join(&rel), &rel, hits)? {
+            files.push((rel, h));
         }
     }
     Ok(())
