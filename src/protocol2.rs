@@ -14,6 +14,7 @@ use crate::sandbox::{self, Run, Verdict};
 use crate::trace::{Tracer, sha256_hex};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
+use std::os::unix::fs::PermissionsExt;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -225,7 +226,8 @@ fn materialize(src: &Path, files: &[(String, String)], s: &Site, dst: &Path) -> 
             b
         };
         std::fs::write(&to, b)?;
-        sandbox::chmod(&to, 0o644)?;
+        let exec = std::fs::metadata(src.join(p))?.permissions().mode() & 0o111 != 0;
+        sandbox::chmod(&to, if exec { 0o755 } else { 0o644 })?;
     }
     Ok(())
 }
