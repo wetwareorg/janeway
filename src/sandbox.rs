@@ -425,7 +425,24 @@ pub fn token(text: &str) -> Option<&'static str> {
             from = start;
         }
     }
-    if text.contains("-----BEGIN") && text.contains("PRIVATE KEY-----") {
+    // A PEM header followed by key material, not just the words (a detector like this one has those).
+    let pem = text.match_indices("-----BEGIN ").any(|(i, m)| {
+        let rest = &text[i + m.len()..];
+        let Some(end) = rest.find("-----") else {
+            return false;
+        };
+        let label = &rest[..end];
+        let body = rest[end + 5..].trim_start_matches('\r');
+        label.ends_with("PRIVATE KEY")
+            && label.bytes().all(|c| c.is_ascii_uppercase() || c == b' ')
+            && body.strip_prefix('\n').is_some_and(|b| {
+                b.bytes()
+                    .take_while(|c| c.is_ascii_alphanumeric() || b"+/=".contains(c))
+                    .count()
+                    >= 40
+            })
+    });
+    if pem {
         return Some("private key");
     }
     None
@@ -580,10 +597,15 @@ mod tests {
             token(&format!("t=ghp_{}", "a1".repeat(18))),
             Some("GitHub token")
         );
-        assert_eq!(
-            token("-----BEGIN OPENSSH PRIVATE KEY-----"),
-            Some("private key")
+        let pem = format!(
+            "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n",
+            "b3Bl".repeat(16)
         );
+        assert_eq!(token(&pem), Some("private key"));
+        assert_eq!(token("-----BEGIN OPENSSH PRIVATE KEY-----"), None);
+        for src in [include_str!("sandbox.rs"), include_str!("main.rs")] {
+            assert_eq!(token(src), None);
+        }
         assert_eq!(token("def encode(s): return s"), None);
         for n in [
             "credentials.json",
