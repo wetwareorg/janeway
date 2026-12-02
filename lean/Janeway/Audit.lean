@@ -61,6 +61,13 @@ def audit (dir : System.FilePath) : IO (String × Nat × List (String × Nat)) :
     if (← fileHash (dir / "src" / p)) != str f "sha256" then fail s!"src/{p} does not match the trace"
     manifest := manifest ++ s!"{str f "sha256"}  {p}\n"
   if Sha256.hashString manifest != str run "src" then fail "SRC manifest does not match the trace"
+  let srcDir := dir / "src"
+  let pre := srcDir.toString ++ "/"
+  let mut onDisk : Array String := #[]
+  for p in ← srcDir.walkDir do
+    if !(← p.isDir) then onDisk := onDisk.push (p.toString.drop pre.length).toString
+  let listed := (of "file").map (str · "path")
+  if onDisk.qsort (· < ·) != listed.qsort (· < ·) then fail "src/ holds files the trace does not list"
   let mut outs : List (String × Outcome) := []
   for k in of "check" do
     let id := str k "id"

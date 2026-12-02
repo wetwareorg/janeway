@@ -455,6 +455,19 @@ pub fn render_md(s: &Value, head: &str) -> String {
 }
 
 /// Re-derives a run from its directory: the chain, file hashes, pins, outcomes, statuses and SPEC*.
+fn list_files(root: &Path, rel: &Path, out: &mut Vec<String>) -> Result<()> {
+    for e in std::fs::read_dir(root.join(rel))? {
+        let e = e?;
+        let r = rel.join(e.file_name());
+        if e.file_type()?.is_dir() {
+            list_files(root, &r, out)?;
+        } else {
+            out.push(r.to_string_lossy().to_string());
+        }
+    }
+    Ok(())
+}
+
 /// A trace path must stay inside the run bundle.
 fn contained(p: &str) -> Result<()> {
     let ok = !p.is_empty()
@@ -488,6 +501,16 @@ pub fn audit(dir: &Path) -> Result<Value> {
             bail!("src/{p} does not match the trace");
         }
         manifest.push_str(&format!("{}  {p}\n", f["sha256"].as_str().unwrap()));
+    }
+    let mut on_disk = Vec::new();
+    list_files(&dir.join("src"), Path::new(""), &mut on_disk)?;
+    on_disk.sort();
+    let mut listed: Vec<String> = get("file")
+        .map(|f| f["path"].as_str().unwrap().to_string())
+        .collect();
+    listed.sort();
+    if on_disk != listed {
+        bail!("src/ holds files the trace does not list");
     }
     if run["src"] != sha256_hex(manifest.as_bytes()) {
         bail!("SRC manifest does not match the trace");
