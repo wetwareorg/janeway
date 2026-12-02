@@ -71,6 +71,8 @@ def filesUnder (d : System.FilePath) : IO (Array String) := do
   let pre := d.toString ++ "/"
   let mut out := #[]
   for p in ← d.walkDir do
+    if (← p.symlinkMetadata).type == .symlink then
+      throw (IO.userError s!"{p} is a symlink; a bundle must hold its own files")
     if !(← p.isDir) then out := out.push (p.toString.drop pre.length).toString
   return out.qsort (· < ·)
 

@@ -494,6 +494,12 @@ pub(crate) fn list_files(root: &Path, rel: &Path, out: &mut Vec<String>) -> Resu
     for e in std::fs::read_dir(root.join(rel))? {
         let e = e?;
         let r = rel.join(e.file_name());
+        if e.file_type()?.is_symlink() {
+            bail!(
+                "{} is a symlink; a bundle must hold its own files",
+                r.display()
+            );
+        }
         if e.file_type()?.is_dir() {
             list_files(root, &r, out)?;
         } else {
