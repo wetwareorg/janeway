@@ -187,10 +187,15 @@ def Tk.tail(ts: List<&2, Tk>) -> List<&2, Tk>:
     case h <> r:
       r
 
-def Tk.drop3(ts: List<&2, Tk>) -> List<&2, Tk>:
-  Tk.tail(Tk.tail(Tk.tail(ts)))
+# The tokens a quantifier body is read from: none unless a quantifier opens,
+# so "(" never reads ahead into its own contents (the backends are eager).
+def Tk.body(ts: List<&2, Tk>) -> List<&2, Tk>:
+  match ts:
+    case KQ{q} <> KVar{d} <> KDot{} <> r:
+      r
+    case _:
+      []
 
-# the tokens after a read, less the one that follows it
 def Res.after(x: Res) -> List<&2, Tk>:
   match x:
     case RF{f, r}:
@@ -326,7 +331,7 @@ def read(n: Nat, md: Md, +ts: List<&2, Tk>) -> Res:
               Rd.not(read(m, MF{}, r))
             case KLp{} <> +r:
               +x = read(m, MF{}, r)
-              Rd.lp(Tk.q_head(r), read(m, MF{}, Tk.drop3(r)), x, read(m, MF{}, Res.after(x)))
+              Rd.lp(Tk.q_head(r), read(m, MF{}, Tk.body(r)), x, read(m, MF{}, Res.after(x)))
             case _:
               +x = read(m, MT{}, ts)
               Rd.atom(x, Res.cmp(x), read(m, MT{}, Res.after(x)))
@@ -361,7 +366,7 @@ def read_top.go(q: Maybe<Qn>, z: Res, x: Res, y: Res) -> Maybe<Fm>:
 # read_top(n, ts): the canon tokens ts back to a formula
 def read_top(+n: Nat, +ts: List<&2, Tk>) -> Maybe<Fm>:
   +x = read(n, MF{}, ts)
-  read_top.go(Tk.q_head(ts), read(n, MF{}, Tk.drop3(ts)), x, read(n, MF{}, Res.after(x)))
+  read_top.go(Tk.q_head(ts), read(n, MF{}, Tk.body(ts)), x, read(n, MF{}, Res.after(x)))
 
 # Fuel
 # ----

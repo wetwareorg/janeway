@@ -343,13 +343,13 @@ def qh_pf(f, d, acc):
       {==}
 
 def lf.n1(+k: Nat, +r: List<&2, F.Tk>, c: Maybe<F.Qn>) -> F.Res:
-  F.Rd.not(F.Rd.lp(c, F.read(k, F.MF{}, F.Tk.drop3(r)), F.read(k, F.MF{}, r), F.read(k, F.MF{}, F.Res.after(F.read(k, F.MF{}, r)))))
+  F.Rd.not(F.Rd.lp(c, F.read(k, F.MF{}, F.Tk.body(r)), F.read(k, F.MF{}, r), F.read(k, F.MF{}, F.Res.after(F.read(k, F.MF{}, r)))))
 
 def lf.n2(+k: Nat, +y: F.Res) -> F.Res:
   F.Rd.not(F.Rd.par(y, F.read(k, F.MF{}, F.Res.after(y))))
 
 def lf.b1(+k: Nat, +r: List<&2, F.Tk>, c: Maybe<F.Qn>) -> F.Res:
-  F.Rd.lp(c, F.read(k, F.MF{}, F.Tk.drop3(r)), F.read(k, F.MF{}, r), F.read(k, F.MF{}, F.Res.after(F.read(k, F.MF{}, r))))
+  F.Rd.lp(c, F.read(k, F.MF{}, F.Tk.body(r)), F.read(k, F.MF{}, r), F.read(k, F.MF{}, F.Res.after(F.read(k, F.MF{}, r))))
 
 def lf.b2(+k: Nat, +y: F.Res) -> F.Res:
   F.Rd.par(y, F.read(k, F.MF{}, F.Res.after(y)))
@@ -492,7 +492,7 @@ def lf(f, d, n, rest, h, hl, hc):
           Equal.cong(F.Res, F.Res, y => F.Rd.qu(q, y), F.read(m, F.MF{}, F.pf(b, 1n+d, F.KRp{} <> rest)), F.RF{b, F.KRp{} <> rest}, lf(b, 1n+d, m, F.KRp{} <> rest, h, {==}, {==}))
 
 def ct.one(+n: Nat, +ts: List<&2, F.Tk>, c: Maybe<F.Qn>) -> Maybe<F.Fm>:
-  F.read_top.go(c, F.read(n, F.MF{}, F.Tk.drop3(ts)), F.read(n, F.MF{}, ts), F.read(n, F.MF{}, F.Res.after(F.read(n, F.MF{}, ts))))
+  F.read_top.go(c, F.read(n, F.MF{}, F.Tk.body(ts)), F.read(n, F.MF{}, ts), F.read(n, F.MF{}, F.Res.after(F.read(n, F.MF{}, ts))))
 
 def ct.two(+n: Nat, +y: F.Res) -> Maybe<F.Fm>:
   F.read_top.f(y, F.read(n, F.MF{}, F.Res.after(y)))
