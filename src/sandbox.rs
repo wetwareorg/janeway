@@ -348,6 +348,24 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Credential files are left out of the snapshot, so they never reach a model, a sandbox or a committed run.
+fn secret(name: &str) -> bool {
+    name == ".env"
+        || name.starts_with(".env.")
+        || [
+            ".netrc",
+            ".npmrc",
+            ".pypirc",
+            "id_rsa",
+            "id_ecdsa",
+            "id_ed25519",
+        ]
+        .contains(&name)
+        || [".pem", ".key", ".p12", ".pfx"]
+            .iter()
+            .any(|e| name.ends_with(e))
+}
+
 fn walk(
     root: &Path,
     dir: &Path,
@@ -361,7 +379,11 @@ fn walk(
     entries.sort();
     for p in entries {
         let name = p.file_name().unwrap().to_string_lossy().to_string();
-        if SKIP.contains(&name.as_str()) || p.is_symlink() || p.starts_with(exclude) {
+        if SKIP.contains(&name.as_str())
+            || secret(&name)
+            || p.is_symlink()
+            || p.starts_with(exclude)
+        {
             continue;
         }
         if p.is_dir() {
