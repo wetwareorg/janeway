@@ -195,7 +195,8 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     let got := match (spec.getObjValD key).getArr? with | .ok a => a | .error _ => #[]
     if got.map (fld · "id") != want.map (fld · "id") then fail s!"SPEC* section {key} does not list exactly the {st} claims"
     for (g, w) in got.zip want do
-      if fld g "nl" != fld w "nl" || fld g "fol" != fld w "canon" then fail s!"SPEC* changes claim {str w "id"} from what was tested"
+      let tested := match w.getObjValD "canon" with | .null => fld w "fol" | c => c.compress
+      if fld g "nl" != fld w "nl" || fld g "fol" != tested then fail s!"SPEC* changes claim {str w "id"} from what was tested"
   if nat fin "claims" != some claims.size || nat fin "checks" != some checks.size || nat fin "corroborated" != some corr then
     fail "the end event miscounts"
   return (head, evs.size, counts)
