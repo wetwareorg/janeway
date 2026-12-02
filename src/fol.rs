@@ -148,6 +148,18 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
                         'n' => '\n',
                         't' => '\t',
                         'r' => '\r',
+                        'b' => '\u{8}',
+                        'f' => '\u{c}',
+                        'u' => {
+                            let hex: String = c.iter().skip(i + 1).take(4).collect();
+                            let ch = u32::from_str_radix(&hex, 16)
+                                .ok()
+                                .filter(|_| hex.len() == 4)
+                                .and_then(char::from_u32)
+                                .ok_or_else(|| format!("bad escape \\u{hex}"))?;
+                            i += 4;
+                            ch
+                        }
                         x => x,
                     });
                 } else {
@@ -610,6 +622,9 @@ mod tests {
         let b = parse("∀ t. decode(encode(t)) = t").unwrap();
         assert_eq!(canon(&a), canon(&b));
         assert_eq!(canon(&a), "forall x0. decode(encode(x0)) = x0");
+        let z = parse("P(\"a\\u0000b\\fc\")").unwrap();
+        assert_eq!(canon(&z), "P(\"a\\u0000b\\fc\")");
+        assert_eq!(parse(&canon(&z)).unwrap(), z);
         let c = parse("forall s. P(s, x0)").unwrap();
         assert_eq!(canon(&c), "forall x_0. P(x_0, x0)");
         assert_eq!(parse(&canon(&c)).unwrap(), c);
