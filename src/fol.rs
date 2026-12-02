@@ -399,49 +399,88 @@ pub fn parse(s: &str) -> Result<F, String> {
     Ok(f)
 }
 
-fn term_str(t: &Term) -> String {
+fn term_str(t: &Term, x: &str) -> String {
     match t {
-        Term::Var(d) => format!("x{d}"),
+        Term::Var(d) => format!("{x}{d}"),
         Term::Sym(s) | Term::Num(s) => s.clone(),
         Term::Str(s) => serde_json::to_string(s).unwrap(),
         Term::App(f, a) => format!(
             "{f}({})",
-            a.iter().map(term_str).collect::<Vec<_>>().join(", ")
+            a.iter().map(|t| term_str(t, x)).collect::<Vec<_>>().join(", ")
         ),
     }
 }
 
-fn render(f: &F, depth: usize) -> String {
+fn render(f: &F, depth: usize, x: &str) -> String {
     let bin = |a: &F, op: &str, b: &F, da: usize, db: usize| {
-        format!("({} {op} {})", render(a, da), render(b, db))
+        format!("({} {op} {})", render(a, da, x), render(b, db, x))
     };
     match f {
         F::True => "true".into(),
         F::False => "false".into(),
         F::Pred(p, a) if CMP.contains(&p.as_str()) && a.len() == 2 => {
-            format!("{} {p} {}", term_str(&a[0]), term_str(&a[1]))
+            format!("{} {p} {}", term_str(&a[0], x), term_str(&a[1], x))
         }
         F::Pred(p, a) if a.is_empty() => p.clone(),
         F::Pred(p, a) => format!(
             "{p}({})",
-            a.iter().map(term_str).collect::<Vec<_>>().join(", ")
+            a.iter().map(|t| term_str(t, x)).collect::<Vec<_>>().join(", ")
         ),
         F::Not(g) => match **g {
-            F::Pred(ref p, _) if CMP.contains(&p.as_str()) => format!("~({})", render(g, depth)),
-            _ => format!("~{}", render(g, depth)),
+            F::Pred(ref p, _) if CMP.contains(&p.as_str()) => format!("~({})", render(g, depth, x)),
+            _ => format!("~{}", render(g, depth, x)),
         },
         F::And(a, b) => bin(a, "&", b, depth, depth),
         F::Or(a, b) => bin(a, "|", b, depth, depth),
         F::Implies(a, b) => bin(a, "->", b, depth, depth),
         F::Iff(a, b) => bin(a, "<->", b, depth, depth),
-        F::Forall(b) => format!("(forall x{depth}. {})", render(b, depth + 1)),
-        F::Exists(b) => format!("(exists x{depth}. {})", render(b, depth + 1)),
+        F::Forall(b) => format!("(forall {x}{depth}. {})", render(b, depth + 1, x)),
+        F::Exists(b) => format!("(exists {x}{depth}. {})", render(b, depth + 1, x)),
+    }
+}
+
+/// Binder prefix: `x`, extended with `_` until no constant looks like `<prefix><digits>`.
+fn binder(f: &F) -> String {
+    let mut names = Vec::new();
+    collect_names(f, &mut names);
+    let mut x = "x".to_string();
+    while names.iter().any(|n| {
+        n.strip_prefix(x.as_str())
+            .is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
+    }) {
+        x.push('_');
+    }
+    x
+}
+
+fn collect_names(f: &F, out: &mut Vec<String>) {
+    fn term(t: &Term, out: &mut Vec<String>) {
+        match t {
+            Term::Sym(n) => out.push(n.clone()),
+            Term::App(n, a) => {
+                out.push(n.clone());
+                a.iter().for_each(|t| term(t, out));
+            }
+            _ => {}
+        }
+    }
+    match f {
+        F::True | F::False => {}
+        F::Pred(p, a) => {
+            out.push(p.clone());
+            a.iter().for_each(|t| term(t, out));
+        }
+        F::Not(g) | F::Forall(g) | F::Exists(g) => collect_names(g, out),
+        F::And(a, b) | F::Or(a, b) | F::Implies(a, b) | F::Iff(a, b) => {
+            collect_names(a, out);
+            collect_names(b, out);
+        }
     }
 }
 
 /// Canonical text: bound variables renamed by depth, binary connectives and quantifiers parenthesised.
 pub fn canon(f: &F) -> String {
-    let s = render(f, 0);
+    let s = render(f, 0, &binder(f));
     if s.starts_with('(') && s.ends_with(')') && balanced_inner(&s) {
         s[1..s.len() - 1].to_string()
     } else {
@@ -513,32 +552,36 @@ pub fn signature(f: &F, out: &mut BTreeMap<String, (String, usize)>) -> Result<(
 /// Leaves (variables, constants, numbers, strings, 0-ary predicates, true, false) are the basic
 /// building blocks; each compound object costs one join.
 pub fn compounds(f: &F, depth: usize, out: &mut Vec<String>) {
-    fn term(t: &Term, out: &mut Vec<String>) {
+    walk_compounds(f, depth, &binder(f), out)
+}
+
+fn walk_compounds(f: &F, depth: usize, x: &str, out: &mut Vec<String>) {
+    fn term(t: &Term, x: &str, out: &mut Vec<String>) {
         if let Term::App(_, a) = t {
-            out.push(term_str(t));
-            a.iter().for_each(|x| term(x, out));
+            out.push(term_str(t, x));
+            a.iter().for_each(|t| term(t, x, out));
         }
     }
     match f {
         F::True | F::False => {}
         F::Pred(_, a) => {
             if !a.is_empty() {
-                out.push(render(f, depth));
-                a.iter().for_each(|x| term(x, out));
+                out.push(render(f, depth, x));
+                a.iter().for_each(|t| term(t, x, out));
             }
         }
         F::Not(g) => {
-            out.push(render(f, depth));
-            compounds(g, depth, out);
+            out.push(render(f, depth, x));
+            walk_compounds(g, depth, x, out);
         }
         F::Forall(g) | F::Exists(g) => {
-            out.push(render(f, depth));
-            compounds(g, depth + 1, out);
+            out.push(render(f, depth, x));
+            walk_compounds(g, depth + 1, x, out);
         }
         F::And(a, b) | F::Or(a, b) | F::Implies(a, b) | F::Iff(a, b) => {
-            out.push(render(f, depth));
-            compounds(a, depth, out);
-            compounds(b, depth, out);
+            out.push(render(f, depth, x));
+            walk_compounds(a, depth, x, out);
+            walk_compounds(b, depth, x, out);
         }
     }
 }
@@ -561,6 +604,9 @@ mod tests {
         let b = parse("∀ t. decode(encode(t)) = t").unwrap();
         assert_eq!(canon(&a), canon(&b));
         assert_eq!(canon(&a), "forall x0. decode(encode(x0)) = x0");
+        let c = parse("forall s. P(s, x0)").unwrap();
+        assert_eq!(canon(&c), "forall x_0. P(x_0, x0)");
+        assert_eq!(parse(&canon(&c)).unwrap(), c);
     }
 
     #[test]
