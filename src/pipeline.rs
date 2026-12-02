@@ -100,6 +100,16 @@ pub struct Config {
     pub max_claims: usize,
 }
 
+/// Parses a claim and checks its symbols against the signature of the claims before it.
+fn parse_claim(f: &str, sig: &mut BTreeMap<String, (String, usize)>) -> Result<fol::F, String> {
+    fol::parse(f).and_then(|p| {
+        let mut s = sig.clone();
+        fol::signature(&p, &mut s)?;
+        *sig = s;
+        Ok(p)
+    })
+}
+
 pub fn run(cfg: Config) -> Result<Value> {
     let out = &cfg.out;
     if out.join("trace.txt").exists() {
@@ -149,12 +159,7 @@ pub fn run(cfg: Config) -> Result<Value> {
     {
         let id = unique(snake(&str_of(c, "id")), &mut seen);
         let (nl, f) = (str_of(c, "nl"), str_of(c, "fol"));
-        let parsed = fol::parse(&f).and_then(|p| {
-            let mut s = sig.clone();
-            fol::signature(&p, &mut s)?;
-            sig = s;
-            Ok(p)
-        });
+        let parsed = parse_claim(&f, &mut sig);
         let (canon, error, assembly) = match &parsed {
             Ok(p) => (Some(fol::canon(p)), None, fol::assembly_index(p)),
             Err(e) => (None, Some(e.clone()), 0),
@@ -498,10 +503,11 @@ pub fn audit(dir: &Path) -> Result<Value> {
             .push(o);
     }
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut sig = BTreeMap::new();
     for c in get("claim") {
         let id = c["id"].as_str().unwrap();
         let wf = c["well_formed"].as_bool().unwrap_or(false);
-        if wf != fol::parse(c["fol"].as_str().unwrap_or("")).is_ok() {
+        if wf != parse_claim(c["fol"].as_str().unwrap_or(""), &mut sig).is_ok() {
             bail!("claim {id}: well_formed disagrees with the parser");
         }
         let fz = get("critique")
