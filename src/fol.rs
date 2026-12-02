@@ -406,7 +406,10 @@ fn term_str(t: &Term, x: &str) -> String {
         Term::Str(s) => serde_json::to_string(s).unwrap(),
         Term::App(f, a) => format!(
             "{f}({})",
-            a.iter().map(|t| term_str(t, x)).collect::<Vec<_>>().join(", ")
+            a.iter()
+                .map(|t| term_str(t, x))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
     }
 }
@@ -424,7 +427,10 @@ fn render(f: &F, depth: usize, x: &str) -> String {
         F::Pred(p, a) if a.is_empty() => p.clone(),
         F::Pred(p, a) => format!(
             "{p}({})",
-            a.iter().map(|t| term_str(t, x)).collect::<Vec<_>>().join(", ")
+            a.iter()
+                .map(|t| term_str(t, x))
+                .collect::<Vec<_>>()
+                .join(", ")
         ),
         F::Not(g) => match **g {
             F::Pred(ref p, _) if CMP.contains(&p.as_str()) => format!("~({})", render(g, depth, x)),

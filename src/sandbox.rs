@@ -64,8 +64,18 @@ fn tail(s: &[u8], n: usize) -> String {
     c[c.len().saturating_sub(n)..].iter().collect()
 }
 
+/// Kills the process group led by `pid`, so programs a check launched cannot hold its pipes open.
+fn kill_group(pid: u32) {
+    Command::new("kill")
+        .args(["-KILL", "--", &format!("-{pid}")])
+        .stderr(Stdio::null())
+        .status()
+        .ok();
+}
+
 fn run_cmd(mut cmd: Command, timeout: Duration) -> Run {
     let t0 = Instant::now();
+    std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     cmd.stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .stdin(Stdio::null());
@@ -104,7 +114,7 @@ fn run_cmd(mut cmd: Command, timeout: Duration) -> Run {
         match child.try_wait() {
             Ok(Some(_)) => break,
             Ok(None) if t0.elapsed() > timeout => {
-                child.kill().ok();
+                kill_group(child.id());
                 child.wait().ok();
                 timed_out = true;
                 break;
@@ -113,6 +123,7 @@ fn run_cmd(mut cmd: Command, timeout: Duration) -> Run {
             Err(_) => break,
         }
     }
+    kill_group(child.id());
     let (out, err) = (ho.join().unwrap_or_default(), he.join().unwrap_or_default());
     let seconds = (t0.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
     if timed_out {
@@ -167,11 +178,17 @@ impl Docker {
             .status()?
             .success();
         if !have {
-            let mut c = Command::new("docker")
-                .args(["build", "-q", "-t", &image, "-"])
-                .stdin(Stdio::piped())
-                .stdout(Stdio::null())
-                .spawn()?;
+            let mut c = Command::new("docker");
+            c.args(["build", "-q", "-t", &image]);
+            match dockerfile.and_then(Path::parent) {
+                Some(dir) => c.args(["-f", "-"]).arg(if dir.as_os_str().is_empty() {
+                    Path::new(".")
+                } else {
+                    dir
+                }),
+                None => c.arg("-"),
+            };
+            let mut c = c.stdin(Stdio::piped()).stdout(Stdio::null()).spawn()?;
             std::io::Write::write_all(c.stdin.as_mut().unwrap(), text.as_bytes())?;
             drop(c.stdin.take());
             if !c.wait()?.success() {
@@ -214,6 +231,8 @@ impl Sandbox for Docker {
             "no-new-privileges",
             "--user",
             "65534:65534",
+            "--log-driver",
+            "none",
         ]);
         c.arg("-v").arg(format!("{}:/src:ro", src.display()));
         c.arg("-v")
@@ -249,6 +268,8 @@ impl Sandbox for Local {
         let mut c = Command::new("python3");
         c.arg(script)
             .current_dir(&tmp)
+            .env_clear()
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("JANEWAY_SRC", src)
             .env("PYTHONDONTWRITEBYTECODE", "1")
             .env("HOME", &tmp);
@@ -263,11 +284,7 @@ impl Sandbox for Local {
 
 /// Copies SRC into the run directory as a frozen snapshot and returns its sha256sum-style manifest.
 /// Anything at or under `exclude` (the run directory) is skipped; copies are world-readable.
-pub fn snapshot(
-    src: &Path,
-    dst: &Path,
-    exclude: &Path,
-) -> Result<(String, Vec<(String, String)>)> {
+pub fn snapshot(src: &Path, dst: &Path, exclude: &Path) -> Result<(String, Vec<(String, String)>)> {
     let mut files = Vec::new();
     let root = src
         .canonicalize()
@@ -340,6 +357,25 @@ fn walk(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_timeout_kills_launched_programs() {
+        let d = std::env::temp_dir().join("janeway-test-timeout");
+        std::fs::create_dir_all(&d).unwrap();
+        let script = d.join("c.py");
+        std::fs::write(
+            &script,
+            "import subprocess, time\nsubprocess.Popen(['sleep', '30'])\ntime.sleep(30)\n",
+        )
+        .unwrap();
+        let t0 = Instant::now();
+        let r = Local {
+            timeout: Duration::from_secs(1),
+        }
+        .run(&script, &d);
+        assert_eq!(r.verdict, Verdict::Error);
+        assert!(t0.elapsed() < Duration::from_secs(10));
+    }
 
     #[test]
     fn last_json_line_decides() {
