@@ -23,6 +23,8 @@ pub fn link(prev: &str, payload: &str) -> String {
 pub struct Tracer {
     file: std::fs::File,
     pub head: String,
+    /// Every event emitted so far, in order.
+    pub events: Vec<Value>,
 }
 
 impl Tracer {
@@ -30,6 +32,7 @@ impl Tracer {
         Ok(Tracer {
             file: std::fs::File::create(path)?,
             head: GENESIS.to_string(),
+            events: Vec::new(),
         })
     }
 
@@ -39,6 +42,7 @@ impl Tracer {
         writeln!(self.file, "{h} {} {payload}", self.head)?;
         self.file.flush()?;
         self.head = h.clone();
+        self.events.push(event);
         Ok(h)
     }
 }
@@ -51,8 +55,10 @@ pub fn read(path: &Path) -> Result<(String, Vec<Value>)> {
     let mut events = Vec::new();
     for (n, line) in text.lines().enumerate() {
         let mut it = line.splitn(3, ' ');
+        let hex =
+            |s: &str| s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
         let (h, p, payload) = match (it.next(), it.next(), it.next()) {
-            (Some(h), Some(p), Some(x)) => (h, p, x),
+            (Some(h), Some(p), Some(x)) if hex(h) && hex(p) => (h, p, x),
             _ => bail!("line {}: malformed", n + 1),
         };
         if p != head {
@@ -88,6 +94,11 @@ mod tests {
         let s = std::fs::read_to_string(&p).unwrap().replace("c1", "c2");
         std::fs::write(&p, s).unwrap();
         assert!(read(&p).is_err());
+        let good = std::fs::read_to_string(&p).unwrap().replace("c2", "c1");
+        for bad in [format!("\n{good}"), good.replacen(' ', "  ", 1)] {
+            std::fs::write(&p, bad).unwrap();
+            assert!(read(&p).is_err());
+        }
     }
 
     #[test]

@@ -13,11 +13,18 @@ pub struct Mind {
     pub dir: PathBuf,
     pub replay: bool,
     pub max_tokens: u64,
+    /// Protocol the run follows; it fixes the request body and how a reply is read.
+    pub protocol: u8,
+    /// How long one HTTP request may take.
+    pub timeout: std::time::Duration,
 }
 
 pub struct Reply {
     pub json: Value,
     pub request: String,
+    /// The model and provider that actually answered, as the API reported them.
+    pub model: String,
+    pub provider: String,
 }
 
 impl Mind {
@@ -33,6 +40,17 @@ impl Mind {
     }
 
     fn body(&self, user: &str) -> Value {
+        if self.protocol >= 2 {
+            // Reasoning is returned beside the content, never inside it, so it need not be
+            // excluded (not every provider honours `exclude`).
+            return json!({
+                "model": self.model,
+                "max_tokens": self.max_tokens,
+                "temperature": 0,
+                "reasoning": {"effort": "low"},
+                "messages": [{"role": "system", "content": self.charter}, {"role": "user", "content": user}],
+            });
+        }
         json!({
             "model": self.model,
             "max_tokens": self.max_tokens,
@@ -59,16 +77,19 @@ impl Mind {
                 .context("OPENROUTER_KEY (an inference key) is not set")?;
             let mut last = String::new();
             let mut got = None;
-            for _ in 0..3 {
+            for attempt in 0..4u32 {
+                if attempt > 0 {
+                    std::thread::sleep(std::time::Duration::from_secs(2u64.pow(attempt)));
+                }
                 match ureq::post("https://openrouter.ai/api/v1/chat/completions")
                     .set("Authorization", &format!("Bearer {key}"))
-                    .timeout(std::time::Duration::from_secs(900))
+                    .timeout(self.timeout)
                     .send_json(body.clone())
                 {
                     Ok(r) => {
                         let v: Value = r.into_json()?;
                         if content(&v)
-                            .and_then(extract_json)
+                            .and_then(|c| self.extract(c, list))
                             .is_some_and(|j| j[list].is_array())
                         {
                             got = Some(v);
@@ -81,6 +102,9 @@ impl Mind {
                                 .take(400)
                                 .collect::<String>()
                         );
+                    }
+                    Err(ureq::Error::Status(c, _)) if c != 429 && c < 500 => {
+                        bail!("{} ({}) failed: HTTP {c}", self.role, self.model)
                     }
                     Err(e) => last = e.to_string(),
                 }
@@ -95,11 +119,26 @@ impl Mind {
             v
         };
         let text = content(&resp).context("reply has no content")?;
-        let json = extract_json(text).context("reply has no JSON object")?;
+        let json = self
+            .extract(text, list)
+            .context("reply has no JSON object")?;
         if !json[list].is_array() {
             bail!("{} reply {request} has no \"{list}\" array", self.role);
         }
-        Ok(Reply { json, request })
+        Ok(Reply {
+            json,
+            request,
+            model: resp["model"].as_str().unwrap_or("").to_string(),
+            provider: resp["provider"].as_str().unwrap_or("").to_string(),
+        })
+    }
+
+    fn extract(&self, text: &str, list: &str) -> Option<Value> {
+        if self.protocol >= 2 {
+            extract_object(text, list)
+        } else {
+            extract_json(text)
+        }
     }
 }
 
@@ -109,11 +148,72 @@ fn content(v: &Value) -> Option<&str> {
         .filter(|s| !s.trim().is_empty())
 }
 
-/// The first `{` to the last `}` of the reply, parsed as JSON.
+/// Protocol 2: the first balanced top-level `{...}` in the reply that parses as JSON and has a
+/// `list` array, so prose or code with braces around the object does not spoil it.
+pub fn extract_object(s: &str, list: &str) -> Option<Value> {
+    let b = s.as_bytes();
+    let mut start = 0;
+    while let Some(i) = s[start..].find('{') {
+        let a = start + i;
+        let (mut depth, mut in_str, mut esc) = (0usize, false, false);
+        let mut end = None;
+        for (j, &c) in b.iter().enumerate().skip(a) {
+            if in_str {
+                match c {
+                    _ if esc => esc = false,
+                    b'\\' => esc = true,
+                    b'"' => in_str = false,
+                    _ => {}
+                }
+                continue;
+            }
+            match c {
+                b'"' => in_str = true,
+                b'{' => depth += 1,
+                b'}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        end = Some(j);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(e) = end else { return None };
+        if let Ok(v) = serde_json::from_str::<Value>(&s[a..=e])
+            && v[list].is_array()
+        {
+            return Some(v);
+        }
+        start = a + 1;
+    }
+    None
+}
+
+/// Protocol 1: the first `{` to the last `}` of the reply, parsed as JSON.
 pub fn extract_json(s: &str) -> Option<Value> {
     let (a, b) = (s.find('{')?, s.rfind('}')?);
     if b < a {
         return None;
     }
     serde_json::from_str(&s[a..=b]).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn balanced_extraction() {
+        let r = "Here: {\"claims\": [{\"id\": \"a}\"}]} and then `if x { y }`.";
+        assert!(extract_json(r).is_none());
+        assert_eq!(
+            extract_object(r, "claims").unwrap()["claims"][0]["id"],
+            "a}"
+        );
+        let r = "use {\"x\": 1} first\n```json\n{\"checks\": []}\n```";
+        assert_eq!(extract_object(r, "checks").unwrap(), json!({"checks": []}));
+        assert!(extract_object("{\"checks\": 1}", "checks").is_none());
+    }
 }

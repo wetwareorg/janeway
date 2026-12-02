@@ -18,10 +18,11 @@ def verdict : String → Verdict
 def Outcome.name : Outcome → String
   | .refutes => "refutes" | .corroborates => "corroborates"
   | .vacuous => "vacuous" | .inconclusive => "inconclusive"
+  | .insensitive => "insensitive" | .flaky => "flaky"
 
 def Status.name : Status → String
   | .corroborated => "corroborated" | .refuted => "refuted" | .inconclusive => "inconclusive"
-  | .unfalsifiable => "unfalsifiable" | .illFormed => "ill-formed"
+  | .unfalsifiable => "unfalsifiable" | .illFormed => "ill-formed" | .flaky => "flaky"
 
 /-- Splits `<hash> <prev> <payload>` and checks every link. -/
 def chain (text : String) : Except String (String × Array Json) := do

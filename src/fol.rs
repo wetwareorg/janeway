@@ -8,7 +8,8 @@
 //!   atom    := term [("=" | "!=" | "<" | "<=" | ">" | ">=") term]
 //!   term    := ident ["(" term ("," term)* ")"] | number | "string"
 //! Identifiers bound by a quantifier are variables; every other identifier is a constant,
-//! function or predicate symbol. Bound variables are renamed by binding depth (x0, x1, ...),
+//! function or predicate symbol. `parse_closed` (protocol 2) also requires a closed formula:
+//! a bare identifier in a term must be bound, and a constant is written `c()`. Bound variables are renamed by binding depth (x0, x1, ...),
 //! so alpha-equivalent formulas have one canonical form.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -189,6 +190,7 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
 }
 
 struct P {
+    closed: bool,
     t: Vec<Tok>,
     i: usize,
     scope: Vec<String>,
@@ -374,6 +376,9 @@ impl P {
             Some(Tok::Id(n)) if n != "forall" && n != "exists" && n != "true" && n != "false" => {
                 self.i += 1;
                 if self.eat("(") {
+                    if self.closed && self.eat(")") {
+                        return Ok(Term::App(n, vec![]));
+                    }
                     let mut args = vec![self.term()?];
                     while self.eat(",") {
                         args.push(self.term()?);
@@ -396,7 +401,40 @@ impl P {
 }
 
 pub fn parse(s: &str) -> Result<F, String> {
+    parse_with(s, false)
+}
+
+/// Protocol 2: a closed formula. An identifier that no quantifier binds may not appear in a term,
+/// so a forgotten `forall s.` is an error rather than a constant named `s`.
+pub fn parse_closed(s: &str) -> Result<F, String> {
+    let f = parse_with(s, true)?;
+    fn term(t: &Term) -> Result<(), String> {
+        match t {
+            Term::Sym(n) => Err(format!(
+                "unbound identifier {n}: quantify it, or write a constant as {n}()"
+            )),
+            Term::App(_, a) => a.iter().try_for_each(term),
+            _ => Ok(()),
+        }
+    }
+    fn walk(f: &F) -> Result<(), String> {
+        match f {
+            F::True | F::False => Ok(()),
+            F::Pred(_, a) => a.iter().try_for_each(term),
+            F::Not(g) | F::Forall(g) | F::Exists(g) => walk(g),
+            F::And(a, b) | F::Or(a, b) | F::Implies(a, b) | F::Iff(a, b) => {
+                walk(a)?;
+                walk(b)
+            }
+        }
+    }
+    walk(&f)?;
+    Ok(f)
+}
+
+fn parse_with(s: &str, closed: bool) -> Result<F, String> {
     let mut p = P {
+        closed,
         t: lex(s)?,
         i: 0,
         scope: vec![],
@@ -679,6 +717,27 @@ mod tests {
         assert!(signature(&parse("forall x. P(f(x, x))").unwrap(), &mut sig).is_err());
         assert!(signature(&parse("forall x. f(x) = x").unwrap(), &mut sig).is_ok());
         assert!(signature(&parse("P(f)").unwrap(), &mut sig).is_err());
+    }
+
+    #[test]
+    fn closed_formulas() {
+        assert!(parse("decode(encode(s)) = s").is_ok());
+        let e = parse_closed("decode(encode(s)) = s").unwrap_err();
+        assert!(e.contains("unbound identifier s"), "{e}");
+        for s in [
+            "forall s. decode(encode(s)) = s",
+            "encode(empty()) = \"\"",
+            "forall x. P(x) <-> ~Q(x) | R",
+            "forall n. n >= 0 -> len(range(n)) = n",
+        ] {
+            let c = canon(&parse_closed(s).unwrap());
+            assert_eq!(canon(&parse_closed(&c).unwrap()), c, "{s}");
+        }
+        assert_eq!(
+            canon(&parse_closed("encode(empty()) = \"\"").unwrap()),
+            "encode(empty()) = \"\""
+        );
+        assert!(parse("f() = 1").is_err());
     }
 
     #[test]

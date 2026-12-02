@@ -1,11 +1,14 @@
 mod fol;
+mod grounding;
 mod mind;
+mod mutate;
 mod pipeline;
+mod protocol2;
 mod rule;
 mod sandbox;
 mod trace;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -52,11 +55,95 @@ enum Cmd {
         timeout: u64,
         #[arg(long, default_value_t = 12)]
         max_claims: usize,
+        /// Rounds of describe → falsify → verify; each later round refines the claims refuted before it.
+        #[arg(long, default_value_t = 1)]
+        rounds: usize,
+        /// Seconds one model request may take.
+        #[arg(long, default_value_t = 900)]
+        model_timeout: u64,
+        /// JSON build profile (compilers, flags, runtimes, undefined-behaviour policy); defaults to charters/profile.json.
+        #[arg(long)]
+        profile: Option<PathBuf>,
+        /// Send SRC to the models even if it holds what look like live credentials.
+        #[arg(long)]
+        allow_secrets: bool,
+        /// 2 for new runs; 1 only to reproduce runs made before protocol 2.
+        #[arg(long, default_value_t = 2)]
+        protocol: u8,
+    },
+    /// Rerun a finished run from its frozen SRC, charters, profile and stored model calls, offline,
+    /// and compare: protocol 2 runs must reproduce the trace head, protocol 1 runs spec.json.
+    Replay {
+        run: PathBuf,
+        #[arg(long)]
+        out: PathBuf,
+        /// docker or local; must match what the run used for its trace head to match.
+        #[arg(long)]
+        sandbox: Option<String>,
+        #[arg(long)]
+        dockerfile: Option<PathBuf>,
+        #[arg(long, default_value_t = 4)]
+        jobs: usize,
     },
     /// Re-check a finished run: hash chain, file hashes, pins, the decision rule and SPEC*.
     Audit { run: PathBuf },
     /// Parse a first-order formula and print its canonical form and assembly index.
     Fol { formula: String },
+}
+
+struct Setup {
+    src: PathBuf,
+    out: PathBuf,
+    minds: PathBuf,
+    generator: String,
+    critic: String,
+    gen_charter: String,
+    critic_charter: String,
+    sandbox: String,
+    dockerfile: Option<PathBuf>,
+    replay: bool,
+    jobs: usize,
+    timeout: u64,
+    max_claims: usize,
+    rounds: usize,
+    model_timeout: u64,
+    profile: String,
+    allow_secrets: bool,
+    protocol: u8,
+    skipped: Option<Vec<(String, String)>>,
+}
+
+fn go(s: Setup) -> Result<serde_json::Value> {
+    let mind = |role, model: String, charter: &str, max_tokens| mind::Mind {
+        role,
+        model,
+        charter: charter.to_string(),
+        dir: s.minds.clone(),
+        replay: s.replay,
+        max_tokens,
+        protocol: s.protocol,
+        timeout: Duration::from_secs(s.model_timeout),
+    };
+    let t = Duration::from_secs(s.timeout);
+    let sandbox: Box<dyn sandbox::Sandbox> = match s.sandbox.as_str() {
+        "docker" => Box::new(sandbox::Docker::build(s.dockerfile.as_deref(), t)?),
+        "local" => Box::new(sandbox::Local { timeout: t }),
+        x => anyhow::bail!("unknown sandbox {x}"),
+    };
+    pipeline::run(pipeline::Config {
+        src: s.src,
+        out: s.out,
+        generator: mind("generator", s.generator, &s.gen_charter, 16000),
+        critic: mind("critic", s.critic, &s.critic_charter, 32000),
+        sandbox,
+        jobs: s.jobs,
+        max_claims: s.max_claims,
+        protocol: s.protocol,
+        rounds: s.rounds,
+        profile: s.profile,
+        allow_secrets: s.allow_secrets,
+        skipped: s.skipped,
+    })
 }
 
 fn main() -> Result<()> {
@@ -74,40 +161,42 @@ fn main() -> Result<()> {
             jobs,
             timeout,
             max_claims,
+            rounds,
+            model_timeout,
+            profile,
+            allow_secrets,
+            protocol,
         } => {
-            let minds = minds.unwrap_or_else(|| out.join("minds"));
-            let mind = |role, model: String, charter: &str, max_tokens| mind::Mind {
-                role,
-                model,
-                charter: charter.to_string(),
-                dir: minds.clone(),
-                replay,
-                max_tokens,
-            };
-            let charter = |role: &str, built_in: &str| -> anyhow::Result<String> {
+            let charter = |role: &str, built_in: &str| -> Result<String> {
                 Ok(match &charters {
                     Some(d) => std::fs::read_to_string(d.join(format!("charter-{role}.md")))?,
                     None => built_in.to_string(),
                 })
             };
-            let (gen_charter, critic_charter) = (
-                charter("generator", pipeline::GENERATOR)?,
-                charter("critic", pipeline::CRITIC)?,
-            );
-            let t = Duration::from_secs(timeout);
-            let sandbox: Box<dyn sandbox::Sandbox> = match sandbox.as_str() {
-                "docker" => Box::new(sandbox::Docker::build(dockerfile.as_deref(), t)?),
-                "local" => Box::new(sandbox::Local { timeout: t }),
-                s => anyhow::bail!("unknown sandbox {s}"),
+            let profile = match profile {
+                Some(p) => std::fs::read_to_string(p)?,
+                None => protocol2::PROFILE.to_string(),
             };
-            let r = pipeline::run(pipeline::Config {
+            let r = go(Setup {
+                minds: minds.unwrap_or_else(|| out.join("minds")),
                 src,
                 out: out.clone(),
-                generator: mind("generator", generator, &gen_charter, 16000),
-                critic: mind("critic", critic, &critic_charter, 32000),
+                generator,
+                critic,
+                gen_charter: charter("generator", pipeline::GENERATOR)?,
+                critic_charter: charter("critic", pipeline::CRITIC)?,
                 sandbox,
+                dockerfile,
+                replay,
                 jobs,
+                timeout,
                 max_claims,
+                rounds,
+                model_timeout,
+                profile,
+                allow_secrets,
+                protocol,
+                skipped: None,
             })?;
             let md = std::fs::read_to_string(out.join("SPEC.md"))?;
             let shown: String = md
@@ -117,11 +206,75 @@ fn main() -> Result<()> {
             println!("{shown}");
             eprintln!("trace head {}", r["head"].as_str().unwrap_or(""));
         }
+        Cmd::Replay {
+            run,
+            out,
+            sandbox,
+            dockerfile,
+            jobs,
+        } => {
+            let (head, ev) = trace::read(&run.join("trace.txt"))?;
+            let r = &ev.first().context("empty trace")?.clone();
+            let protocol = r["protocol"].as_u64().unwrap_or(1) as u8;
+            let s = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
+            let skipped = r["coverage"]["skipped"].as_array().map(|a| {
+                a.iter()
+                    .map(|k| (s(&k["path"]), s(&k["why"])))
+                    .collect::<Vec<_>>()
+            });
+            let read = |f: &str| std::fs::read_to_string(run.join(f));
+            let got = go(Setup {
+                src: run.join("src"),
+                out: out.clone(),
+                minds: run.join("minds"),
+                generator: s(&r["generator"]["model"]),
+                critic: s(&r["critic"]["model"]),
+                gen_charter: read("charter-generator.md")?,
+                critic_charter: read("charter-critic.md")?,
+                sandbox: sandbox.unwrap_or_else(|| s(&r["sandbox"]["backend"])),
+                dockerfile,
+                replay: true,
+                jobs,
+                timeout: r["sandbox"]["timeout"].as_u64().unwrap_or(60),
+                max_claims: r["max_claims"].as_u64().unwrap_or(12) as usize,
+                rounds: r["rounds"].as_u64().unwrap_or(1) as usize,
+                model_timeout: 900,
+                profile: if protocol >= 2 {
+                    read("profile.json")?
+                } else {
+                    protocol2::PROFILE.to_string()
+                },
+                allow_secrets: true,
+                protocol,
+                skipped,
+            })?;
+            let same = if protocol >= 2 {
+                got["head"] == head.as_str()
+            } else {
+                std::fs::read(run.join("spec.json"))? == std::fs::read(out.join("spec.json"))?
+            };
+            if !same {
+                anyhow::bail!(
+                    "replay of {} differs: trace head {} (recorded {head})",
+                    run.display(),
+                    got["head"].as_str().unwrap_or("")
+                );
+            }
+            println!(
+                "replay of {} matches (protocol {protocol}, {})",
+                run.display(),
+                if protocol >= 2 {
+                    "trace head"
+                } else {
+                    "spec.json"
+                }
+            );
+        }
         Cmd::Audit { run } => {
             println!("{}", serde_json::to_string_pretty(&pipeline::audit(&run)?)?)
         }
         Cmd::Fol { formula } => {
-            let f = fol::parse(&formula).map_err(anyhow::Error::msg)?;
+            let f = fol::parse_closed(&formula).map_err(anyhow::Error::msg)?;
             let mut sig = Default::default();
             fol::signature(&f, &mut sig).map_err(anyhow::Error::msg)?;
             println!(

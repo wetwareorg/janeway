@@ -73,7 +73,21 @@ fn kill_group(pid: u32) {
         .ok();
 }
 
-fn run_cmd(mut cmd: Command, timeout: Duration) -> Run {
+/// True once `pid` has exited, without reaping it (`WNOWAIT`).
+fn exited_unreaped(pid: u32) -> bool {
+    let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
+    let r = unsafe {
+        libc::waitid(
+            libc::P_PID,
+            pid as libc::id_t,
+            &mut info,
+            libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+        )
+    };
+    r != 0 || unsafe { info.si_pid() } != 0
+}
+
+fn run_cmd(mut cmd: Command, timeout: Duration, cleanup: &dyn Fn()) -> Run {
     let t0 = Instant::now();
     std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
     cmd.stdout(Stdio::piped())
@@ -110,20 +124,23 @@ fn run_cmd(mut cmd: Command, timeout: Duration) -> Run {
         v
     });
     let mut timed_out = false;
+    let pid = child.id();
     loop {
-        match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if t0.elapsed() > timeout => {
-                kill_group(child.id());
-                child.wait().ok();
-                timed_out = true;
-                break;
-            }
-            Ok(None) => std::thread::sleep(Duration::from_millis(20)),
-            Err(_) => break,
+        if exited_unreaped(pid) {
+            // The leader is a zombie until reaped, so its process group id cannot be reused yet:
+            // killing the group here only reaches programs the check left behind.
+            kill_group(pid);
+            break;
         }
+        if t0.elapsed() > timeout {
+            kill_group(pid);
+            cleanup();
+            timed_out = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
     }
-    kill_group(child.id());
+    child.wait().ok();
     let (out, err) = (ho.join().unwrap_or_default(), he.join().unwrap_or_default());
     let seconds = (t0.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
     if timed_out {
@@ -211,9 +228,10 @@ impl Docker {
 impl Sandbox for Docker {
     fn run(&self, script: &Path, src: &Path) -> Run {
         let t = self.timeout.as_secs();
+        let name = format!("janeway-{}-{}", std::process::id(), unique_suffix());
         let mut c = Command::new("docker");
+        c.args(["run", "--name", &name]);
         c.args([
-            "run",
             "--rm",
             "--network",
             "none",
@@ -244,6 +262,12 @@ impl Sandbox for Docker {
             "HOME=/tmp",
             "-e",
             "PYTHONDONTWRITEBYTECODE=1",
+            "-e",
+            "LC_ALL=C.UTF-8",
+            "-e",
+            "TZ=UTC",
+            "-e",
+            "PYTHONHASHSEED=0",
         ]);
         c.arg("-v").arg(format!("{}:/src:ro", src.display()));
         c.arg("-v")
@@ -256,11 +280,26 @@ impl Sandbox for Docker {
             "python3",
             "/check/check.py",
         ]);
-        run_cmd(c, self.timeout + Duration::from_secs(30))
+        // The daemon owns the container, so killing the `docker run` client is not enough.
+        let rm = || {
+            Command::new("docker")
+                .args(["rm", "-f", &name])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .ok();
+        };
+        run_cmd(c, self.timeout + Duration::from_secs(30), &rm)
     }
     fn describe(&self) -> Value {
         json!({"backend": "docker", "image": self.image, "image_id": self.image_id, "timeout": self.timeout.as_secs(), "network": "none"})
     }
+}
+
+fn unique_suffix() -> String {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    sha256_hex(format!("{n} {:?}", std::time::SystemTime::now()).as_bytes())[..12].to_string()
 }
 
 /// Host subprocess. Not isolated: only for replaying checks already reviewed (CI).
@@ -282,8 +321,11 @@ impl Sandbox for Local {
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
             .env("JANEWAY_SRC", src)
             .env("PYTHONDONTWRITEBYTECODE", "1")
+            .env("LC_ALL", "C.UTF-8")
+            .env("TZ", "UTC")
+            .env("PYTHONHASHSEED", "0")
             .env("HOME", &tmp);
-        let r = run_cmd(c, self.timeout);
+        let r = run_cmd(c, self.timeout, &|| {});
         std::fs::remove_dir_all(&tmp).ok();
         r
     }
@@ -292,10 +334,20 @@ impl Sandbox for Local {
     }
 }
 
+/// What a snapshot holds: its manifest hash, its files with their hashes, and the paths it left
+/// out with the reason (build or VCS directory, credential, symlink).
+pub struct Snapshot {
+    pub hash: String,
+    pub files: Vec<(String, String)>,
+    pub skipped: Vec<(String, &'static str)>,
+}
+
 /// Copies SRC into the run directory as a frozen snapshot and returns its sha256sum-style manifest.
 /// Anything at or under `exclude` (the run directory) is skipped; copies are world-readable.
-pub fn snapshot(src: &Path, dst: &Path, exclude: &Path) -> Result<(String, Vec<(String, String)>)> {
+/// Files that hold what looks like a live credential stop the snapshot unless `allow_secrets`.
+pub fn snapshot(src: &Path, dst: &Path, exclude: &Path, allow_secrets: bool) -> Result<Snapshot> {
     let mut files = Vec::new();
+    let mut skipped = Vec::new();
     let root = src
         .canonicalize()
         .with_context(|| format!("SRC {}", src.display()))?;
@@ -310,23 +362,87 @@ pub fn snapshot(src: &Path, dst: &Path, exclude: &Path) -> Result<(String, Vec<(
     } else {
         let exclude = exclude.canonicalize()?;
         mkdir(dst)?;
-        walk(&root, &root, dst, &exclude, &mut files)?;
+        walk(&root, &root, dst, &exclude, &mut files, &mut skipped)?;
     }
     files.sort();
+    skipped.sort();
+    if !allow_secrets {
+        let hits: Vec<String> = files
+            .iter()
+            .filter_map(|(p, _)| {
+                let b = std::fs::read(dst.join(p)).ok()?;
+                token(&String::from_utf8_lossy(&b)).map(|k| format!("{p} ({k})"))
+            })
+            .collect();
+        if !hits.is_empty() {
+            std::fs::remove_dir_all(dst).ok();
+            bail!(
+                "SRC holds what look like live credentials, so it is not sent to models: {}. \
+                 Remove them or pass --allow-secrets",
+                hits.join(", ")
+            );
+        }
+    }
     let manifest: String = files.iter().map(|(p, h)| format!("{h}  {p}\n")).collect();
-    Ok((sha256_hex(manifest.as_bytes()), files))
+    Ok(Snapshot {
+        hash: sha256_hex(manifest.as_bytes()),
+        files,
+        skipped,
+    })
 }
 
-const SKIP: [&str; 8] = [
+/// The kind of the first well-known credential token in `text`, if any.
+pub fn token(text: &str) -> Option<&'static str> {
+    let b = text.as_bytes();
+    let class = |c: u8, k: u8| match k {
+        b'A' => c.is_ascii_uppercase() || c.is_ascii_digit(),
+        b'w' => c.is_ascii_alphanumeric() || c == b'_' || c == b'-',
+        _ => c.is_ascii_alphanumeric(),
+    };
+    // (prefix, kind, minimum run of class characters after the prefix, class)
+    let kinds: [(&str, &str, usize, u8); 10] = [
+        ("AKIA", "AWS access key", 16, b'A'),
+        ("ASIA", "AWS access key", 16, b'A'),
+        ("ghp_", "GitHub token", 36, b'a'),
+        ("gho_", "GitHub token", 36, b'a'),
+        ("ghs_", "GitHub token", 36, b'a'),
+        ("github_pat_", "GitHub token", 40, b'w'),
+        ("sk-or-v1-", "OpenRouter key", 40, b'a'),
+        ("sk-ant-", "Anthropic key", 40, b'w'),
+        ("xoxb-", "Slack token", 20, b'w'),
+        ("AIza", "Google API key", 35, b'w'),
+    ];
+    for (pre, kind, n, k) in kinds {
+        let mut from = 0;
+        while let Some(i) = text[from..].find(pre) {
+            let at = from + i;
+            let start = at + pre.len();
+            let run = b[start..].iter().take_while(|c| class(**c, k)).count();
+            let edge = at == 0 || !b[at - 1].is_ascii_alphanumeric();
+            if edge && run >= n {
+                return Some(kind);
+            }
+            from = start;
+        }
+    }
+    if text.contains("-----BEGIN") && text.contains("PRIVATE KEY-----") {
+        return Some("private key");
+    }
+    None
+}
+
+const SKIP: [&str; 7] = [
     ".git",
     "target",
     "node_modules",
     ".venv",
     "__pycache__",
     ".lake",
-    "runs",
     ".pytest_cache",
 ];
+
+/// Directories that hold credentials as a whole.
+const SECRET_DIRS: [&str; 5] = [".aws", ".ssh", ".gnupg", ".docker", ".kube"];
 
 /// Sets a mode regardless of umask, so the sandbox user can read what it is given.
 pub fn chmod(p: &Path, mode: u32) -> Result<()> {
@@ -353,20 +469,41 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
 
 /// Credential files are left out of the snapshot, so they never reach a model, a sandbox or a committed run.
 fn secret(name: &str) -> bool {
-    name == ".env"
-        || name.starts_with(".env.")
+    let lower = name.to_ascii_lowercase();
+    lower == ".env"
+        || lower.starts_with(".env.")
         || [
             ".netrc",
             ".npmrc",
             ".pypirc",
+            ".git-credentials",
+            ".htpasswd",
+            ".pgpass",
             "id_rsa",
+            "id_dsa",
             "id_ecdsa",
             "id_ed25519",
+            "credentials",
+            "credentials.json",
+            "client_secret.json",
         ]
-        .contains(&name)
-        || [".pem", ".key", ".p12", ".pfx"]
+        .contains(&lower.as_str())
+        || ["secrets.", "secret.", "service-account", "service_account"]
             .iter()
-            .any(|e| name.ends_with(e))
+            .any(|p| lower.starts_with(p))
+        || [
+            ".pem",
+            ".key",
+            ".p12",
+            ".pfx",
+            ".jks",
+            ".keystore",
+            ".gpg",
+            ".asc",
+            ".ppk",
+        ]
+        .iter()
+        .any(|e| lower.ends_with(e))
 }
 
 fn walk(
@@ -375,6 +512,7 @@ fn walk(
     dst: &Path,
     exclude: &Path,
     files: &mut Vec<(String, String)>,
+    skipped: &mut Vec<(String, &'static str)>,
 ) -> Result<()> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -382,18 +520,27 @@ fn walk(
     entries.sort();
     for p in entries {
         let name = p.file_name().unwrap().to_string_lossy().to_string();
-        if SKIP.contains(&name.as_str())
-            || secret(&name)
-            || p.is_symlink()
-            || p.starts_with(exclude)
-        {
+        if p.starts_with(exclude) {
+            continue;
+        }
+        let rel = p.strip_prefix(root)?.to_string_lossy().to_string();
+        let why = if p.is_symlink() {
+            Some("symlink")
+        } else if p.is_dir() && SECRET_DIRS.contains(&name.as_str()) || secret(&name) {
+            Some("credential")
+        } else if p.is_dir() && SKIP.contains(&name.as_str()) {
+            Some("build or VCS directory")
+        } else {
+            None
+        };
+        if let Some(why) = why {
+            skipped.push((rel, why));
             continue;
         }
         if p.is_dir() {
-            mkdir(&dst.join(p.strip_prefix(root)?))?;
-            walk(root, &p, dst, exclude, files)?;
+            mkdir(&dst.join(&rel))?;
+            walk(root, &p, dst, exclude, files, skipped)?;
         } else {
-            let rel = p.strip_prefix(root)?.to_string_lossy().to_string();
             let to = dst.join(&rel);
             copy(&p, &to)?;
             files.push((rel, sha256_hex(&std::fs::read(&to)?)));
@@ -422,6 +569,76 @@ mod tests {
         }
         .run(&script, &d);
         assert_eq!(r.verdict, Verdict::Error);
+        assert!(t0.elapsed() < Duration::from_secs(10));
+    }
+
+    #[test]
+    fn tokens_and_credential_names() {
+        assert_eq!(token("k = 'AKIAABCDEFGHIJKLMNOP'"), Some("AWS access key"));
+        assert_eq!(token("AKIA is a prefix"), None);
+        assert_eq!(
+            token(&format!("t=ghp_{}", "a1".repeat(18))),
+            Some("GitHub token")
+        );
+        assert_eq!(
+            token("-----BEGIN OPENSSH PRIVATE KEY-----"),
+            Some("private key")
+        );
+        assert_eq!(token("def encode(s): return s"), None);
+        for n in [
+            "credentials.json",
+            "secrets.yaml",
+            "id_dsa",
+            ".git-credentials",
+            "a.jks",
+        ] {
+            assert!(secret(n), "{n}");
+        }
+        assert!(!secret("rle.py") && !secret("keys.rs"));
+    }
+
+    #[test]
+    fn snapshot_records_what_it_leaves_out() {
+        let d = std::env::temp_dir().join(format!("janeway-snap-{}", std::process::id()));
+        std::fs::remove_dir_all(&d).ok();
+        std::fs::create_dir_all(d.join("in/runs")).unwrap();
+        std::fs::create_dir_all(d.join("in/.aws")).unwrap();
+        std::fs::write(d.join("in/runs/a.txt"), "kept").unwrap();
+        std::fs::write(d.join("in/.aws/credentials"), "x").unwrap();
+        std::fs::write(d.join("in/secrets.yaml"), "x").unwrap();
+        std::os::unix::fs::symlink("/etc/passwd", d.join("in/link")).unwrap();
+        std::fs::create_dir_all(d.join("out")).unwrap();
+        let s = snapshot(&d.join("in"), &d.join("out/src"), &d.join("out"), false).unwrap();
+        assert_eq!(s.files.len(), 1);
+        assert_eq!(s.files[0].0, "runs/a.txt");
+        let why: Vec<_> = s.skipped.iter().map(|(p, w)| format!("{p}:{w}")).collect();
+        assert_eq!(
+            why,
+            [".aws:credential", "link:symlink", "secrets.yaml:credential"]
+        );
+        std::fs::write(d.join("in/runs/a.txt"), "AKIAABCDEFGHIJKLMNOP").unwrap();
+        std::fs::remove_dir_all(d.join("out/src")).unwrap();
+        assert!(snapshot(&d.join("in"), &d.join("out/src"), &d.join("out"), false).is_err());
+        assert!(snapshot(&d.join("in"), &d.join("out/src"), &d.join("out"), true).is_ok());
+        std::fs::remove_dir_all(&d).ok();
+    }
+
+    #[test]
+    fn local_exit_kills_leftover_programs() {
+        let d = std::env::temp_dir().join("janeway-test-leftover");
+        std::fs::create_dir_all(&d).unwrap();
+        let script = d.join("c.py");
+        std::fs::write(
+            &script,
+            "import subprocess\nsubprocess.Popen(['sleep', '30'])\nprint('{\"verdict\": \"pass\"}')\n",
+        )
+        .unwrap();
+        let t0 = Instant::now();
+        let r = Local {
+            timeout: Duration::from_secs(20),
+        }
+        .run(&script, &d);
+        assert_eq!(r.verdict, Verdict::Pass);
         assert!(t0.elapsed() < Duration::from_secs(10));
     }
 

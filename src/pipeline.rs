@@ -59,7 +59,7 @@ pub fn render_src(dir: &Path, files: &[(String, String)]) -> (String, bool) {
     (s, truncated)
 }
 
-fn str_of(v: &Value, k: &str) -> String {
+pub(crate) fn str_of(v: &Value, k: &str) -> String {
     v.get(k)
         .and_then(Value::as_str)
         .unwrap_or("")
@@ -67,7 +67,7 @@ fn str_of(v: &Value, k: &str) -> String {
         .to_string()
 }
 
-fn snake(s: &str) -> String {
+pub(crate) fn snake(s: &str) -> String {
     let s: String = s
         .chars()
         .map(|c| {
@@ -86,7 +86,7 @@ fn snake(s: &str) -> String {
     }
 }
 
-fn unique(id: String, seen: &mut BTreeSet<String>) -> String {
+pub(crate) fn unique(id: String, seen: &mut BTreeSet<String>) -> String {
     let mut k = id.clone();
     let mut n = 2;
     while !seen.insert(k.clone()) {
@@ -104,6 +104,15 @@ pub struct Config {
     pub sandbox: Box<dyn Sandbox>,
     pub jobs: usize,
     pub max_claims: usize,
+    /// 1 replays runs made before protocol 2; new runs use 2. See README.
+    pub protocol: u8,
+    /// Protocol 2: describe-falsify-verify rounds; later rounds refine refuted claims.
+    pub rounds: usize,
+    /// Protocol 2: the build profile, JSON.
+    pub profile: String,
+    pub allow_secrets: bool,
+    /// Protocol 2 replay: what the original snapshot left out, since the frozen copy cannot say.
+    pub skipped: Option<Vec<(String, String)>>,
 }
 
 /// Parses a claim and checks its symbols against the signature of the claims before it.
@@ -117,6 +126,29 @@ fn parse_claim(f: &str, sig: &mut BTreeMap<String, (String, usize)>) -> Result<f
 }
 
 pub fn run(cfg: Config) -> Result<Value> {
+    match cfg.protocol {
+        1 => run_v1(cfg),
+        2 => crate::protocol2::run(cfg),
+        p => bail!("unknown protocol {p}"),
+    }
+}
+
+/// Checks that `out` may hold a new run and lays out its directories.
+pub(crate) fn prepare(out: &Path) -> Result<()> {
+    if out.join("trace.txt").exists() {
+        bail!("{} already holds a run", out.display());
+    }
+    if out.read_dir().is_ok_and(|mut d| d.next().is_some()) {
+        bail!("{} is not empty", out.display());
+    }
+    std::fs::create_dir_all(out.join("checks"))?;
+    // The run holds a world-readable copy of SRC for the sandbox user, so only the owner may enter it.
+    sandbox::chmod(out, 0o700)?;
+    sandbox::chmod(&out.join("checks"), 0o755)?;
+    Ok(())
+}
+
+fn run_v1(cfg: Config) -> Result<Value> {
     let out = &cfg.out;
     if out.join("trace.txt").exists() {
         bail!("{} already holds a run", out.display());
@@ -129,7 +161,10 @@ pub fn run(cfg: Config) -> Result<Value> {
     sandbox::chmod(out, 0o700)?;
     sandbox::chmod(&out.join("checks"), 0o755)?;
     let src_dir = out.join("src");
-    let (src_hash, files) = sandbox::snapshot(&cfg.src, &src_dir, out)?;
+    let (src_hash, files) = {
+        let s = sandbox::snapshot(&cfg.src, &src_dir, out, false)?;
+        (s.hash, s.files)
+    };
     let sham = out.join("sham");
     std::fs::create_dir_all(&sham)?;
     sandbox::chmod(&sham, 0o755)?;
@@ -455,7 +490,7 @@ pub fn render_md(s: &Value, head: &str) -> String {
 }
 
 /// Re-derives a run from its directory: the chain, file hashes, pins, outcomes, statuses and SPEC*.
-fn list_files(root: &Path, rel: &Path, out: &mut Vec<String>) -> Result<()> {
+pub(crate) fn list_files(root: &Path, rel: &Path, out: &mut Vec<String>) -> Result<()> {
     for e in std::fs::read_dir(root.join(rel))? {
         let e = e?;
         let r = rel.join(e.file_name());
@@ -469,7 +504,7 @@ fn list_files(root: &Path, rel: &Path, out: &mut Vec<String>) -> Result<()> {
 }
 
 /// A trace path must stay inside the run bundle.
-fn contained(p: &str) -> Result<()> {
+pub(crate) fn contained(p: &str) -> Result<()> {
     let ok = !p.is_empty()
         && Path::new(p)
             .components()
@@ -482,8 +517,34 @@ fn contained(p: &str) -> Result<()> {
 
 pub fn audit(dir: &Path) -> Result<Value> {
     let (head, ev) = crate::trace::read(&dir.join("trace.txt"))?;
+    match ev.first().map(|r| r["protocol"].as_u64().unwrap_or(1)) {
+        Some(2) => return crate::protocol2::audit(dir, &head, &ev),
+        Some(1) | None => {}
+        Some(p) => bail!("unknown protocol {p}"),
+    }
     let get = |e: &'static str| ev.iter().filter(move |v| v["e"] == e);
     let run = get("run").next().context("no run event")?;
+    // Shape: run first, end last, and no repeated event where one is expected.
+    if ev[0]["e"] != "run" || ev.last().map(|e| &e["e"]) != Some(&json!("end")) {
+        bail!("the trace does not run from a run event to an end event");
+    }
+    let mut keys = BTreeSet::new();
+    for e in &ev {
+        let k = match e["e"].as_str().unwrap_or("") {
+            k @ ("run" | "describe" | "redescribe" | "end") => format!("{k}"),
+            "file" => format!("file {}", e["path"]),
+            "claim" => format!("claim {}", e["id"]),
+            "check" => format!("check {}", e["id"]),
+            "critique" => format!("critique {}", e["claim"]),
+            "status" => format!("status {}", e["claim"]),
+            "outcome" => format!("outcome {}", e["check"]),
+            "exec" => format!("exec {} {}", e["check"], e["universe"]),
+            k => bail!("unknown event {k:?}"),
+        };
+        if !keys.insert(k.clone()) {
+            bail!("repeated event: {k}");
+        }
+    }
     for (role, f) in [
         ("generator", "charter-generator.md"),
         ("critic", "charter-critic.md"),
@@ -586,6 +647,73 @@ pub fn audit(dir: &Path) -> Result<Value> {
         bail!("spec.json does not match the trace");
     }
     let spec: Value = serde_json::from_slice(&spec)?;
+    // Every section of SPEC* lists exactly the claims with that status, in trace order; outside
+    // the restated corroborated section, claims appear as tested.
+    for (key, st) in [
+        ("corroborated", "corroborated"),
+        ("refuted", "refuted"),
+        ("inconclusive", "inconclusive"),
+        ("unfalsifiable", "unfalsifiable"),
+        ("ill_formed", "ill-formed"),
+    ] {
+        let want: Vec<&Value> = get("claim")
+            .filter(|c| get("status").any(|s| s["claim"] == c["id"] && s["status"] == st))
+            .collect();
+        let got = spec[key].as_array().cloned().unwrap_or_default();
+        let ids = |v: &[&Value]| v.iter().map(|c| c["id"].clone()).collect::<Vec<_>>();
+        if ids(&got.iter().collect::<Vec<_>>()) != ids(&want) {
+            bail!("SPEC* section {key} does not list exactly the {st} claims");
+        }
+        for (g, w) in got.iter().zip(&want) {
+            let fol = if st == "ill-formed" {
+                &w["fol"]
+            } else {
+                &w["canon"]
+            };
+            if (st != "corroborated" && g["nl"] != w["nl"]) || g["fol"] != *fol {
+                bail!("SPEC* changes claim {} from what was tested", w["id"]);
+            }
+        }
+    }
+    if spec["src"] != run["src"] {
+        bail!("SPEC* names another SRC");
+    }
+    // Stored model calls exist, hash to their names and were asked of the pinned minds.
+    for e in ev.iter().filter(|e| e.get("request").is_some()) {
+        let role = if e["e"] == "critique" {
+            "critic"
+        } else {
+            "generator"
+        };
+        let req = e["request"].as_str().context("request is not a string")?;
+        contained(req)?;
+        let stored: Value = serde_json::from_slice(
+            &std::fs::read(dir.join("minds").join(format!("{req}.json")))
+                .with_context(|| format!("no stored call minds/{req}.json"))?,
+        )?;
+        let charter = std::fs::read_to_string(dir.join(format!("charter-{role}.md")))?;
+        if sha256_hex(serde_json::to_string(&stored["request"])?.as_bytes()) != req
+            || stored["request"]["model"] != run[role]["model"]
+            || stored["request"]["messages"][0]["content"] != json!(charter)
+        {
+            bail!("minds/{req}.json is not the call the trace names");
+        }
+    }
+    let mut on_disk = Vec::new();
+    list_files(&dir.join("checks"), Path::new(""), &mut on_disk)?;
+    on_disk.sort();
+    let mut want: Vec<String> = get("check")
+        .map(|k| format!("{}.py", k["id"].as_str().unwrap_or("")))
+        .collect();
+    want.sort();
+    if on_disk != want {
+        bail!("checks/ does not hold exactly the checks the trace lists");
+    }
+    for e in get("exec").chain(get("outcome")) {
+        if !get("check").any(|k| k["id"] == e["check"]) {
+            bail!("the trace runs unknown check {}", e["check"]);
+        }
+    }
     for c in spec["corroborated"].as_array().cloned().unwrap_or_default() {
         if counts.is_empty()
             || get("status")
