@@ -41,6 +41,11 @@ impl Mind {
         self.api_base.trim_end_matches('/') == OPENROUTER
     }
 
+    /// The endpoint, when it is not OpenRouter.
+    pub fn endpoint(&self) -> Option<&str> {
+        (!self.openrouter()).then_some(self.api_base.as_str())
+    }
+
     /// Pin of the stored program: sha256 of role, model, charter and parameters (and the endpoint,
     /// when it is not OpenRouter).
     pub fn id(&self) -> String {

@@ -298,8 +298,11 @@ fn main() -> Result<()> {
                 dockerfile,
                 replay: true,
                 reviewed: Some(run.join("checks")),
-                // Replay is offline; the endpoint only enters the mind pin, which OpenRouter leaves out.
-                api_base: mind::OPENROUTER.into(),
+                // Replay is offline; the endpoint still shapes the request bodies and the pins.
+                api_base: r["generator"]["api_base"]
+                    .as_str()
+                    .unwrap_or(mind::OPENROUTER)
+                    .into(),
                 key_env: "OPENROUTER_KEY".into(),
                 jobs,
                 timeout: r["sandbox"]["timeout"].as_u64().unwrap_or(60),

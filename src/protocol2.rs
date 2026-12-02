@@ -337,7 +337,14 @@ pub fn run(cfg: Config) -> Result<Value> {
         .as_object_mut()
         .and_then(|o| o.remove("image_id"))
         .unwrap_or(Value::Null);
-    let pin = |m: &Mind| json!({"model": m.model, "id": m.id(), "charter": sha256_hex(m.charter.as_bytes())});
+    let pin = |m: &Mind| {
+        let mut p =
+            json!({"model": m.model, "id": m.id(), "charter": sha256_hex(m.charter.as_bytes())});
+        if let Some(e) = m.endpoint() {
+            p["api_base"] = json!(e);
+        }
+        p
+    };
     let mut t = Tracer::create(&out.join("trace.txt"))?;
     t.emit(json!({
         "e": "run", "protocol": 2, "src": snap.hash, "files": files.len(), "coverage": coverage,
@@ -1136,14 +1143,15 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         if body["model"] != run[role]["model"] || body["messages"][0]["content"] != json!(charter) {
             bail!("minds/{req}.json was not asked of the pinned {role}");
         }
-        let pin = sha256_hex(
-            format!(
-                "{role}\n{}\n{}\n{charter}",
-                body["model"].as_str().unwrap_or(""),
-                body["max_tokens"]
-            )
-            .as_bytes(),
+        let mut pinned = format!(
+            "{role}\n{}\n{}\n{charter}",
+            body["model"].as_str().unwrap_or(""),
+            body["max_tokens"]
         );
+        if let Some(e) = run[role]["api_base"].as_str() {
+            pinned = format!("{e}\n{pinned}");
+        }
+        let pin = sha256_hex(pinned.as_bytes());
         if run[role]["id"] != pin {
             bail!("the {role} pin does not match minds/{req}.json");
         }
