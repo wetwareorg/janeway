@@ -185,7 +185,8 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
   let fld (j : Json) (k : String) := (j.getObjValD k).compress
   if str spec "src" != str run "src" || nat spec "protocol" != some 2 then fail "SPEC* names another SRC or protocol"
   let some rd := (of "redescribe")[0]? | fail "no redescribe event"
-  if fld spec "summary" != fld rd "summary" then fail "SPEC* summary is not the redescribed one"
+  let summary := if (strs rd "dropped").isEmpty then fld rd "summary" else "null"
+  if fld spec "summary" != summary then fail "SPEC* summary is not the redescribed one"
   let statusOf (id : String) := ((of "status").find? (str · "claim" == id)).map (str · "status") |>.getD ""
   for u in strs rd "uses" do
     if statusOf u != "corroborated" then fail s!"the summary relies on {u}, which was not corroborated"

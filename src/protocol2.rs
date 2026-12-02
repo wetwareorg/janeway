@@ -721,10 +721,12 @@ pub fn spec_from_trace(ev: &[Value], profile: &Value) -> Result<Value> {
         .map(|(n, k)| json!({"symbol": n, "uses": k}))
         .collect();
     let s = |k: &str| json!(sec.get(k).cloned().unwrap_or_default());
-    Ok(json!({
+    // A summary that leans on a claim which was not corroborated is not part of SPEC*.
+    let dropped = rd["dropped"].as_array().filter(|d| !d.is_empty());
+    let mut spec = json!({
         "protocol": 2,
         "src": run["src"],
-        "summary": rd["summary"],
+        "summary": if dropped.is_some() { Value::Null } else { rd["summary"].clone() },
         "uses": rd["uses"],
         "corroborated": s("corroborated"),
         "refuted": s("refuted"),
@@ -735,7 +737,11 @@ pub fn spec_from_trace(ev: &[Value], profile: &Value) -> Result<Value> {
         "signature_conflicts": conflicts,
         "coverage": run["coverage"],
         "profile": profile,
-    }))
+    });
+    if let Some(d) = dropped {
+        spec["summary_withheld"] = json!(d);
+    }
+    Ok(spec)
 }
 
 fn list(v: &Value) -> Vec<String> {
@@ -757,7 +763,13 @@ pub fn render_md(s: &Value, head: &str) -> String {
     let mut m = format!(
         "# SPEC*\n\nSRC `{}` · trace head `{head}` · protocol 2\n\n> Summary written by the generator from the results. Only the claims below were tested, and they are given exactly as tested.\n\n{}\n",
         str(&s["src"]),
-        str(&s["summary"])
+        match s["summary_withheld"].as_array() {
+            Some(d) => format!(
+                "(withheld: the generator's summary relied on claims that were not corroborated: {})",
+                d.iter().map(str).collect::<Vec<_>>().join(", ")
+            ),
+            None => str(&s["summary"]),
+        }
     );
     let cov = &s["coverage"];
     let mut warn = vec![];
