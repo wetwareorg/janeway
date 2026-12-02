@@ -206,8 +206,23 @@ fn take_claims(
     Ok(out)
 }
 
+/// SRC's directories, empty ones included, as the snapshot laid them out.
+fn dirs(src: &Path, dst: &Path) -> Result<()> {
+    for e in std::fs::read_dir(src)? {
+        let e = e?;
+        if e.file_type()?.is_dir() {
+            let d = dst.join(e.file_name());
+            std::fs::create_dir_all(&d)?;
+            sandbox::chmod(&d, 0o755)?;
+            dirs(&e.path(), &d)?;
+        }
+    }
+    Ok(())
+}
+
 /// SRC with one site edited, laid out for the sandbox user.
 fn materialize(src: &Path, files: &[(String, String)], s: &Site, dst: &Path) -> Result<()> {
+    dirs(src, dst)?;
     for (p, _) in files {
         let to = dst.join(p);
         let parent = to.parent().unwrap();
