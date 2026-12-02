@@ -117,11 +117,13 @@ struct Setup {
 }
 
 fn go(s: Setup) -> Result<serde_json::Value> {
+    let archive = s.out.join("minds");
     let mind = |role, model: String, charter: &str, max_tokens| mind::Mind {
         role,
         model,
         charter: charter.to_string(),
         dir: s.minds.clone(),
+        archive: archive.clone(),
         replay: s.replay,
         max_tokens,
         protocol: s.protocol,
@@ -253,12 +255,6 @@ fn main() -> Result<()> {
                 protocol,
                 skipped,
             })?;
-            let minds = out.join("minds");
-            std::fs::create_dir_all(&minds)?;
-            for e in std::fs::read_dir(run.join("minds"))? {
-                let e = e?;
-                std::fs::copy(e.path(), minds.join(e.file_name()))?;
-            }
             let spec_same =
                 std::fs::read(run.join("spec.json"))? == std::fs::read(out.join("spec.json"))?;
             if protocol >= 2 && got["head"] == head.as_str() {

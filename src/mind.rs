@@ -11,6 +11,8 @@ pub struct Mind {
     pub model: String,
     pub charter: String,
     pub dir: PathBuf,
+    /// The run's own minds/: every call the run makes or reuses is archived here.
+    pub archive: PathBuf,
     pub replay: bool,
     pub max_tokens: u64,
     /// Protocol the run follows; it fixes the request body and how a reply is read.
@@ -65,8 +67,19 @@ impl Mind {
         let body = self.body(user);
         let request = sha256_hex(serde_json::to_string(&body)?.as_bytes());
         let path = self.dir.join(format!("{request}.json"));
-        let resp: Value = if path.exists() {
-            serde_json::from_str::<Value>(&std::fs::read_to_string(&path)?)?["response"].clone()
+        let archived = self.archive.join(format!("{request}.json"));
+        let resp: Value = if path.is_file() {
+            let bytes = std::fs::read(&path)?;
+            let stored: Value = serde_json::from_slice(&bytes)
+                .with_context(|| format!("{} is not a stored call", path.display()))?;
+            if stored["request"] != body {
+                bail!("{} is not the call for request {request}", path.display());
+            }
+            if archived != path {
+                std::fs::create_dir_all(&self.archive)?;
+                std::fs::write(&archived, &bytes)?;
+            }
+            stored["response"].clone()
         } else if self.replay {
             bail!(
                 "replay: no stored response for {} request {request}",
@@ -111,11 +124,12 @@ impl Mind {
             }
             let v =
                 got.with_context(|| format!("{} ({}) failed: {last}", self.role, self.model))?;
-            std::fs::create_dir_all(&self.dir)?;
-            std::fs::write(
-                &path,
-                serde_json::to_string_pretty(&json!({"request": body, "response": v}))? + "\n",
-            )?;
+            let stored =
+                serde_json::to_string_pretty(&json!({"request": body, "response": v}))? + "\n";
+            for (d, p) in [(&self.dir, &path), (&self.archive, &archived)] {
+                std::fs::create_dir_all(d)?;
+                std::fs::write(p, &stored)?;
+            }
             v
         };
         let text = content(&resp).context("reply has no content")?;
