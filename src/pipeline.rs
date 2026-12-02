@@ -46,7 +46,13 @@ pub fn render_src(dir: &Path, files: &[(String, String)]) -> (String, bool) {
         let block = format!("=== {p} ===\n{text}\n");
         if s.len() + block.len() > MAX_SRC_CHARS {
             truncated = true;
-            continue;
+            let mut cut = MAX_SRC_CHARS.saturating_sub(s.len());
+            while !block.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            s.push_str(&block[..cut]);
+            s.push_str("\n=== truncated: the rest of SRC is not shown ===\n");
+            break;
         }
         s.push_str(&block);
     }
