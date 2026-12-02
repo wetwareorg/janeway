@@ -43,6 +43,9 @@ enum Cmd {
         /// Use only stored model calls.
         #[arg(long)]
         replay: bool,
+        /// Directory holding charter-generator.md and charter-critic.md (e.g. a past run); defaults to charters/.
+        #[arg(long)]
+        charters: Option<PathBuf>,
         #[arg(long, default_value_t = 4)]
         jobs: usize,
         #[arg(long, default_value_t = 60)]
@@ -67,6 +70,7 @@ fn main() -> Result<()> {
             dockerfile,
             minds,
             replay,
+            charters,
             jobs,
             timeout,
             max_claims,
@@ -80,6 +84,16 @@ fn main() -> Result<()> {
                 replay,
                 max_tokens,
             };
+            let charter = |role: &str, built_in: &str| -> anyhow::Result<String> {
+                Ok(match &charters {
+                    Some(d) => std::fs::read_to_string(d.join(format!("charter-{role}.md")))?,
+                    None => built_in.to_string(),
+                })
+            };
+            let (gen_charter, critic_charter) = (
+                charter("generator", pipeline::GENERATOR)?,
+                charter("critic", pipeline::CRITIC)?,
+            );
             let t = Duration::from_secs(timeout);
             let sandbox: Box<dyn sandbox::Sandbox> = match sandbox.as_str() {
                 "docker" => Box::new(sandbox::Docker::build(dockerfile.as_deref(), t)?),
@@ -89,8 +103,8 @@ fn main() -> Result<()> {
             let r = pipeline::run(pipeline::Config {
                 src,
                 out: out.clone(),
-                generator: mind("generator", generator, pipeline::GENERATOR, 16000),
-                critic: mind("critic", critic, pipeline::CRITIC, 32000),
+                generator: mind("generator", generator, &gen_charter, 16000),
+                critic: mind("critic", critic, &critic_charter, 32000),
                 sandbox,
                 jobs,
                 max_claims,
