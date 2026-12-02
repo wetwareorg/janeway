@@ -42,7 +42,8 @@ impl Mind {
         })
     }
 
-    pub fn ask(&self, user: &str) -> Result<Reply> {
+    /// Asks for a JSON object whose `list` field is an array; replies without one are retried, then rejected.
+    pub fn ask(&self, user: &str, list: &str) -> Result<Reply> {
         let body = self.body(user);
         let request = sha256_hex(serde_json::to_string(&body)?.as_bytes());
         let path = self.dir.join(format!("{request}.json"));
@@ -66,7 +67,10 @@ impl Mind {
                 {
                     Ok(r) => {
                         let v: Value = r.into_json()?;
-                        if content(&v).is_some_and(|c| extract_json(c).is_some()) {
+                        if content(&v)
+                            .and_then(extract_json)
+                            .is_some_and(|j| j[list].is_array())
+                        {
                             got = Some(v);
                             break;
                         }
@@ -92,6 +96,9 @@ impl Mind {
         };
         let text = content(&resp).context("reply has no content")?;
         let json = extract_json(text).context("reply has no JSON object")?;
+        if !json[list].is_array() {
+            bail!("{} reply {request} has no \"{list}\" array", self.role);
+        }
         Ok(Reply { json, request })
     }
 }

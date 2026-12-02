@@ -142,7 +142,7 @@ pub fn run(cfg: Config) -> Result<Value> {
     let r = cfg.generator.ask(&format!(
         "Describe SRC. Reply {{\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most {} claims>]}}.\n\nSRC:\n{text}",
         cfg.max_claims
-    ))?;
+    ), "claims")?;
     let summary = str_of(&r.json, "summary");
     t.emit(json!({"e": "describe", "request": r.request, "summary": summary}))?;
     let mut seen = BTreeSet::new();
@@ -189,10 +189,13 @@ pub fn run(cfg: Config) -> Result<Value> {
     eprintln!("falsify: {} well-formed claims", listing.len());
     let mut checks: Vec<Check> = Vec::new();
     if !listing.is_empty() {
-        let r = cfg.critic.ask(&format!(
-            "Claims:\n{}\n\nSRC:\n{text}",
-            serde_json::to_string_pretty(&listing)?
-        ))?;
+        let r = cfg.critic.ask(
+            &format!(
+                "Claims:\n{}\n\nSRC:\n{text}",
+                serde_json::to_string_pretty(&listing)?
+            ),
+            "critiques",
+        )?;
         let by_id: BTreeMap<String, Value> = r
             .json
             .get("critiques")
@@ -295,7 +298,7 @@ pub fn run(cfg: Config) -> Result<Value> {
         "Your description of SRC was:\n{summary}\n\nThe critic ran attacks in sandboxes. Results:\n{}\n\nRewrite the description so it asserts only what survived. Reply {{\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}}]}}. Use exactly the corroborated ids: {}.",
         serde_json::to_string_pretty(&verdicts)?,
         serde_json::to_string(&survivors.iter().map(|c| &c.id).collect::<Vec<_>>())?
-    ))?;
+    ), "claims")?;
     let restated: BTreeMap<String, String> = r
         .json
         .get("claims")
