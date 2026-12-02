@@ -43,6 +43,10 @@ def chain (text : String) : Except String (String × Array Json) := do
 def fileHash (p : System.FilePath) : IO String := do
   return Sha256.digest (← IO.FS.readBinFile p)
 
+/-- A trace path must stay inside the run bundle. -/
+def contained (p : String) : Bool :=
+  !p.isEmpty && !p.startsWith "/" && (p.splitOn "/").all (fun s => s != "" && s != "." && s != "..")
+
 def audit (dir : System.FilePath) : IO (String × Nat × List (String × Nat)) := do
   let (head, evs) ← IO.ofExcept (chain (← IO.FS.readFile (dir / "trace.txt")))
   let of (e : String) := evs.filter (str · "e" == e)
@@ -53,12 +57,14 @@ def audit (dir : System.FilePath) : IO (String × Nat × List (String × Nat)) :
   let mut manifest := ""
   for f in of "file" do
     let p := str f "path"
+    if !contained p then fail s!"path {p} leaves the run"
     if (← fileHash (dir / "src" / p)) != str f "sha256" then fail s!"src/{p} does not match the trace"
     manifest := manifest ++ s!"{str f "sha256"}  {p}\n"
   if Sha256.hashString manifest != str run "src" then fail "SRC manifest does not match the trace"
   let mut outs : List (String × Outcome) := []
   for k in of "check" do
     let id := str k "id"
+    if !contained id || id.contains '/' then fail s!"check id {id} is not a file name"
     if (← fileHash (dir / "checks" / s!"{id}.py")) != str k "code_sha256" then fail s!"check {id} does not match the trace"
     let v (u : String) : Option Verdict :=
       ((of "exec").find? fun x => str x "check" == id && str x "universe" == u).map

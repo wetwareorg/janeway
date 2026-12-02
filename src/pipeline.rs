@@ -455,6 +455,18 @@ pub fn render_md(s: &Value, head: &str) -> String {
 }
 
 /// Re-derives a run from its directory: the chain, file hashes, pins, outcomes, statuses and SPEC*.
+/// A trace path must stay inside the run bundle.
+fn contained(p: &str) -> Result<()> {
+    let ok = !p.is_empty()
+        && Path::new(p)
+            .components()
+            .all(|c| matches!(c, std::path::Component::Normal(_)));
+    if !ok {
+        bail!("path {p:?} leaves the run");
+    }
+    Ok(())
+}
+
 pub fn audit(dir: &Path) -> Result<Value> {
     let (head, ev) = crate::trace::read(&dir.join("trace.txt"))?;
     let get = |e: &'static str| ev.iter().filter(move |v| v["e"] == e);
@@ -471,6 +483,7 @@ pub fn audit(dir: &Path) -> Result<Value> {
     let mut manifest = String::new();
     for f in get("file") {
         let p = f["path"].as_str().unwrap();
+        contained(p)?;
         if sha256_hex(&std::fs::read(dir.join("src").join(p))?) != f["sha256"] {
             bail!("src/{p} does not match the trace");
         }
@@ -482,6 +495,10 @@ pub fn audit(dir: &Path) -> Result<Value> {
     let mut outcomes: BTreeMap<String, Vec<Outcome>> = BTreeMap::new();
     for k in get("check") {
         let id = k["id"].as_str().unwrap();
+        if id.contains('/') {
+            bail!("check id {id:?} is not a file name");
+        }
+        contained(id)?;
         if sha256_hex(&std::fs::read(dir.join("checks").join(format!("{id}.py")))?)
             != k["code_sha256"]
         {
