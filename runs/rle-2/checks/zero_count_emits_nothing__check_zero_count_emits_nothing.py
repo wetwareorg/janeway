@@ -1,17 +1,28 @@
-import os, sys, subprocess, json, importlib.util
-src = os.path.join(os.environ['JANEWAY_SRC'], 'rle.py')
-spec = importlib.util.spec_from_file_location('rle', src)
+import importlib.util, json, os, random, subprocess, sys
+SRC = os.environ['JANEWAY_SRC']
+rle_path = os.path.join(SRC, 'rle.py')
+spec = importlib.util.spec_from_file_location('rle', rle_path)
 rle = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rle)
 
-got = rle.decode('0a')
-if got != '':
-    print(json.dumps({'verdict': 'fail', 'witness': got}))
-    sys.exit(0)
+rng = random.Random(0)
+chars = ['a', '\x00', '\n', '½', 'Ⅳ', '😀']
+for _ in range(250):
+    cp = rng.randint(0, 0x10FFFF)
+    if 0xD800 <= cp <= 0xDFFF:
+        continue
+    c = chr(cp)
+    if not c.isdigit():
+        chars.append(c)
 
-proc = subprocess.run([sys.executable, src, 'decode'], input='0a', text=True, capture_output=True, check=True)
-if proc.stdout != '':
-    print(json.dumps({'verdict': 'fail', 'witness': proc.stdout}))
-    sys.exit(0)
+for c in chars:
+    got = rle.decode('0' + c)
+    if got != '':
+        print(json.dumps({'verdict': 'fail', 'witness': [c, got]}))
+        sys.exit(0)
 
-print(json.dumps({'verdict': 'pass', 'witness': got}))
+p = subprocess.run([sys.executable, rle_path, 'decode'], input='0z', text=True, capture_output=True, check=True)
+if p.stdout != '':
+    print(json.dumps({'verdict': 'fail', 'witness': ['cli', p.stdout]}))
+    sys.exit(0)
+print(json.dumps({'verdict': 'pass', 'witness': len(chars) + 1}))

@@ -1,5 +1,6 @@
 //! The decision rule. Mirrored in lean/Janeway/Rule.lean, which proves its properties and
-//! re-derives every verdict in a trace. `outcome` is protocol 1; `outcome2` is protocol 2.
+//! re-derives every verdict in a trace. `outcome` and `status` are protocol 1; `outcome2` and
+//! `status2` are protocol 2.
 
 use crate::sandbox::Verdict;
 
@@ -53,6 +54,8 @@ pub enum Status {
     IllFormed,
     /// Protocol 2: some check passed and failed on the same SRC; never corroborated.
     Flaky,
+    /// Protocol 2: an attack refuted the claim but its own formula check corroborated it.
+    Contested,
 }
 
 impl Status {
@@ -64,6 +67,7 @@ impl Status {
             Status::Unfalsifiable => "unfalsifiable",
             Status::IllFormed => "ill-formed",
             Status::Flaky => "flaky",
+            Status::Contested => "contested",
         }
     }
 }
@@ -97,6 +101,25 @@ pub fn status(well_formed: bool, falsifiable: bool, outcomes: &[Outcome]) -> Sta
         Status::Corroborated
     } else {
         Status::Inconclusive
+    }
+}
+
+/// Protocol 2. The claim's own formula check outranks the critic's attacks: if it refutes, the
+/// claim is refuted; if an attack refutes while the formula check corroborates, the claim is
+/// contested, neither refuted nor corroborated. Otherwise as `status`.
+pub fn status2(
+    well_formed: bool,
+    falsifiable: bool,
+    attacks: &[Outcome],
+    formula: &[Outcome],
+) -> Status {
+    let all: Vec<Outcome> = attacks.iter().chain(formula).copied().collect();
+    if !well_formed || !falsifiable || formula.contains(&Outcome::Refutes) {
+        status(well_formed, falsifiable, &all)
+    } else if attacks.contains(&Outcome::Refutes) && formula.contains(&Outcome::Corroborates) {
+        Status::Contested
+    } else {
+        status(well_formed, falsifiable, &all)
     }
 }
 
@@ -152,6 +175,32 @@ mod tests {
         assert_eq!(
             status(true, true, &[Outcome::Corroborates, Outcome::Flaky]),
             Status::Flaky
+        );
+    }
+
+    #[test]
+    fn formula_check_contests_an_attack() {
+        use Outcome::*;
+        assert_eq!(
+            status2(true, true, &[Refutes, Inconclusive], &[Corroborates]),
+            Status::Contested
+        );
+        assert_eq!(
+            status2(true, true, &[Corroborates], &[Refutes]),
+            Status::Refuted
+        );
+        assert_eq!(status2(true, true, &[Refutes], &[]), Status::Refuted);
+        assert_eq!(
+            status2(true, true, &[Refutes], &[Inconclusive]),
+            Status::Refuted
+        );
+        assert_eq!(
+            status2(true, true, &[Corroborates], &[Corroborates]),
+            Status::Corroborated
+        );
+        assert_eq!(
+            status2(false, true, &[Refutes], &[Corroborates]),
+            Status::IllFormed
         );
     }
 }

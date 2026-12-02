@@ -1,62 +1,49 @@
 # SPEC*
 
-SRC `dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4` · trace head `e18e6cdcbf31015d10e15f3209e182154bbb3edda405c23617c4a795eaa1df02` · protocol 2
+SRC `dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4` · trace head `31bf86941e7cea3c9d9ccf6242c2648647d8c196ec7dd772100760140b532ddb` · protocol 2
 
 > Summary written by the generator from the results. Only the claims below were tested, and they are given exactly as tested.
 
-With no scanned int the program fails on stderr and writes nothing to stdout; with at least one int, successful allocation, and no overflowing comparator or even-case sum, it exits 0 and prints one newline-terminated line that is order-independent: the sorted middle value when the count is odd (including a lone input echoed as itself), or the toward-zero quotient of the two central sorted values when the count is even. Claims that scanning stops at the first non-integer token, that any whitespace separates ints, and that a digit prefix plus leftover junk always ends further conversions were refuted.
+median.c treats empty or whitespace-only stdin, and input with no integers at all, as failure: it writes the exact no-input line to stderr, writes nothing to stdout, and exits 1. Once at least one integer is scanned it exits 0 with a quiet stderr, including when a later non-integer token stops the scan. For a positive odd count of integers in [-1000000000, 1000000000] it prints the middle value of the ascending sort plus a newline; for a positive even count in that range it prints the toward-zero truncating quotient of the two central sorted values plus a newline, and does not round halves away from zero (1 2 yields 1; -1 0 yields 0). The concrete cases 1 3 2, 1 2 3 4, -5 -1, and -3 -2 print 2, 2, -3, and -2. Leading zeros and a leading plus are accepted; a comma stops the scan so only the integer before it is used; wholly non-numeric text is the no-input error. Nothing in the attack set was refuted; order-invariance of the same multiset and equality of a partial scan to the median of only the integers read before junk were inconclusive and are not asserted.
 
-## Corroborated (8)
+## Corroborated (9)
 
-- **no_int_exits_one**: If stdin yields no integer that scanf("%d") accepts, the program writes exactly "median: no input\n" to stderr and exits with status 1.  
-  `forall x0. (no_scanned_int(x0) -> (exit_code(x0) = 1 & stderr_text(x0) = "median: no input\n"))`  
-  checks: no_int_exits_one__no_int_boundary_inputs, no_int_exits_one__formula
-- **no_int_no_stdout**: On that no-integer path the program does not write a median line to stdout.  
-  `forall x0. (no_scanned_int(x0) -> stdout_text(x0) = "")`  
-  checks: no_int_no_stdout__no_int_stdout_empty, no_int_no_stdout__formula
-- **success_exit_zero**: If at least one int is scanned and allocation and the sort comparator do not fail, the process exits with status 0.  
-  `forall x0. (((has_scanned_int(x0) & alloc_ok(x0)) & cmp_no_overflow(x0)) -> exit_code(x0) = 0)`  
-  checks: success_exit_zero__even_sum_overflow_and_realloc_growth, success_exit_zero__formula
-- **odd_middle**: For an odd count of scanned ints, when allocation succeeds and no comparator subtraction overflows, stdout is the middle value of the ascending sort followed by a newline.  
-  `forall x0. (((odd_count(x0) & alloc_ok(x0)) & cmp_no_overflow(x0)) -> stdout_text(x0) = odd_median_line(x0))`  
-  checks: odd_middle__odd_counts_random_and_boundaries, odd_middle__formula
-- **even_trunc_avg**: For an even positive count, when allocation succeeds and neither comparator subtraction nor the sum of the two central sorted values overflows, stdout is that sum divided by 2 with truncation toward zero, then a newline.  
-  `forall x0. ((((even_count(x0) & alloc_ok(x0)) & cmp_no_overflow(x0)) & mid_sum_no_overflow(x0)) -> stdout_text(x0) = even_median_line(x0))`  
-  checks: even_trunc_avg__even_counts_and_negative_sums, even_trunc_avg__formula
-- **single_echo**: A single scanned integer is printed unchanged on stdout with a trailing newline and the program exits 0.  
-  `forall x0. ((count(x0) = 1 & alloc_ok(x0)) -> (stdout_text(x0) = single_line(x0) & exit_code(x0) = 0))`  
-  checks: single_echo__single_int_extremes_and_formats, single_echo__formula
-- **order_irrelevant**: Permuting the same multiset of scanned ints does not change the printed line when allocation succeeds and the comparator does not overflow.  
-  `forall x0. (forall x1. (((((same_multiset(x0, x1) & alloc_ok(x0)) & alloc_ok(x1)) & cmp_no_overflow(x0)) & cmp_no_overflow(x1)) -> stdout_text(x0) = stdout_text(x1)))`  
-  checks: order_irrelevant__permute_multisets_odd_and_even, order_irrelevant__formula
-- **even_toward_zero**: The even-case average is C integer division, so a negative non-integral midpoint truncates toward zero rather than toward negative infinity (for example the two central values -3 and -2 yield -2).  
-  `forall x0. (forall x1. (((central_pair(x0, x1) & x0 = -3) & x1 = -2) -> even_quot(x0, x1) = -2))`  
-  checks: even_toward_zero__negative_even_midpoint_truncation, even_toward_zero__formula
+- **no_integers**: If scanf reads no integers, the program writes exactly "median: no input" plus a newline to stderr, writes nothing to stdout, and exits 1.  
+  `forall x0. (int_count(x0) = 0 -> ((exit_status(x0) = 1 & stderr(x0) = "median: no input\n") & stdout(x0) = ""))`  
+  checks: no_integers__check_no_integers, no_integers__formula
+- **success_quiet**: If at least one integer is read, the program exits 0 and writes nothing to stderr.  
+  `forall x0. (int_count(x0) > 0 -> (exit_status(x0) = 0 & stderr(x0) = ""))`  
+  checks: success_quiet__check_success_quiet, success_quiet__formula
+- **odd_middle**: For a positive odd count of integers each between -1000000000 and 1000000000, stdout is the middle value of the ascending sort followed by a newline.  
+  `forall x0. (((int_count(x0) > 0 & bounded_ints(x0)) & mod(int_count(x0), 2) = 1) -> stdout(x0) = concat(decimal(sorted_at(x0, trunc_div(int_count(x0), 2))), "\n"))`  
+  checks: odd_middle__check_odd_middle
+- **even_trunc_mean**: For a positive even count of integers in that same bounded range, stdout is the toward-zero truncating quotient of the two central sorted values, followed by a newline.  
+  `forall x0. (((int_count(x0) > 0 & bounded_ints(x0)) & mod(int_count(x0), 2) = 0) -> stdout(x0) = concat(decimal(trunc_div(add(sorted_at(x0, sub(trunc_div(int_count(x0), 2), 1)), sorted_at(x0, trunc_div(int_count(x0), 2))), 2)), "\n"))`  
+  checks: even_trunc_mean__check_even_trunc_mean
+- **trailing_junk_ok**: A non-integer token after at least one integer does not fail the program; it still exits 0.  
+  `forall x0. ((int_count(x0) > 0 & has_trailing_nonint(x0)) -> exit_status(x0) = 0)`  
+  checks: trailing_junk_ok__check_trailing_junk_ok, trailing_junk_ok__formula
+- **whitespace_only**: Input that is empty or only whitespace is treated as no input: stderr is the no-input message and the exit status is 1.  
+  `forall x0. (whitespace_only(x0) -> (exit_status(x0) = 1 & stderr(x0) = "median: no input\n"))`  
+  checks: whitespace_only__check_whitespace_only, whitespace_only__formula
+- **examples_core**: The inputs 1 3 2, 1 2 3 4, -5 -1, and -3 -2 print 2, 2, -3, and -2 respectively, each with a newline.  
+  `((stdout("1 3 2") = "2\n" & stdout("1 2 3 4") = "2\n") & stdout("-5 -1") = "-3\n") & stdout("-3 -2") = "-2\n"`  
+  checks: examples_core__check_examples_core, examples_core__formula
+- **examples_permissive**: Leading zeros and a leading plus are accepted as integers, a comma stops the scan so only 1 is used, and non-numeric text is the no-input error.  
+  `(((stdout("007") = "7\n" & stdout("+4 -2") = "1\n") & stdout("1,2,3") = "1\n") & stderr("abc") = "median: no input\n") & exit_status("abc") = 1`  
+  checks: examples_permissive__check_examples_permissive, examples_permissive__formula
+- **half_not_rounded**: An even count does not round halves away from zero: 1 and 2 print 1, and -1 and 0 print 0.  
+  `(stdout("1 2") = "1\n" & stdout("-1 0") = "0\n") & stdout("1.9") = "1\n"`  
+  checks: half_not_rounded__check_half_not_rounded, half_not_rounded__formula
 
-## Refuted (3)
+## Inconclusive (2)
 
-- **stops_at_junk**: Scanning stops at the first token that is not an integer, and any later tokens are ignored; if at least one int was already read, only those ints are used.  
-  `forall x0. (has_trailing_junk(x0) -> used_prefix_only(x0))`  
-  counterexample (stops_at_junk__partial_integer_token_like_float_or_hex): `{"got_stdout":"100\n","input":"100 200 3.5 999\n","prefix_only_stdout":"150\n"}`  
-  counterexample (stops_at_junk__formula): `{"assignment":["'100 200 3.5 999'"]}`  
-  refined by partial_digit_prefix
-- **whitespace_ok**: Integers separated only by whitespace, including newlines, are all consumed until EOF or a non-integer token.  
-  `forall x0. ((ws_separated_ints(x0) & no_junk(x0)) -> scanned_count(x0) = token_count(x0))`  
-  counterexample (whitespace_ok__unicode_whitespace_vs_ascii_whitespace): `{"expected_stdout":"20\n","got_stdout":"10\n","input_repr":"'10\\xa020\\xa030'","rc":0}`  
-  counterexample (whitespace_ok__formula): `{"assignment":["'10\\xa020\\xa030'"]}`  
-  refined by ascii_ws_only
-- **partial_digit_prefix**: scanf("%d") accepts an optional sign plus the following digits as an integer even when non-digit junk remains on that token, then the next conversion fails on the leftover characters so nothing after that junk is read.  
-  `forall x0. (has_digit_prefix_then_junk(x0) -> (includes_prefix_value(x0) & ~reads_after_junk(x0)))`  
-  refines stops_at_junk  
-  counterexample (partial_digit_prefix__mid_token_sign_allows_reading_subsequent_tokens): `{"actual_stdout":"500","expected_if_stopped_at_junk":"10","returncode":0,"stdin":"10-20 500 500 500"}`  
-  counterexample (partial_digit_prefix__overflow_digit_prefix_with_junk_wraps_value): `{"actual_stdout":"-1","expected_prefix_value":"99999999999999999999","returncode":0,"stdin":"99999999999999999999abc"}`  
-  counterexample (partial_digit_prefix__mid_token_sign_before_alpha_junk_converts_second): `{"actual_stdout":"50","expected_if_next_conversion_failed":"10","returncode":0,"stdin":"10+90abc"}`  
-  counterexample (partial_digit_prefix__formula): `{"assignment":["'10+20 500'"]}`
-
-## Ill-formed (1)
-
-- **ascii_ws_only**: Integers are separated only by the ASCII whitespace scanf skips (space, tab, newline, vertical tab, form feed, carriage return); a Unicode space such as U+00A0 is not skipped and ends scanning after the integer that precedes it.  
-  `forall x0. (ascii_ws_separated_ints(x0) -> scanned_count(x0) = token_count(x0)) & forall x0. (int_then_nbsp(x0) -> stops_after_that_int(x0))`: variable x0 is bound twice
+- **order_invariant**: Bounded inputs that scan as the same multiset of integers produce the same stdout, regardless of order or spacing.  
+  `forall x0. (forall x1. ((bounded_ints(x0) & same_multiset(x0, x1)) -> stdout(x0) = stdout(x1)))`  
+  order_invariant__check_order_invariant insensitive, order_invariant__formula insensitive
+- **partial_scan_same**: When a non-integer token stops scanning, stdout matches the median of only the integers read before that token, for bounded inputs.  
+  `forall x0. (((bounded_ints(x0) & has_trailing_nonint(x0)) & int_count(x0) > 0) -> stdout(x0) = stdout(int_prefix(x0)))`  
+  partial_scan_same__check_partial_scan_same insensitive, partial_scan_same__formula insensitive
 
 ## Build profile
 

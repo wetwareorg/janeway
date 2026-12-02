@@ -134,7 +134,9 @@ struct Claim {
     parsed: Option<fol::F>,
     sig: BTreeMap<String, (String, usize)>,
     falsifiable: bool,
+    /// Outcomes of the critic's attacks, then of the claim's own formula check.
     outcomes: Vec<Outcome>,
+    formula: Vec<Outcome>,
     status: Status,
     witnesses: Vec<Value>,
 }
@@ -144,6 +146,7 @@ struct Check {
     claim: String,
     attack: String,
     mutants: Vec<String>,
+    formula: bool,
 }
 
 fn mind_event(e: &str, r: &Reply) -> Value {
@@ -201,6 +204,7 @@ fn take_claims(
             sig,
             falsifiable: false,
             outcomes: vec![],
+            formula: vec![],
             status: Status::IllFormed,
             witnesses: vec![],
         });
@@ -488,6 +492,7 @@ pub fn run(cfg: Config) -> Result<Value> {
                         claim: c.id.clone(),
                         attack,
                         mutants,
+                        formula: false,
                     });
                 }
                 let adapter = k["adapter"].as_str().unwrap_or("").trim_end().to_string();
@@ -511,6 +516,7 @@ pub fn run(cfg: Config) -> Result<Value> {
                         claim: c.id.clone(),
                         attack,
                         mutants,
+                        formula: true,
                     });
                 }
             }
@@ -561,7 +567,11 @@ pub fn run(cfg: Config) -> Result<Value> {
                 json!({"e": "outcome", "check": k.id, "claim": k.claim, "outcome": o.as_str()}),
             )?;
             let c = claims.iter_mut().find(|c| c.id == k.claim).unwrap();
-            c.outcomes.push(o);
+            if k.formula {
+                c.formula.push(o);
+            } else {
+                c.outcomes.push(o);
+            }
             if o == Outcome::Refutes {
                 c.witnesses
                     .push(json!({"check": k.id, "attack": k.attack, "witness": rs[0].witness}));
@@ -569,7 +579,7 @@ pub fn run(cfg: Config) -> Result<Value> {
         }
         nchecks += checks.len();
         for c in claims.iter_mut() {
-            c.status = rule::status(c.parsed.is_some(), c.falsifiable, &c.outcomes);
+            c.status = rule::status2(c.parsed.is_some(), c.falsifiable, &c.outcomes, &c.formula);
             t.emit(json!({"e": "status", "claim": c.id, "status": c.status.as_str()}))?;
         }
         all.extend(claims);
@@ -699,6 +709,16 @@ pub fn spec_from_trace(ev: &[Value], profile: &Value) -> Result<Value> {
                     v["refined_by"] = json!(by);
                 }
             }
+            "contested" => {
+                v["counterexamples"] = json!(with(id, "refutes").iter().map(|k| json!({"check": k["id"], "attack": k["attack"], "witness": src_witness(k["id"].as_str().unwrap_or(""))})).collect::<Vec<_>>());
+                v["checks"] = json!(
+                    with(id, "corroborates")
+                        .iter()
+                        .filter(|k| k["kind"] == "formula")
+                        .map(|k| &k["id"])
+                        .collect::<Vec<_>>()
+                );
+            }
             "flaky" => {
                 v["checks"] = json!(
                     with(id, "flaky")
@@ -762,6 +782,7 @@ pub fn spec_from_trace(ev: &[Value], profile: &Value) -> Result<Value> {
         "uses": rd["uses"],
         "corroborated": s("corroborated"),
         "refuted": s("refuted"),
+        "contested": s("contested"),
         "flaky": s("flaky"),
         "inconclusive": s("inconclusive"),
         "unfalsifiable": s("unfalsifiable"),
@@ -907,6 +928,32 @@ pub fn render_md(s: &Value, head: &str) -> String {
             .map(|_| format!("  \n  refined by {}", list(&c["refined_by"]).join(", ")))
             .unwrap_or_default();
         fol(c) + &refines(c) + &w + &by
+    });
+    sec(&mut m, "Contested", "contested", &|c| {
+        let w: String = c["counterexamples"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .map(|w| {
+                format!(
+                    "  \n  attack counterexample ({}): `{}`",
+                    str(&w["check"]),
+                    w["witness"]
+                        .to_string()
+                        .chars()
+                        .take(300)
+                        .collect::<String>()
+                )
+            })
+            .collect();
+        format!(
+            "{}{}{}  \n  the formula itself holds: {}",
+            fol(c),
+            refines(c),
+            w,
+            list(&c["checks"]).join(", ")
+        )
     });
     sec(&mut m, "Flaky", "flaky", &|c| {
         format!(
@@ -1160,6 +1207,7 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
     }
     let mut named = BTreeSet::new();
     let mut outcomes: BTreeMap<String, Vec<Outcome>> = BTreeMap::new();
+    let mut formula: BTreeMap<String, Vec<Outcome>> = BTreeMap::new();
     let mut nexec = 0;
     for k in of(ev, "check") {
         let id = str_of(k, "id");
@@ -1224,7 +1272,14 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
                 o.as_str()
             );
         }
-        outcomes.entry(str_of(k, "claim")).or_default().push(o);
+        if k["kind"] == "formula" {
+            &mut formula
+        } else {
+            &mut outcomes
+        }
+        .entry(str_of(k, "claim"))
+        .or_default()
+        .push(o);
     }
     if nexec != of(ev, "exec").count() || of(ev, "outcome").count() != want.len() {
         bail!("the trace runs or decides checks it does not list");
@@ -1267,7 +1322,8 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         if !wf && of(ev, "critique").any(|x| x["claim"] == id.as_str()) {
             bail!("claim {id} is ill-formed but was critiqued");
         }
-        let s = rule::status(wf, fz, outcomes.get(&id).map(Vec::as_slice).unwrap_or(&[]));
+        let get = |m: &BTreeMap<String, Vec<Outcome>>| m.get(&id).cloned().unwrap_or_default();
+        let s = rule::status2(wf, fz, &get(&outcomes), &get(&formula));
         let rec = of(ev, "status")
             .find(|x| x["claim"] == id.as_str())
             .context(format!("claim {id}: no status"))?;

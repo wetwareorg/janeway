@@ -1,10 +1,10 @@
 /-! The decision rule of src/rule.rs, with the properties janeway relies on.
-`outcome` is protocol 1, `outcome2` protocol 2; `status` serves both. -/
+`outcome` and `status` are protocol 1, `outcome2` and `status2` protocol 2. -/
 namespace Janeway
 
 inductive Verdict | pass | fail | error deriving DecidableEq, Repr
 inductive Outcome | refutes | corroborates | vacuous | inconclusive | insensitive | flaky deriving DecidableEq, Repr
-inductive Status | corroborated | refuted | inconclusive | unfalsifiable | illFormed | flaky deriving DecidableEq, Repr
+inductive Status | corroborated | refuted | inconclusive | unfalsifiable | illFormed | flaky | contested deriving DecidableEq, Repr
 
 def outcome : Verdict → Option Verdict → Verdict → Outcome
   | .fail, some .fail, _ => .refutes
@@ -27,6 +27,13 @@ def status (wellFormed falsifiable : Bool) (os : List Outcome) : Status :=
   else if os.contains .flaky then .flaky
   else if os.contains .corroborates then .corroborated
   else .inconclusive
+
+/-- Protocol 2: the claim's own formula check outranks the critic's attacks. -/
+def status2 (wellFormed falsifiable : Bool) (attacks formula : List Outcome) : Status :=
+  if !wellFormed || !falsifiable || formula.contains .refutes then
+    status wellFormed falsifiable (attacks ++ formula)
+  else if attacks.contains .refutes && formula.contains .corroborates then .contested
+  else status wellFormed falsifiable (attacks ++ formula)
 
 /-- A refutation needs SRC to fail the same check twice. -/
 theorem refutes_iff (r : Verdict) (a : Option Verdict) (s : Verdict) :
@@ -84,5 +91,53 @@ theorem refuted_stays_refuted (os more : List Outcome) (h : status true true os 
     · by_cases h3 : Outcome.flaky ∈ os <;> by_cases h2 : Outcome.corroborates ∈ os <;>
         simp [h1, h2, h3] at h
   exact refutation_wins _ (List.mem_append_left _ this)
+
+/-- Protocol 2: a claim whose formula check refutes it is refuted, whatever the attacks say. -/
+theorem formula_refutation_wins (as fs : List Outcome) (h : Outcome.refutes ∈ fs) :
+    status2 true true as fs = .refuted := by
+  simp [status2, status, h]
+
+/-- Protocol 2: an attack refutation stands unless the formula check itself corroborates the claim. -/
+theorem attack_refutation_wins (as fs : List Outcome) (h : Outcome.refutes ∈ as)
+    (hf : Outcome.corroborates ∉ fs) : status2 true true as fs = .refuted := by
+  simp [status2, status, h, hf]
+
+/-- Protocol 2: a contested claim was refuted by an attack and corroborated by its own formula,
+which nothing refuted. -/
+theorem contested_iff (wf fz : Bool) (as fs : List Outcome) :
+    status2 wf fz as fs = .contested ↔
+      wf = true ∧ fz = true ∧ Outcome.refutes ∉ fs ∧ Outcome.refutes ∈ as ∧
+        Outcome.corroborates ∈ fs := by
+  by_cases h1 : Outcome.refutes ∈ fs <;> by_cases h2 : Outcome.refutes ∈ as <;>
+    by_cases h3 : Outcome.corroborates ∈ fs <;> by_cases h4 : Outcome.corroborates ∈ as <;>
+    by_cases h5 : Outcome.flaky ∈ fs <;> by_cases h6 : Outcome.flaky ∈ as <;>
+    cases wf <;> cases fz <;> simp [status2, status, h1, h2, h3, h4, h5, h6]
+
+/-- Protocol 2: a corroborated claim met protocol 1's bar over all its checks. -/
+theorem corroborated2_iff (wf fz : Bool) (as fs : List Outcome) :
+    status2 wf fz as fs = .corroborated ↔ status wf fz (as ++ fs) = .corroborated := by
+  by_cases h1 : Outcome.refutes ∈ fs <;> by_cases h2 : Outcome.refutes ∈ as <;>
+    by_cases h3 : Outcome.corroborates ∈ fs <;> by_cases h4 : Outcome.corroborates ∈ as <;>
+    by_cases h5 : Outcome.flaky ∈ fs <;> by_cases h6 : Outcome.flaky ∈ as <;>
+    cases wf <;> cases fz <;> simp [status2, status, h1, h2, h3, h4, h5, h6]
+
+/-- Protocol 2: refuted means the formula check refuted, or an attack did and the formula check
+did not corroborate. -/
+theorem refuted2_iff (wf fz : Bool) (as fs : List Outcome) :
+    status2 wf fz as fs = .refuted ↔
+      wf = true ∧ fz = true ∧ (Outcome.refutes ∈ fs ∨
+        (Outcome.refutes ∈ as ∧ Outcome.corroborates ∉ fs)) := by
+  by_cases h1 : Outcome.refutes ∈ fs <;> by_cases h2 : Outcome.refutes ∈ as <;>
+    by_cases h3 : Outcome.corroborates ∈ fs <;> by_cases h4 : Outcome.corroborates ∈ as <;>
+    by_cases h5 : Outcome.flaky ∈ fs <;> by_cases h6 : Outcome.flaky ∈ as <;>
+    cases wf <;> cases fz <;> simp [status2, status, h1, h2, h3, h4, h5, h6]
+
+/-- Protocol 2: more attacks never rescue a refuted claim. -/
+theorem refuted2_stays_refuted (as more fs : List Outcome) (h : status2 true true as fs = .refuted) :
+    status2 true true (as ++ more) fs = .refuted := by
+  rw [refuted2_iff] at h ⊢
+  rcases h with ⟨-, -, h | ⟨h, h'⟩⟩
+  · exact ⟨rfl, rfl, .inl h⟩
+  · exact ⟨rfl, rfl, .inr ⟨List.mem_append_left _ h, h'⟩⟩
 
 end Janeway

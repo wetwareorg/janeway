@@ -23,7 +23,7 @@ def Outcome.name : Outcome → String
 
 def Status.name : Status → String
   | .corroborated => "corroborated" | .refuted => "refuted" | .inconclusive => "inconclusive"
-  | .unfalsifiable => "unfalsifiable" | .illFormed => "ill-formed" | .flaky => "flaky"
+  | .unfalsifiable => "unfalsifiable" | .illFormed => "ill-formed" | .flaky => "flaky" | .contested => "contested"
 
 def isHash (h : String) : Bool :=
   h.length == 64 && h.all fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')
@@ -143,7 +143,7 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
   if (← filesUnder (dir / "checks")) != sorted (checks.map (str · "id" ++ ".py")) then
     fail "checks/ does not hold exactly the checks the trace lists"
   let mutants := (of "mutant").map (str · "id")
-  let mut outs : List (String × Outcome) := []
+  let mut outs : List (String × Bool × Outcome) := []
   let mut nexec := 0
   for k in checks do
     let id := str k "id"
@@ -166,7 +166,7 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     let some rec := (of "outcome").find? (str · "check" == id) | fail s!"check {id}: no outcome"
     if str rec "outcome" != o.name || str rec "claim" != str k "claim" then
       fail s!"check {id}: recorded {str rec "outcome"}, rule gives {o.name}"
-    outs := outs ++ [(str k "claim", o)]
+    outs := outs ++ [(str k "claim", (str k "kind" == "formula", o))]
   if nexec != (of "exec").size || (of "outcome").size != checks.size then
     fail "the trace runs or decides checks it does not list"
   let claims := (of "claim").map (str · "id")
@@ -177,7 +177,8 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
   for c in of "claim" do
     let id := str c "id"
     let fz := ((of "critique").find? (str · "claim" == id)).map (bool · "falsifiable") |>.getD false
-    let s := status (bool c "well_formed") fz (outs.filter (·.1 == id) |>.map (·.2))
+    let mine := outs.filter (·.1 == id) |>.map (·.2)
+    let s := status2 (bool c "well_formed") fz (mine.filter (!·.1) |>.map (·.2)) (mine.filter (·.1) |>.map (·.2))
     let some rec := (of "status").find? (str · "claim" == id) | fail s!"claim {id}: no status"
     if str rec "status" != s.name then fail s!"claim {id}: recorded {str rec "status"}, rule gives {s.name}"
     counts := match counts.lookup s.name with
@@ -196,7 +197,7 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
   for u in strs rd "uses" do
     if statusOf u != "corroborated" then fail s!"the summary relies on {u}, which was not corroborated"
   for (key, st) in [("corroborated", "corroborated"), ("refuted", "refuted"), ("inconclusive", "inconclusive"),
-      ("unfalsifiable", "unfalsifiable"), ("ill_formed", "ill-formed"), ("flaky", "flaky")] do
+      ("unfalsifiable", "unfalsifiable"), ("ill_formed", "ill-formed"), ("flaky", "flaky"), ("contested", "contested")] do
     let want := (of "claim").filter fun c => statusOf (str c "id") == st
     let got := match (spec.getObjValD key).getArr? with | .ok a => a | .error _ => #[]
     if got.map (fld · "id") != want.map (fld · "id") then fail s!"SPEC* section {key} does not list exactly the {st} claims"

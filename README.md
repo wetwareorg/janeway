@@ -28,7 +28,7 @@ target/release/janeway replay runs/program --out /tmp/again   # offline; must re
 
 | file | |
 |---|---|
-| `SPEC.md`, `spec.json` | SPEC*: corroborated, refuted (with counterexamples), inconclusive, unfalsifiable and ill-formed claims |
+| `SPEC.md`, `spec.json` | SPEC*: corroborated, refuted (with counterexamples), contested, flaky, inconclusive, unfalsifiable and ill-formed claims |
 | `trace.txt` | the hash chain of every event: `<sha256(prev + " " + payload)> <prev> <payload>` |
 | `src/` | the frozen copy of SRC that was tested; its manifest hash is the run's `src` |
 | `checks/*.py` | every attack, pinned by hash in the trace |
@@ -57,10 +57,12 @@ lists, which a check of the claim ought to notice.
 | otherwise | | | | inconclusive |
 
 A claim is **corroborated** only if its formula parses closed, the critic accepted it as
-falsifiable, no check refutes it or is flaky, and at least one corroborates it. One refutation decides
-the claim. When the critic binds a claim's symbols to SRC in an adapter, janeway also generates a
-check that evaluates the formula itself over the adapter's sample domain, so the formula, not only
-the critic's reading of it, is tested. `--rounds N` reruns describe → verify up to N times, feeding
+falsifiable, no check refutes it or is flaky, and at least one corroborates it. When the critic binds
+a claim's symbols to SRC in an adapter, janeway also generates a check that evaluates the formula
+itself over the adapter's sample domain, so the formula, not only the critic's reading of it, is
+tested. That formula check outranks the critic's attacks: if it refutes, the claim is refuted; if
+an attack refutes but the formula check corroborates, the claim is **contested**, listed with both
+sides and not refined. Otherwise one refutation decides the claim. `--rounds N` reruns describe → verify up to N times, feeding
 each refuted claim and its counterexample back to the generator, which may restate it as a new
 claim (`refines`); the refuted one stays refuted.
 
