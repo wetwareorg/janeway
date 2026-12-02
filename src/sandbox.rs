@@ -456,10 +456,13 @@ pub fn token(text: &str) -> Option<&'static str> {
             return false;
         };
         let label = &rest[..end];
+        // A real newline, or the `\n` escape of a key kept in a JSON or env string.
         let body = rest[end + 5..].trim_start_matches('\r');
+        let body = body.trim_start_matches("\\r");
+        let body = body.strip_prefix('\n').or_else(|| body.strip_prefix("\\n"));
         label.ends_with("PRIVATE KEY")
             && label.bytes().all(|c| c.is_ascii_uppercase() || c == b' ')
-            && body.strip_prefix('\n').is_some_and(|b| {
+            && body.is_some_and(|b| {
                 b.bytes()
                     .take_while(|c| c.is_ascii_alphanumeric() || b"+/=".contains(c))
                     .count()
@@ -672,6 +675,11 @@ mod tests {
             "b3Bl".repeat(16)
         );
         assert_eq!(token(&pem), Some("private key"));
+        let json = format!(
+            r#"{{"key": "-----BEGIN RSA PRIVATE KEY-----\n{}\n"}}"#,
+            "MIIE".repeat(16)
+        );
+        assert_eq!(token(&json), Some("private key"));
         assert_eq!(token("-----BEGIN OPENSSH PRIVATE KEY-----"), None);
         for src in [include_str!("sandbox.rs"), include_str!("main.rs")] {
             assert_eq!(token(src), None);
