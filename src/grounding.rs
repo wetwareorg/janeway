@@ -17,8 +17,10 @@ const KEYWORDS: [&str; 41] = [
 
 /// The Python name an adapter must define for a formula symbol.
 pub fn py_name(s: &str) -> String {
-    // Names ending in `_` get one more, so `class` and `class_` stay distinct.
-    if KEYWORDS.contains(&s) || s.starts_with('_') || s.ends_with('_') || s == "DOMAIN" {
+    // Names ending in `_` get one more, so `class` and `class_` stay distinct; `v<n>` would hide
+    // the evaluator's quantified variables.
+    let var = s.len() > 1 && s.starts_with('v') && s[1..].bytes().all(|c| c.is_ascii_digit());
+    if KEYWORDS.contains(&s) || s.starts_with('_') || s.ends_with('_') || s == "DOMAIN" || var {
         format!("{s}_")
     } else {
         s.to_string()
@@ -116,6 +118,8 @@ mod tests {
         assert!(run(&check(&f, &bad)).contains("\"verdict\": \"fail\""));
         assert_eq!(py_name("in"), "in_");
         assert_ne!(py_name("class"), py_name("class_"));
+        assert_eq!(py_name("v0"), "v0_");
+        assert_eq!(py_name("v"), "v");
     }
 
     fn run(code: &str) -> String {
