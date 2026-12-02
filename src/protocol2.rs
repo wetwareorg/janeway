@@ -1186,6 +1186,14 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         if got != universes.iter().cloned().collect::<BTreeSet<_>>() {
             bail!("check {id} was not run on exactly SRC, SRC again, the sham and its mutants");
         }
+        if let Some(x) = runs.iter().find(|x| {
+            !matches!(
+                x["run"]["verdict"].as_str(),
+                Some("pass" | "fail" | "error")
+            )
+        }) {
+            bail!("check {id}: the {} run has no valid verdict", x["universe"]);
+        }
         let v = |u: &str| verdict(runs.iter().find(|x| x["universe"] == u).unwrap());
         let mv: Vec<Verdict> = ms.iter().map(|m| v(&format!("mutant:{m}"))).collect();
         let o = rule::outcome2(v("src"), v("src-again"), v("sham"), &mv);

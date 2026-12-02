@@ -155,6 +155,9 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     nexec := nexec + runs.size
     if sorted (runs.map (str · "universe")) != sorted us.toArray then
       fail s!"check {id} was not run on exactly SRC, SRC again, the sham and its mutants"
+    for x in runs do
+      if !(["pass", "fail", "error"].contains (str (x.getObjValD "run") "verdict")) then
+        fail s!"check {id}: the {str x "universe"} run has no valid verdict"
     let v (u : String) : Verdict :=
       (runs.find? (str · "universe" == u)).map (fun x => verdict (str (x.getObjValD "run") "verdict")) |>.getD .error
     let o := outcome2 (v "src") (v "src-again") (v "sham") (ms.map (v <| "mutant:" ++ ·))
