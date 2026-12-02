@@ -20,7 +20,7 @@ cargo build --release
 export OPENROUTER_KEY=...           # an OpenRouter inference key
 target/release/janeway run path/to/program --out runs/program
 target/release/janeway audit runs/program
-target/release/janeway replay runs/program --out /tmp/again   # offline; must reproduce the trace head
+target/release/janeway replay runs/program --out /tmp/again   # offline; must reproduce SPEC* (--exact: the trace head)
 (cd lean && lake build && .lake/build/bin/janeway-audit ../runs/program)
 ```
 
@@ -91,7 +91,10 @@ which SPEC* reports per claim.
   object that has the expected field.
 - `janeway replay runs/x --out OUT` reruns a pipeline from its frozen SRC, archived charters,
   profile and stored model calls, with no model access. CI does this for every run in `runs/` in
-  fresh sandboxes and requires the same trace head (protocol 2) or `spec.json` (protocol 1).
+  fresh sandboxes and requires the same `spec.json`. On the recording host a protocol-2 replay also
+  reproduces the trace head; elsewhere a check (typically on a mutant with undefined behaviour) may
+  end differently without changing any outcome, so replay lists those executions and `--exact`
+  makes the head mandatory.
 
 ## SRC is data
 

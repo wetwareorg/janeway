@@ -84,6 +84,9 @@ enum Cmd {
         dockerfile: Option<PathBuf>,
         #[arg(long, default_value_t = 4)]
         jobs: usize,
+        /// Protocol 2: require the exact trace head, not only the same SPEC*.
+        #[arg(long)]
+        exact: bool,
     },
     /// Re-check a finished run: hash chain, file hashes, pins, the decision rule and SPEC*.
     Audit { run: PathBuf },
@@ -212,6 +215,7 @@ fn main() -> Result<()> {
             sandbox,
             dockerfile,
             jobs,
+            exact,
         } => {
             let (head, ev) = trace::read(&run.join("trace.txt"))?;
             let r = &ev.first().context("empty trace")?.clone();
@@ -255,27 +259,51 @@ fn main() -> Result<()> {
                 let e = e?;
                 std::fs::copy(e.path(), minds.join(e.file_name()))?;
             }
-            let same = if protocol >= 2 {
-                got["head"] == head.as_str()
+            let spec_same =
+                std::fs::read(run.join("spec.json"))? == std::fs::read(out.join("spec.json"))?;
+            if protocol >= 2 && got["head"] == head.as_str() {
+                println!(
+                    "replay of {} matches (protocol 2, trace head)",
+                    run.display()
+                );
+            } else if spec_same && (protocol < 2 || !exact) {
+                println!(
+                    "replay of {} matches (protocol {protocol}, spec.json)",
+                    run.display()
+                );
+                if protocol >= 2 {
+                    // Checks are untrusted programs: a mutant with undefined behaviour may crash on
+                    // one host and hang on another. The outcomes, and so SPEC*, still agree.
+                    let runs = |e: &[serde_json::Value]| {
+                        e.iter()
+                            .filter(|e| e["e"] == "exec")
+                            .map(|e| {
+                                (
+                                    (e["check"].to_string(), e["universe"].to_string()),
+                                    e["run"].clone(),
+                                )
+                            })
+                            .collect::<std::collections::BTreeMap<_, _>>()
+                    };
+                    let now = runs(&trace::read(&out.join("trace.txt"))?.1);
+                    for ((c, u), r) in runs(&ev) {
+                        if now.get(&(c.clone(), u.clone())) != Some(&r) {
+                            eprintln!("  execution {c} {u} differs from the recorded one");
+                        }
+                    }
+                    eprintln!(
+                        "trace head {} differs (recorded {head}); --exact requires it",
+                        got["head"].as_str().unwrap_or("")
+                    );
+                }
             } else {
-                std::fs::read(run.join("spec.json"))? == std::fs::read(out.join("spec.json"))?
-            };
-            if !same {
                 anyhow::bail!(
-                    "replay of {} differs: trace head {} (recorded {head})",
+                    "replay of {} differs: trace head {} (recorded {head}), spec.json {}",
                     run.display(),
-                    got["head"].as_str().unwrap_or("")
+                    got["head"].as_str().unwrap_or(""),
+                    if spec_same { "same" } else { "differs" }
                 );
             }
-            println!(
-                "replay of {} matches (protocol {protocol}, {})",
-                run.display(),
-                if protocol >= 2 {
-                    "trace head"
-                } else {
-                    "spec.json"
-                }
-            );
         }
         Cmd::Audit { run } => {
             println!("{}", serde_json::to_string_pretty(&pipeline::audit(&run)?)?)
