@@ -381,7 +381,7 @@ pub fn snapshot(
         let exclude = exclude.canonicalize()?;
         mkdir(dst)?;
         if frozen {
-            copy_tree(&root, &root, dst, &mut files)?;
+            copy_tree(&root, &root, dst, &exclude, &mut files)?;
         } else {
             walk(
                 &root,
@@ -497,10 +497,6 @@ fn mkdir(p: &Path) -> Result<()> {
     chmod(p, 0o755)
 }
 
-fn copy(from: &Path, to: &Path) -> Result<()> {
-    write_as(from, to, &std::fs::read(from)?)
-}
-
 /// Writes `b` to `to` with `from`'s executable bit.
 fn write_as(from: &Path, to: &Path, b: &[u8]) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -552,15 +548,24 @@ fn secret(name: &str) -> bool {
         .any(|e| lower.ends_with(e))
 }
 
-fn copy_tree(root: &Path, dir: &Path, dst: &Path, files: &mut Vec<(String, String)>) -> Result<()> {
+fn copy_tree(
+    root: &Path,
+    dir: &Path,
+    dst: &Path,
+    exclude: &Path,
+    files: &mut Vec<(String, String)>,
+) -> Result<()> {
     for e in std::fs::read_dir(dir)? {
         let p = e?.path();
+        if p.starts_with(exclude) {
+            continue;
+        }
         let rel = p.strip_prefix(root)?.to_string_lossy().to_string();
         if p.is_symlink() {
             bail!("frozen SRC holds a symlink: {rel}");
         } else if p.is_dir() {
             mkdir(&dst.join(&rel))?;
-            copy_tree(root, &p, dst, files)?;
+            copy_tree(root, &p, dst, exclude, files)?;
         } else {
             let h = take(&p, &dst.join(&rel), &rel, &mut None)?.unwrap_or_default();
             files.push((rel, h));
