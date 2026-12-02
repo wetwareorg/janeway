@@ -301,6 +301,9 @@ pub fn snapshot(src: &Path, dst: &Path, exclude: &Path) -> Result<(String, Vec<(
         .with_context(|| format!("SRC {}", src.display()))?;
     if root.is_file() {
         let name = root.file_name().unwrap().to_string_lossy().to_string();
+        if secret(&name) {
+            bail!("{name} looks like a credential file; refusing to send it to models");
+        }
         mkdir(dst)?;
         copy(&root, &dst.join(&name))?;
         files.push((name.clone(), sha256_hex(&std::fs::read(dst.join(&name))?)));
