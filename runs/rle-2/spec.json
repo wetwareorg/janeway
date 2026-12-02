@@ -4,133 +4,132 @@
     {
       "assembly_index": 8,
       "checks": [
-        "doc_examples__check_doc_examples",
-        "doc_examples__formula"
+        "empty_identity__check_empty_identity",
+        "empty_identity__formula"
       ],
-      "fol": "(encode(\"aaab\") = \"3a1b\" & encode(\"a\") = \"1a\") & decode(\"3a1b\") = \"aaab\"",
-      "id": "doc_examples",
-      "nl": "Encoding \"aaab\" yields \"3a1b\", encoding \"a\" yields \"1a\", and decoding \"3a1b\" yields \"aaab\".",
-      "round": 1
-    },
-    {
-      "assembly_index": 9,
-      "checks": [
-        "empty_round__check_empty_round",
-        "empty_round__formula"
-      ],
-      "fol": "forall x0. (len(x0) = 0 -> (encode(x0) = \"\" & decode(x0) = \"\"))",
-      "id": "empty_round",
-      "nl": "Both encode and decode return the empty string on the empty string.",
+      "fol": "forall x0. (x0 = \"\" -> (encode(x0) = \"\" & decode(x0) = \"\"))",
+      "id": "empty_identity",
+      "nl": "Encoding or decoding the empty string yields the empty string.",
       "round": 1
     },
     {
       "assembly_index": 7,
       "checks": [
-        "single_char_encode__check_single_char_encode",
-        "single_char_encode__formula"
+        "no_digit_roundtrip__check_no_digit_roundtrip",
+        "no_digit_roundtrip__formula"
       ],
-      "fol": "forall x0. (len(x0) = 1 -> encode(x0) = concat(\"1\", x0))",
-      "id": "single_char_encode",
-      "nl": "Encoding any one-character string prefixes that character with the digit 1.",
+      "fol": "forall x0. (~has_digit(x0) -> decode(encode(x0)) = x0)",
+      "id": "no_digit_roundtrip",
+      "nl": "Any string in which no character satisfies Python str.isdigit is exactly recovered by decoding its encoding.",
+      "round": 1
+    },
+    {
+      "assembly_index": 9,
+      "checks": [
+        "digit_breaks_roundtrip__formula"
+      ],
+      "fol": "forall x0. ((has_digit(x0) & ~decode_raises(encode(x0))) -> decode(encode(x0)) != x0)",
+      "id": "digit_breaks_roundtrip",
+      "nl": "If a string contains a character for which str.isdigit is true and decoding its encoding does not raise, the decoded result differs from the original string.",
+      "round": 1
+    },
+    {
+      "assembly_index": 8,
+      "checks": [
+        "trailing_digit_ignored__check_trailing_digit_ignored",
+        "trailing_digit_ignored__formula"
+      ],
+      "fol": "forall x0. (~has_digit(x0) -> decode(concat(encode(x0), \"9\")) = x0)",
+      "id": "trailing_digit_ignored",
+      "nl": "Appending a trailing ASCII digit 9 to the encoding of a string with no isdigit character does not change what decode returns.",
+      "round": 1
+    },
+    {
+      "assembly_index": 8,
+      "checks": [
+        "all_digits_decode_empty__check_all_digits_decode_empty",
+        "all_digits_decode_empty__formula"
+      ],
+      "fol": "forall x0. (all_digits(x0) -> (~decode_raises(x0) & decode(x0) = \"\"))",
+      "id": "all_digits_decode_empty",
+      "nl": "A string whose every character satisfies str.isdigit, including the empty string, decodes to empty and does not raise.",
       "round": 1
     },
     {
       "assembly_index": 7,
       "checks": [
-        "roundtrip_no_isdigit__check_roundtrip_no_isdigit",
-        "roundtrip_no_isdigit__formula"
+        "noncanonical_not_fixed__check_noncanonical_not_fixed",
+        "noncanonical_not_fixed__formula"
       ],
-      "fol": "forall x0. (~has_isdigit(x0) -> decode(encode(x0)) = x0)",
-      "id": "roundtrip_no_isdigit",
-      "nl": "If no character in the string satisfies str.isdigit, decoding its encoding returns the original string.",
+      "fol": "exists x0. (~decode_raises(x0) & encode(decode(x0)) != x0)",
+      "id": "noncanonical_not_fixed",
+      "nl": "Some strings decode without error but are not the canonical encoding of their decoded value, including non-merged runs and leftover digits.",
       "round": 1
     },
     {
-      "assembly_index": 9,
+      "assembly_index": 8,
       "checks": [
-        "digit_payload_not_roundtrip__check_digit_payload_not_roundtrip",
-        "digit_payload_not_roundtrip__formula"
+        "adjacent_runs_merge__check_adjacent_runs_merge",
+        "adjacent_runs_merge__formula"
       ],
-      "fol": "forall x0. ((len(x0) = 1 & has_isdigit(x0)) -> decode(encode(x0)) = \"\")",
-      "id": "digit_payload_not_roundtrip",
-      "nl": "A one-character string that str.isdigit accepts does not survive encode-then-decode; the result is empty because both the count and the payload are consumed as digits.",
+      "fol": "exists x0. (exists x1. encode(concat(x0, x1)) != concat(encode(x0), encode(x1)))",
+      "id": "adjacent_runs_merge",
+      "nl": "Encoding two strings separately and concatenating those encodings is not always the same as encoding the concatenation, because equal characters across the boundary form one run.",
+      "round": 1
+    },
+    {
+      "assembly_index": 5,
+      "checks": [
+        "missing_count_raises__check_missing_count_raises",
+        "missing_count_raises__formula"
+      ],
+      "fol": "exists x0. (~has_digit(x0) & decode_raises(x0))",
+      "id": "missing_count_raises",
+      "nl": "Decode raises ValueError on some digit-free strings, such as a lone non-digit, because the count is empty when a non-digit is seen.",
+      "round": 1
+    },
+    {
+      "assembly_index": 3,
+      "checks": [
+        "unicode_digit_can_raise__check_unicode_digit_can_raise",
+        "unicode_digit_can_raise__formula"
+      ],
+      "fol": "exists x0. decode_raises(encode(x0))",
+      "id": "unicode_digit_can_raise",
+      "nl": "There exists an input whose encoding makes decode raise ValueError, because a non-ASCII isdigit payload character is absorbed into a later count that int cannot parse.",
+      "round": 1
+    },
+    {
+      "assembly_index": 14,
+      "checks": [
+        "documented_examples__check_documented_examples",
+        "documented_examples__formula"
+      ],
+      "fol": "(((encode(\"aaab\") = \"3a1b\" & decode(\"3a1b\") = \"aaab\") & encode(\"a\") = \"1a\") & encode(\"ab\") = \"1a1b\") & encode(\"aabbaa\") = \"2a2b2a\"",
+      "id": "documented_examples",
+      "nl": "The runs in aaab, a, ab, and aabbaa encode as 3a1b, 1a, 1a1b, and 2a2b2a, and 3a1b decodes to aaab.",
+      "round": 1
+    },
+    {
+      "assembly_index": 14,
+      "checks": [
+        "zero_and_multidigit_counts__check_zero_and_multidigit_counts",
+        "zero_and_multidigit_counts__formula"
+      ],
+      "fol": "(((decode(\"0a\") = \"\" & decode(\"00b\") = \"\") & decode(\"02a\") = \"aa\") & encode(\"aaaaaaaaaa\") = \"10a\") & decode(\"10a\") = \"aaaaaaaaaa\"",
+      "id": "zero_and_multidigit_counts",
+      "nl": "Decode accepts a zero count and multi-digit counts, so 0a and 00b yield empty, 02a yields aa, and ten a characters encode and decode as 10a.",
       "round": 1
     },
     {
       "assembly_index": 11,
       "checks": [
-        "ten_run_length__check_ten_run_length",
-        "ten_run_length__formula"
+        "ascii_digit_payload_lost__check_ascii_digit_payload_lost",
+        "ascii_digit_payload_lost__formula"
       ],
-      "fol": "forall x0. ((len(x0) = 1 & ~has_isdigit(x0)) -> len(decode(concat(\"10\", x0))) = 10)",
-      "id": "ten_run_length",
-      "nl": "A count of ten is written and read as two digits, so decoding \"10\" plus one non-digit yields a string of length 10.",
-      "round": 1
-    },
-    {
-      "assembly_index": 10,
-      "checks": [
-        "trailing_digits_dropped__check_trailing_digits_dropped",
-        "trailing_digits_dropped__formula"
-      ],
-      "fol": "forall x0. (forall x1. ((all_digits(x1) & decode_succeeds(x0)) -> decode(concat(x0, x1)) = decode(x0)))",
-      "id": "trailing_digits_dropped",
-      "nl": "Digits that are never followed by a non-digit are ignored, including a suffix of Unicode digits, so appending only isdigit characters does not change a successful decode.",
-      "round": 1
-    },
-    {
-      "assembly_index": 10,
-      "checks": [
-        "zero_count_emits_nothing__check_zero_count_emits_nothing",
-        "zero_count_emits_nothing__formula"
-      ],
-      "fol": "forall x0. ((len(x0) = 1 & ~has_isdigit(x0)) -> decode(concat(\"0\", x0)) = \"\")",
-      "id": "zero_count_emits_nothing",
-      "nl": "A count of zero is accepted and contributes no characters for the following non-digit.",
-      "round": 1
-    },
-    {
-      "assembly_index": 11,
-      "checks": [
-        "leading_zeros_accepted__check_leading_zeros_accepted",
-        "leading_zeros_accepted__formula"
-      ],
-      "fol": "forall x0. ((len(x0) = 1 & ~has_isdigit(x0)) -> decode(concat(\"02\", x0)) = concat(x0, x0))",
-      "id": "leading_zeros_accepted",
-      "nl": "Leading zeros in a count are accepted, so \"02\" followed by a non-digit repeats that character twice.",
-      "round": 1
-    },
-    {
-      "assembly_index": 9,
-      "checks": [
-        "missing_count_value_error__check_missing_count_value_error",
-        "missing_count_value_error__formula"
-      ],
-      "fol": "forall x0. ((len(x0) > 0 & ~has_isdigit(head(x0))) -> decode_raises_value_error(x0))",
-      "id": "missing_count_value_error",
-      "nl": "If the first character is not a digit, decode raises ValueError with message invalid literal for int() with base 10: ''.",
-      "round": 1
-    },
-    {
-      "assembly_index": 16,
-      "checks": [
-        "adjacent_nondigits_raise__check_adjacent_nondigits_raise",
-        "adjacent_nondigits_raise__formula"
-      ],
-      "fol": "forall x0. (forall x1. ((((len(x0) = 1 & len(x1) = 1) & ~has_isdigit(x0)) & ~has_isdigit(x1)) -> decode_raises_value_error(concat(x0, x1))))",
-      "id": "adjacent_nondigits_raise",
-      "nl": "Two non-digits in a row make decode raise ValueError because the second is repeated with an empty count.",
-      "round": 1
-    },
-    {
-      "assembly_index": 9,
-      "checks": [
-        "unicode_digit_int_fails__check_unicode_digit_int_fails",
-        "unicode_digit_int_fails__formula"
-      ],
-      "fol": "forall x0. ((len(x0) = 1 & ~has_isdigit(x0)) -> decode_raises_value_error(concat(\"²\", x0)))",
-      "id": "unicode_digit_int_fails",
-      "nl": "A superscript two is treated as a digit by str.isdigit but rejected by int, so \"²\" followed by a non-digit raises ValueError.",
+      "fol": "((encode(\"1\") = \"11\" & decode(encode(\"1\")) = \"\") & encode(\"a1\") = \"1a11\") & decode(encode(\"a1\")) = \"a\"",
+      "id": "ascii_digit_payload_lost",
+      "nl": "The digit character 1 encodes as 11 and decodes back to empty, and a1 encodes as 1a11 and decodes back to a.",
       "round": 1
     }
   ],
@@ -159,20 +158,20 @@
   "refuted": [],
   "signature_conflicts": [],
   "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
-  "summary": "Nothing was refuted. Encode writes each maximal run as a decimal count with no leading zeros plus the run character, matching the documented cases and prefixing any single character with 1; both functions return empty on empty input, and encode-then-decode restores a string only when no character is a digit. Decode accumulates isdigit characters into a count and, on a non-digit, repeats that character that many times, including multi-digit counts such as ten and counts with leading zeros, while a zero count emits nothing and a trailing digit-only suffix is dropped. A digit payload does not round-trip because both the count and the character are consumed as digits. Decode raises ValueError when a non-digit has an empty count (including a leading non-digit or two non-digits in a row) and when a Unicode digit that int rejects, such as superscript two, is used as a count.",
+  "summary": "Nothing was refuted. Encode and decode leave the empty string unchanged, recover any string with no isdigit character, and match the documented runs for aaab, a, ab, and aabbaa. Digit characters break that round-trip when decode does not raise, including ASCII digit payloads that collapse to empty or drop the digit. Decode ignores a trailing ASCII 9 on a no-digit encoding, treats an all-isdigit string as empty, accepts zero and multi-digit counts, and is not a canonical fixed point of encode. Separate encodings do not always concatenate to the encoding of the concatenation. Decode raises ValueError on some digit-free inputs and on at least one encoding that absorbs a non-ASCII isdigit payload into a later count.",
   "unfalsifiable": [],
   "uses": [
-    "doc_examples",
-    "empty_round",
-    "single_char_encode",
-    "roundtrip_no_isdigit",
-    "digit_payload_not_roundtrip",
-    "ten_run_length",
-    "trailing_digits_dropped",
-    "zero_count_emits_nothing",
-    "leading_zeros_accepted",
-    "missing_count_value_error",
-    "adjacent_nondigits_raise",
-    "unicode_digit_int_fails"
+    "empty_identity",
+    "no_digit_roundtrip",
+    "digit_breaks_roundtrip",
+    "trailing_digit_ignored",
+    "all_digits_decode_empty",
+    "noncanonical_not_fixed",
+    "adjacent_runs_merge",
+    "missing_count_raises",
+    "unicode_digit_can_raise",
+    "documented_examples",
+    "zero_and_multidigit_counts",
+    "ascii_digit_payload_lost"
   ]
 }

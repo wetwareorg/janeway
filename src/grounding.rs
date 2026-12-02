@@ -56,8 +56,12 @@ fn expr(f: &F, depth: usize) -> String {
         F::Pred(p, a)
             if a.len() == 2 && ["=", "!=", "<", "<=", ">", ">="].contains(&p.as_str()) =>
         {
-            let op = if p == "=" { "==" } else { p.as_str() };
-            format!("({} {op} {})", term(&a[0]), term(&a[1]))
+            let (x, y) = (term(&a[0]), term(&a[1]));
+            match p.as_str() {
+                "=" => format!("({x} == {y})"),
+                "!=" => format!("({x} != {y})"),
+                op => format!("_cmp({x}, {op:?}, {y})"),
+            }
         }
         F::Pred(p, a) => format!("bool({}({}))", py_name(p), args(a)),
         F::Not(g) => format!("(not {})", expr(g, depth)),
@@ -84,6 +88,12 @@ pub fn evaluator(f: &F) -> String {
 _D = list(DOMAIN)
 if not _D:
     raise SystemExit("DOMAIN is empty")
+def _cmp(a, op, b):
+    # An ordering between values of different sorts (or an undefined None) is false, as `=` is.
+    try:
+        return {{"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}}[op]
+    except TypeError:
+        return False
 def _holds({params}):
     return {e}
 _n = 0
@@ -120,6 +130,10 @@ mod tests {
         assert_ne!(py_name("class"), py_name("class_"));
         assert_eq!(py_name("v0"), "v0_");
         assert_eq!(py_name("v"), "v");
+        let g = parse_closed("forall x. size(x) > 0 -> ~(size(x) = 0)").unwrap();
+        let mixed =
+            "def size(x): return len(x) if isinstance(x, str) else None\nDOMAIN = ['', 'a', 3]\n";
+        assert!(run(&check(&g, mixed)).contains("\"verdict\": \"pass\""));
     }
 
     fn run(code: &str) -> String {
