@@ -547,6 +547,9 @@ fn walk(
             Some("credential")
         } else if p.is_dir() && SKIP.contains(&name.as_str()) {
             Some("build or VCS directory")
+        } else if p.join("trace.txt").is_file() && p.join("spec.json").is_file() {
+            // A past janeway run: its frozen SRC and model transcripts are not this SRC.
+            Some("janeway run bundle")
         } else {
             None
         };
