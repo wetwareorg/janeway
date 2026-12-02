@@ -95,7 +95,12 @@ fn main() -> Result<()> {
                 jobs,
                 max_claims,
             })?;
-            println!("{}", std::fs::read_to_string(out.join("SPEC.md"))?);
+            let md = std::fs::read_to_string(out.join("SPEC.md"))?;
+            let shown: String = md
+                .chars()
+                .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
+                .collect();
+            println!("{shown}");
             eprintln!("trace head {}", r["head"].as_str().unwrap_or(""));
         }
         Cmd::Audit { run } => {
