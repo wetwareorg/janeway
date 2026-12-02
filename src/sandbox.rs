@@ -177,7 +177,8 @@ impl Docker {
             .stderr(Stdio::null())
             .status()?
             .success();
-        if !have {
+        // A custom build context can change without its Dockerfile changing, so rebuild it every time.
+        if !have || dockerfile.is_some() {
             let mut c = Command::new("docker");
             c.args(["build", "-q", "-t", &image]);
             match dockerfile.and_then(Path::parent) {
@@ -233,13 +234,22 @@ impl Sandbox for Docker {
             "65534:65534",
             "--log-driver",
             "none",
+            "--entrypoint",
+            "timeout",
+            "--workdir",
+            "/tmp",
+            "-e",
+            "JANEWAY_SRC=/src",
+            "-e",
+            "HOME=/tmp",
+            "-e",
+            "PYTHONDONTWRITEBYTECODE=1",
         ]);
         c.arg("-v").arg(format!("{}:/src:ro", src.display()));
         c.arg("-v")
             .arg(format!("{}:/check/check.py:ro", script.display()));
         c.args([
             &self.image,
-            "timeout",
             "-s",
             "KILL",
             &t.to_string(),
@@ -291,11 +301,12 @@ pub fn snapshot(src: &Path, dst: &Path, exclude: &Path) -> Result<(String, Vec<(
         .with_context(|| format!("SRC {}", src.display()))?;
     if root.is_file() {
         let name = root.file_name().unwrap().to_string_lossy().to_string();
-        std::fs::create_dir_all(dst)?;
+        mkdir(dst)?;
         copy(&root, &dst.join(&name))?;
         files.push((name, sha256_hex(&std::fs::read(&root)?)));
     } else {
         let exclude = exclude.canonicalize()?;
+        mkdir(dst)?;
         walk(&root, &root, dst, &exclude, &mut files)?;
     }
     files.sort();
@@ -313,6 +324,18 @@ const SKIP: [&str; 8] = [
     "runs",
     ".pytest_cache",
 ];
+
+/// Sets a mode regardless of umask, so the sandbox user can read what it is given.
+pub fn chmod(p: &Path, mode: u32) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode))?;
+    Ok(())
+}
+
+fn mkdir(p: &Path) -> Result<()> {
+    std::fs::create_dir_all(p)?;
+    chmod(p, 0o755)
+}
 
 fn copy(from: &Path, to: &Path) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -342,11 +365,11 @@ fn walk(
             continue;
         }
         if p.is_dir() {
+            mkdir(&dst.join(p.strip_prefix(root)?))?;
             walk(root, &p, dst, exclude, files)?;
         } else {
             let rel = p.strip_prefix(root)?.to_string_lossy().to_string();
             let to = dst.join(&rel);
-            std::fs::create_dir_all(to.parent().unwrap())?;
             copy(&p, &to)?;
             files.push((rel, sha256_hex(&std::fs::read(&p)?)));
         }

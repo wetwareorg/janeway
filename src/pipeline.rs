@@ -125,10 +125,14 @@ pub fn run(cfg: Config) -> Result<Value> {
         bail!("{} is not empty", out.display());
     }
     std::fs::create_dir_all(out.join("checks"))?;
+    // The run holds a world-readable copy of SRC for the sandbox user, so only the owner may enter it.
+    sandbox::chmod(out, 0o700)?;
+    sandbox::chmod(&out.join("checks"), 0o755)?;
     let src_dir = out.join("src");
     let (src_hash, files) = sandbox::snapshot(&cfg.src, &src_dir, out)?;
     let sham = out.join("sham");
     std::fs::create_dir_all(&sham)?;
+    sandbox::chmod(&sham, 0o755)?;
     std::fs::write(out.join("charter-generator.md"), &cfg.generator.charter)?;
     std::fs::write(out.join("charter-critic.md"), &cfg.critic.charter)?;
     let mut t = Tracer::create(&out.join("trace.txt"))?;
@@ -240,7 +244,9 @@ pub fn run(cfg: Config) -> Result<Value> {
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_string();
-                std::fs::write(out.join("checks").join(format!("{id}.py")), &code)?;
+                let path = out.join("checks").join(format!("{id}.py"));
+                std::fs::write(&path, &code)?;
+                sandbox::chmod(&path, 0o644)?;
                 t.emit(json!({"e": "check", "id": id, "claim": c.id, "attack": str_of(k, "attack"), "code_sha256": sha256_hex(code.as_bytes())}))?;
                 checks.push(Check {
                     id,
