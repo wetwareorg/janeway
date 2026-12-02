@@ -389,7 +389,7 @@ fn execute(
 
 pub fn render_md(s: &Value, head: &str) -> String {
     let mut m = format!(
-        "# SPEC*\n\nSRC `{}` · trace head `{head}`\n\n{}\n",
+        "# SPEC*\n\nSRC `{}` · trace head `{head}`\n\n> Summary written by the generator from the results; only the claims below were tested.\n\n{}\n",
         s["src"].as_str().unwrap_or(""),
         s["summary"].as_str().unwrap_or("")
     );
