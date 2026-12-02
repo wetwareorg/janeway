@@ -112,5 +112,8 @@ fn content(v: &Value) -> Option<&str> {
 /// The first `{` to the last `}` of the reply, parsed as JSON.
 pub fn extract_json(s: &str) -> Option<Value> {
     let (a, b) = (s.find('{')?, s.rfind('}')?);
+    if b < a {
+        return None;
+    }
     serde_json::from_str(&s[a..=b]).ok()
 }
