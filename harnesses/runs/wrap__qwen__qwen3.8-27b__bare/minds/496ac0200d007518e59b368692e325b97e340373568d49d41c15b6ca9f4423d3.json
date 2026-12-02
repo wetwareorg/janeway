@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nA greedy word-wrap utility that splits a string into lines of at most `width` characters by breaking at whitespace boundaries. It provides `wrap(text, width)` returning a list of line strings and `fill(text, width)` returning the same joined by newlines. Words longer than the width are not broken and will appear on their own line exceeding the width limit. All whitespace (spaces, tabs, newlines) is treated as a single separator and collapsed to a single space in the output.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"width_must_be_positive\",\n    \"nl\": \"Calling wrap with a width less than 1 raises a ValueError.\",\n    \"objection\": \"The claim appears to hold for all numeric inputs less than 1, but the type annotation says int while the code would also accept floats or other comparable types.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_line_exceeds_width_for_short_words\",\n    \"nl\": \"If every word in the input is at most width characters long, no output line exceeds width characters.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"long_word_exceeds_width\",\n    \"nl\": \"A single word longer than width is placed on its own line and that line exceeds width characters.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Call fill with width=1 where 'a' and 'b' cannot share a line, expecting 'a b' but getting 'a\\\\nb'.\",\n        \"check\": \"whitespace_collapsed__test_small_width_separates_words\",\n        \"witness\": {\n          \"actual\": \"a\\nb\",\n          \"expected\": \"a b\",\n          \"width\": 1\n        }\n      },\n      {\n        \"attack\": \"Call fill with width=2 where 'a b' is 3 chars and cannot fit on one line.\",\n        \"check\": \"whitespace_collapsed__test_width_2_also_fails\",\n        \"witness\": {\n          \"actual\": \"a\\nb\",\n          \"expected\": \"a b\",\n          \"width\": 2\n        }\n      }\n    ],\n    \"id\": \"whitespace_collapsed\",\n    \"nl\": \"Multiple consecutive whitespace characters between words are collapsed to a single space in the output.\",\n    \"objection\": \"The claim asserts fill(\\\"a\\\\t\\\\t\\\\tb\\\", x0) = \\\"a b\\\" for ALL x0 >= 1, but for small widths the words end up on separate lines, producing \\\"a\\\\nb\\\" instead of \\\"a b\\\".\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_input_gives_empty_list\",\n    \"nl\": \"Wrapping an empty string or a string with only whitespace produces an empty list.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_word_shorter_than_width\",\n    \"nl\": \"A single word whose length is at most width produces a list containing just that word.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"greedy_packing\",\n    \"nl\": \"A word is placed on the current line if and only if it fits (current line length + 1 + word length <= width).\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"fill_joins_with_newline\",\n    \"nl\": \"fill produces the same result as joining the output of wrap with newline characters.\",\n    \"objection\": \"This is a tautological restatement of the definition of fill; no finite run could contradict it because fill is literally defined as '\\\\n'.join(wrap(text, width)).\",\n    \"status\": \"unfalsifiable\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"word_order_preserved\",\n    \"nl\": \"The sequence of words in the output lines, read left to right and top to bottom, matches the sequence of words in the input.\",\n    \"objection\": \"The claim should hold since split() preserves word order and the greedy algorithm processes words sequentially, but edge cases with empty strings or unicode might be worth probing.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Use text 'ab cd\\\\ne f' with width 7: original lines are ['ab cd', 'e f'] (both <= 7), but greedy re-wrap produces ['ab cd e', 'f'] because 'e' fits on the first line.\",\n        \"check\": \"idempotent_on_already_wrapped__test_greedy_rewrap_changes_lines\",\n        \"witness\": {\n          \"original_lines\": [\n            \"ab cd\",\n            \"e f\"\n          ],\n          \"rewrapped_lines\": [\n            \"ab cd e\",\n            \"f\"\n          ],\n          \"text\": \"ab cd\\ne f\",\n          \"width\": 7\n        }\n      }\n    ],\n    \"id\": \"idempotent_on_already_wrapped\",\n    \"nl\": \"Wrapping text that is already wrapped at the same width (with no line exceeding width and all words fitting) produces the same lines.\",\n    \"objection\": \"Re-wrapping already-wrapped text can merge words from a later line onto an earlier line if the greedy algorithm packs more tightly than the original wrapping.\",\n    \"status\": \"refuted\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"width_must_be_positive\",\"word_order_preserved\"].",
+        "role": "user"
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "\n\n{\"summary\":\"The function wrap(text, width) raises a ValueError when width is less than 1, and it preserves the sequence of words from the input: reading the output lines left to right and top to bottom yields the same word order as the input. The claim that all whitespace is always collapsed to a single space in the output was refuted—when the width is too small for two words to share a line, they are separated by a newline rather than a space. The claim that re-wrapping already-wrapped text at the same width is idempotent was also refuted, since the greedy algorithm can pack words more tightly than the original wrapping did.\",\"claims\":[{\"id\":\"width_must_be_positive\",\"nl\":\"Calling wrap with a width less than 1 raises a ValueError.\"},{\"id\":\"word_order_preserved\",\"nl\":\"The sequence of words in the output lines, read left to right and top to bottom, matches the sequence of words in the input.\"}]}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210582,
+    "id": "gen-1796210582-s2puA2Wz0ztivg19XGcj",
+    "model": "qwen/qwen3.8-27b",
+    "object": "chat.completion",
+    "provider": "Reka",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.34.0-283fe3e5",
+    "usage": {
+      "completion_tokens": 457,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 255
+      },
+      "cost": 0.0010371,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0006855,
+        "upstream_inference_cost": 0.0010371,
+        "upstream_inference_prompt_cost": 0.0003516
+      },
+      "is_byok": false,
+      "prompt_tokens": 1758,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2215
+    }
+  }
+}

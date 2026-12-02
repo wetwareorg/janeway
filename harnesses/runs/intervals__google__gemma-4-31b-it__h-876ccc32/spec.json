@@ -1,0 +1,82 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. (len(x0) = 0 -> total(x0) = 0)",
+      "id": "total_empty",
+      "nl": "The total length of an empty list of intervals is 0."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. (len(x0) = 1 -> merge(x0) = x0)",
+      "id": "merge_single",
+      "nl": "Merging a single interval returns the interval itself."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "forall x0. (x0 = \"[[1,3],[2,6],[8,10]]\" -> stdout(x0) = \"[[1,6],[8,10]]\")",
+      "id": "cli_success",
+      "nl": "The command-line interface correctly merges and prints the provided JSON intervals."
+    }
+  ],
+  "ill_formed": [
+    {
+      "error": "unexpected character '['",
+      "fol": "forall i. (len(i) = 0 -> merge(i) = [])",
+      "id": "merge_empty",
+      "nl": "Merging an empty list of intervals returns an empty list."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall i. (i = [[1, 4], [3, 6]] -> merge(i) = [[1, 6]])",
+      "id": "merge_overlap",
+      "nl": "Intervals that strictly overlap are merged into one."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall i. (i = [[1, 3], [3, 6]] -> merge(i) = [[1, 3], [3, 6]])",
+      "id": "merge_touching_weakness",
+      "nl": "Intervals that touch at the boundary are not merged, which is a weakness relative to the union of closed intervals."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall i. (i = [[1, 10], [2, 5]] -> merge(i) = [[1, 10]])",
+      "id": "merge_nested",
+      "nl": "Nested intervals are merged into the larger encompassing interval."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall i. (i = [[8, 10], [1, 3]] -> merge(i) = [[1, 3], [8, 10]])",
+      "id": "merge_unsorted",
+      "nl": "Intervals are sorted by their start value before merging."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall i. (i = [[1, 3], [3, 6]] -> total(i) = 7)",
+      "id": "total_touching_weakness",
+      "nl": "The total length of touching intervals is calculated as the sum of their individual lengths because they are not merged."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall i. (i = [[1, 3], [2, 6]] -> total(i) = 6)",
+      "id": "total_overlap",
+      "nl": "The total length of overlapping intervals is calculated after they are merged."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "merge([[1]]) = [[1, undefined]]",
+      "id": "merge_malformed_weakness",
+      "nl": "The merge function accepts intervals that are not pairs, resulting in undefined values in the output."
+    }
+  ],
+  "inconclusive": [
+    {
+      "id": "cli_error",
+      "nl": "Providing invalid JSON to the command-line interface results in an exit status of 1."
+    }
+  ],
+  "refuted": [],
+  "src": "98bb16f9a63fc4b87c701f689f5e15cd79624a108d00e34df7662b3ef1f93f67",
+  "summary": "The program provides a command-line interface that merges and prints JSON intervals, a merge function that returns a single interval as-is, and a total function that returns 0 for an empty list of intervals. Claims regarding the specific merging logic for overlapping, nested, or touching intervals, the sorting behavior, the handling of invalid JSON, and the behavior of merge on empty or malformed lists were not corroborated.",
+  "unfalsifiable": []
+}

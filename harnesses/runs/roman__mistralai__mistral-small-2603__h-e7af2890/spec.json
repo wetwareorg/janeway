@@ -1,0 +1,78 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. ((1 <= x0 & x0 <= 3999) -> from_roman(to_roman(x0)) = x0)",
+      "id": "reversible_conversion",
+      "nl": "For every integer n between 1 and 3999 inclusive, converting to Roman and back yields the original number."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [
+    {
+      "id": "cli_zero_error",
+      "nl": "Running the CLI with argument '0' exits with a non-zero status due to ValueError."
+    },
+    {
+      "id": "cli_4000_error",
+      "nl": "Running the CLI with argument '4000' exits with a non-zero status due to ValueError."
+    },
+    {
+      "id": "cli_invalid_char_error",
+      "nl": "Running the CLI with argument 'XZ' exits with a non-zero status due to KeyError from invalid character 'Z'."
+    }
+  ],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Call from_roman('') and expect IndexError, not 0.",
+          "check": "empty_string_from_roman__empty_string_from_roman_1",
+          "witness": "no exception raised"
+        }
+      ],
+      "fol": "from_roman(\"\") = 0",
+      "id": "empty_string_from_roman",
+      "nl": "from_roman('') returns the integer 0."
+    }
+  ],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "The library provides reversible conversion between integers in the range 1–3999 and their canonical Roman-numeral representations: for every integer n between 1 and 3999 inclusive, converting to Roman and back yields the original number.",
+  "unfalsifiable": [
+    {
+      "id": "to_roman_1994",
+      "nl": "to_roman(1994) returns the string 'MCMXCIV'.",
+      "objection": "The claim is a single concrete example that matches the documented behavior; no finite run can contradict it."
+    },
+    {
+      "id": "from_roman_mcmxciv",
+      "nl": "from_roman('MCMXCIV') returns the integer 1994.",
+      "objection": "The claim is a single concrete example that matches the documented behavior; no finite run can contradict it."
+    },
+    {
+      "id": "case_insensitive_from_roman",
+      "nl": "from_roman is case-insensitive: processing a string and its uppercase version yields the same result.",
+      "objection": "The claim is about intent and the implementation explicitly uppercases the input; no finite run can contradict it."
+    },
+    {
+      "id": "boundary_values",
+      "nl": "to_roman(1) returns 'I' and to_roman(3999) returns 'MMMCMXCIX'.",
+      "objection": "The claim is two concrete examples that match the documented behavior; no finite run can contradict it."
+    },
+    {
+      "id": "nonstandard_iiii",
+      "nl": "from_roman('IIII') returns 4, accepting the non-standard subtractive form.",
+      "objection": "The claim asserts a non-standard form is accepted; the implementation does accept it, so no finite run can contradict it."
+    },
+    {
+      "id": "nonstandard_vv",
+      "nl": "from_roman('VV') returns 10, accepting the non-standard repeated form.",
+      "objection": "The claim asserts a non-standard form is accepted; the implementation does accept it, so no finite run can contradict it."
+    },
+    {
+      "id": "nonstandard_ic",
+      "nl": "from_roman('IC') returns 99, accepting the invalid subtractive pair 'IC' (100−1).",
+      "objection": "The claim asserts an invalid subtractive pair is accepted; the implementation does accept it, so no finite run can contradict it."
+    }
+  ]
+}

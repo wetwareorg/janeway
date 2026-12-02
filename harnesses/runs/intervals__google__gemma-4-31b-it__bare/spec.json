@@ -1,0 +1,58 @@
+{
+  "corroborated": [],
+  "ill_formed": [
+    {
+      "error": "unexpected character '['",
+      "fol": "forall intervals. forall i, j. (0 <= i < j < length(merge(intervals))) -> merge(intervals)[i][0] <= merge(intervals)[j][0]",
+      "id": "sorted_output",
+      "nl": "The merge function returns a list of intervals sorted by their start values."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a, b, c, d. (a <= c & c < b) -> merge([[a, b], [c, d]]) = [[a, max(b, d)]]",
+      "id": "merge_condition",
+      "nl": "Two intervals [a, b] and [c, d] (where a <= c) are merged if and only if c < b."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a, b, c, d. (a <= c & c >= b) -> merge([[a, b], [c, d]]) = [[a, b], [c, d]]",
+      "id": "no_merge_at_endpoint",
+      "nl": "Two intervals [a, b] and [c, d] (where a <= c) are not merged if c >= b."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "merge([]) = []",
+      "id": "empty_merge",
+      "nl": "Merging an empty array returns an empty array."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "total([]) = 0",
+      "id": "empty_total",
+      "nl": "The total length of an empty set of intervals is 0."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "merge([[1, 1], [1, 1]]) = [[1, 1], [1, 1]]",
+      "id": "identical_intervals_not_merged",
+      "nl": "Two identical single-point intervals are not merged."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "total([[1, 3], [3, 6]]) = 7",
+      "id": "total_endpoint_overlap",
+      "nl": "The total length of intervals that only share an endpoint is the sum of their individual lengths."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "total([[1, 3], [2, 6]]) = 6",
+      "id": "total_strict_overlap",
+      "nl": "The total length of intervals that strictly overlap is the length of their union."
+    }
+  ],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "98bb16f9a63fc4b87c701f689f5e15cd79624a108d00e34df7662b3ef1f93f67",
+  "summary": "No claims were corroborated as all provided claims were found to be ill-formed.",
+  "unfalsifiable": []
+}

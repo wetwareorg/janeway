@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== itoa.c ===\n/* itoa: print each integer argument in a base from 2 to 36.\n   Build: cc -O2 -o itoa itoa.c     Use: ./itoa BASE N...   e.g. ./itoa 16 255 -> ff */\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic const char DIGITS[] = \"0123456789abcdefghijklmnopqrstuvwxyz\";\n\n/* Writes n in the given base into buf (at least 34 bytes) and returns buf. */\nchar *itoa_base(int n, int base, char *buf) {\n    char tmp[34];\n    int i = 0, neg = n < 0;\n    if (neg) n = -n;\n    do {\n        tmp[i++] = DIGITS[n % base];\n        n /= base;\n    } while (n > 0);\n    int j = 0;\n    if (neg) buf[j++] = '-';\n    while (i > 0) buf[j++] = tmp[--i];\n    buf[j] = '\\0';\n    return buf;\n}\n\nint main(int argc, char **argv) {\n    if (argc < 3) {\n        fprintf(stderr, \"usage: itoa BASE N...\\n\");\n        return 2;\n    }\n    int base = atoi(argv[1]);\n    if (base < 2 || base > 36) {\n        fprintf(stderr, \"itoa: base must be 2..36\\n\");\n        return 2;\n    }\n    char buf[34];\n    for (int k = 2; k < argc; k++) puts(itoa_base(atoi(argv[k]), base, buf));\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"This C command-line program uses atoi to parse a base and one or more integer arguments, then prints each converted integer on its own line using lowercase digits. It rejects missing operands and parsed bases outside 2–36, but does not check whether atoi consumed an entire argument. The conversion helper does not validate the base itself, and negating INT_MIN has undefined behavior on implementations where its positive magnitude cannot be represented as an int.\",\n  \"claims\": [\n    {\n      \"id\": \"missing_operands\",\n      \"nl\": \"With fewer than two arguments after the program name, main prints the usage message to stderr and returns 2 before parsing the base.\",\n      \"fol\": \"forall a. argc(a) < 3 -> (status(a) = 2 & stderr_text(a) = \\\"usage: itoa BASE N...\\\\n\\\" & ~parses_base(a))\"\n    },\n    {\n      \"id\": \"invalid_base\",\n      \"nl\": \"If there are enough arguments and the base parses to a value outside 2–36, main prints the base error to stderr and returns 2.\",\n      \"fol\": \"forall a. (argc(a) >= 3 & atoi_defined(arg(a, 1)) & (atoi(arg(a, 1)) < 2 | atoi(arg(a, 1)) > 36)) -> (status(a) = 2 & stderr_text(a) = \\\"itoa: base must be 2..36\\\\n\\\")\"\n    },\n    {\n      \"id\": \"atoi_prefix\",\n      \"nl\": \"A base argument of \\\"16junk\\\" and a single integer argument of \\\"255junk\\\" produce \\\"ff\\\" followed by a newline if stdout writes succeed.\",\n      \"fol\": \"forall a. (argc(a) = 3 & arg(a, 1) = \\\"16junk\\\" & arg(a, 2) = \\\"255junk\\\" & stdout_writes_succeed(a)) -> stdout_text(a) = \\\"ff\\\\n\\\"\"\n    },\n    {\n      \"id\": \"conversion_text\",\n      \"nl\": \"For bases 2–36, a representable input whose magnitude fits in int, and a separate writable buffer large enough for the result, the helper writes the canonical lowercase representation, including a leading minus sign only for negative values, and terminates it with a null byte.\",\n      \"fol\": \"forall n, b, p. (int_value(n) & magnitude_fits_int(n) & b >= 2 & b <= 36 & adequate_separate_buffer(p, n, b)) -> written_bytes(n, b, p) = nul_terminated(canonical_lowercase(n, b))\"\n    },\n    {\n      \"id\": \"returns_buffer\",\n      \"nl\": \"Whenever the conversion helper returns normally with defined behavior, it returns the buffer pointer supplied by the caller.\",\n      \"fol\": \"forall n, b, p. defined_normal_return(n, b, p) -> itoa_base(n, b, p) = p\"\n    },\n    {\n      \"id\": \"zero_digit\",\n      \"nl\": \"In every supported base, zero is written as the single digit \\\"0\\\" when the destination buffer is valid.\",\n      \"fol\": \"forall b, p. (int_value(b) & b >= 2 & b <= 36 & adequate_separate_buffer(p, 0, b)) -> written_bytes(0, b, p) = nul_terminated(\\\"0\\\")\"\n    },\n    {\n      \"id\": \"minimum_negation\",\n      \"nl\": \"If INT_MIN has no representable positive counterpart, passing it to the helper causes undefined behavior at the negation.\",\n      \"fol\": \"~magnitude_fits_int(INT_MIN) -> (forall b, p. undefined_at_negation(INT_MIN, b, p))\"\n    },\n    {\n      \"id\": \"unchecked_output\",\n      \"nl\": \"If main reaches the end of its conversion loop, it returns 0 even if a puts call reported an error.\",\n      \"fol\": \"forall a. reaches_conversion_loop_end(a) -> status(a) = 0\"\n    }\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796210544,
+    "id": "gen-1796210544-fSQ6A7MpTcvQYPmQCDPG",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 864,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.010012,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00864,
+        "upstream_inference_cost": 0.010012,
+        "upstream_inference_prompt_cost": 0.001372
+      },
+      "is_byok": false,
+      "prompt_tokens": 686,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 1550
+    }
+  }
+}

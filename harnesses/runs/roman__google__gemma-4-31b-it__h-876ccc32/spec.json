@@ -1,0 +1,73 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. ((0 < x0 & x0 < 4000) -> from_roman(to_roman(x0)) = x0)",
+      "id": "round_trip",
+      "nl": "For any integer between 1 and 3999, converting it to a Roman numeral and back yields the original integer."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "forall x0. from_roman(x0) = from_roman(upper(x0))",
+      "id": "case_insensitivity",
+      "nl": "The from_roman function is case-insensitive."
+    },
+    {
+      "assembly_index": 10,
+      "fol": "forall x0. ((0 < x0 & x0 < 4000) -> stdout(str(x0)) = concat(to_roman(x0), \"\\n\"))",
+      "id": "cli_to_roman",
+      "nl": "When passed a digit string representing a number between 1 and 3999, the program prints the corresponding Roman numeral."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "forall x0. (x0 = \"\" -> from_roman(x0) = 0)",
+      "id": "from_roman_empty",
+      "nl": "An empty string is converted to 0 by from_roman."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "forall x0. (x0 = \"IIII\" -> from_roman(x0) = 4)",
+      "id": "permissive_roman",
+      "nl": "The from_roman function accepts non-standard Roman numerals like 'IIII' and evaluates them as 4."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. ((x0 = \"mcmxciv\" | x0 = \"MCMXCIV\") -> stdout(x0) = \"1994\\n\")",
+      "id": "cli_from_roman",
+      "nl": "When passed a valid Roman numeral string (case-insensitive), the program prints the corresponding integer."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "(to_roman(1994) = \"MCMXCIV\" & to_roman(1) = \"I\") & to_roman(3999) = \"MMMCMXCIX\"",
+      "id": "to_roman_examples",
+      "nl": "Specific integers are converted to their correct Roman numeral representations."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "(from_roman(\"MCMXCIV\") = 1994 & from_roman(\"IV\") = 4) & from_roman(\"IX\") = 9",
+      "id": "from_roman_examples",
+      "nl": "Specific Roman numeral strings are converted to their correct integer values."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "stdout(\"iv\") = \"4\\n\" & exit_status(\"0\") != 0",
+      "id": "cli_mixed_examples",
+      "nl": "The CLI correctly handles a mix of Roman numeral strings and out-of-range numeric strings."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [
+    {
+      "id": "cli_out_of_range",
+      "nl": "The program exits with a non-zero status if a numeric argument is outside the range 1..3999."
+    },
+    {
+      "id": "invalid_char_error",
+      "nl": "The program exits with a non-zero status if a Roman numeral string contains characters not in the Roman alphabet."
+    }
+  ],
+  "refuted": [],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "The program converts integers between 1 and 3999 to Roman numerals and vice versa, ensuring that for any integer in this range, the round-trip conversion returns the original value. The from_roman function is case-insensitive, returns 0 for empty strings, and permissively accepts non-standard Roman numerals such as 'IIII'. The CLI prints the Roman numeral for numeric strings in the 1-3999 range and the integer for Roman numeral strings. It was not verified that the program exits with a non-zero status for out-of-range numeric arguments or strings containing invalid characters.",
+  "unfalsifiable": []
+}

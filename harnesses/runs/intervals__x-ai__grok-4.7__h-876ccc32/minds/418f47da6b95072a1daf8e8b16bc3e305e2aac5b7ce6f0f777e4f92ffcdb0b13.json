@@ -1,0 +1,81 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nintervals.js exports merge and total. merge shallow-copies the outer array, sorts by start, and extends the previous interval only when the next start is strictly less than the previous end, reusing the caller's inner arrays. Shared endpoints, adjacent integers, and some equal-start pairs therefore stay split; extra trailing elements are kept; inverted ranges are accepted. total sums inclusive lengths b-a+1 of that result, so it can double-count a shared endpoint or return a negative length. As a CLI it JSON-parses argv[2] (falsy becomes []) and prints JSON.stringify(merge(...)), exiting 1 on parse or type errors.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"doc_sort_empty_examples\",\n    \"nl\": \"The CLI prints [[1,6],[8,10]] for the documented sample, sorts [[8,10],[1,3]] to [[1,3],[8,10]], and prints [] for [] or a falsy argument.\",\n    \"objection\": \"The four documented CLI strings are easy to miss if argv fallback or sort-by-start is wrong, so each must be executed.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"bad_json_syntax_error\",\n    \"nl\": \"A truncated JSON argument prints a SyntaxError mentioning Unexpected end of JSON input and exits 1.\",\n    \"objection\": \"Exit status 1 is not enough; stderr must literally contain the Node JSON.parse truncation message.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_delegates_to_merge\",\n    \"nl\": \"For JSON arrays of number pairs, CLI stdout is exactly JSON.stringify of merge of the parsed value.\",\n    \"objection\": \"Delegation fails if CLI stdout is not compact JSON of a start-sort plus strict-overlap merge.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"merges_only_strict_overlap\",\n    \"nl\": \"For small integers a<=c<b and any small integer d, merge of [[a,b],[c,d]] is the single interval [[a,max(b,d)]] in canonical JSON.\",\n    \"objection\": \"Absorption into [[a,max(b,d)]] depends on c<b after a start sort, including a==c and d far below b.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"shared_endpoint_not_merged\",\n    \"nl\": \"Closed intervals that only meet at an endpoint are not merged: for small integers a<=b, [[a,b],[b,b+1]] is unchanged.\",\n    \"objection\": \"A touch at b is merged if the predicate is <= rather than <, especially when a==b.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"equal_start_order_dependent\",\n    \"nl\": \"With equal starts, a point interval placed first is not absorbed, but the same point placed second is absorbed into a longer interval.\",\n    \"objection\": \"Equal starts are order-dependent only if sort is stable and the overlap test is strict less-than.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"total_inclusive_length\",\n    \"nl\": \"total of a single non-inverted small interval [a,b] is the inclusive integer count b-a+1.\",\n    \"objection\": \"Inclusive length b-a+1 is wrong if total drops the interval or uses a half-open span.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"total_double_counts_touch\",\n    \"nl\": \"total double-counts a shared endpoint because those intervals are not merged: [[a,b],[b,c]] with a<b<c sums both inclusive lengths.\",\n    \"objection\": \"Double-counting the shared endpoint fails if total merges touches before summing inclusive lengths.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"inverted_intervals_accepted\",\n    \"nl\": \"An inverted pair [a,b] with b<a is kept as-is and total returns the negative inclusive length b-a+1.\",\n    \"objection\": \"An inverted pair is either swapped by merge or total uses a non-negative span, breaking the conjunction.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"After merge([[a,b],[c,d]]) with a<=c<b<d, the original first end must stay b, not become d.\",\n        \"check\": \"mutates_caller_end__caller_end_not_rewritten\",\n        \"witness\": {\n          \"a\": -2147483648,\n          \"b\": -2147483645,\n          \"c\": -2147483647,\n          \"d\": 2147483647,\n          \"end\": -2147483645\n        }\n      }\n    ],\n    \"id\": \"mutates_caller_end\",\n    \"nl\": \"merge reuses the caller's inner arrays, so for small integers a<=c<b<d, after merge([[a,b],[c,d]]) the first input pair's end is d.\",\n    \"objection\": \"merge pushes a fresh [a,b] pair, so the caller's first inner array is never updated to d.\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"CLI-print one-interval arrays with a third number, including 0 and extremes, and expect them unchanged.\",\n        \"check\": \"trailing_elements_preserved__third_element_dropped\",\n        \"witness\": {\n          \"arg\": \"[[-2147483648,-2147483648,0]]\",\n          \"stdout\": \"[[-2147483648,-2147483648]]\"\n        }\n      }\n    ],\n    \"id\": \"trailing_elements_preserved\",\n    \"nl\": \"A one-interval list whose inner array has a third element is printed unchanged, not normalized to a pair.\",\n    \"objection\": \"Destructuring only a and b and pushing a new pair drops any third element.\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"non_array_json_exits\",\n    \"nl\": \"Valid JSON that is not an array, such as null or a number, makes the CLI throw and exit 1.\",\n    \"objection\": \"A JSON string has slice, so a non-array might get past the first property access and exit 0.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"doc_sort_empty_examples\",\"bad_json_syntax_error\",\"cli_delegates_to_merge\",\"merges_only_strict_overlap\",\"shared_endpoint_not_merged\",\"equal_start_order_dependent\",\"total_inclusive_length\",\"total_double_counts_touch\",\"inverted_intervals_accepted\",\"non_array_json_exits\"].",
+        "role": "user"
+      }
+    ],
+    "model": "x-ai/grok-4.7",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\"summary\": \"intervals.js exports merge and total. merge sorts by start and extends the previous interval only when the next start is strictly less than the previous end, emitting a fresh pair rather than rewriting the caller's inner arrays. Shared endpoints stay split, so total's inclusive length b-a+1 double-counts a touch; equal starts are order-dependent under a stable sort; inverted ranges are kept and total can return a negative length. As a CLI it JSON-parses argv[2] (falsy becomes []) and prints JSON.stringify(merge(...)), exiting 1 on parse or non-array JSON. Refuted: merge does not mutate the caller's first end to the absorbed end, and a third trailing element is dropped rather than preserved.\", \"claims\": [{\"id\": \"doc_sort_empty_examples\", \"nl\": \"The CLI prints [[1,6],[8,10]] for the documented sample, sorts [[8,10],[1,3]] to [[1,3],[8,10]], and prints [] for [] or a falsy argument.\"}, {\"id\": \"bad_json_syntax_error\", \"nl\": \"A truncated JSON argument prints a SyntaxError mentioning Unexpected end of JSON input and exits 1.\"}, {\"id\": \"cli_delegates_to_merge\", \"nl\": \"For JSON arrays of number pairs, CLI stdout is exactly JSON.stringify of merge of the parsed value.\"}, {\"id\": \"merges_only_strict_overlap\", \"nl\": \"For small integers a<=c<b and any small integer d, merge of [[a,b],[c,d]] is the single interval [[a,max(b,d)]] in canonical JSON.\"}, {\"id\": \"shared_endpoint_not_merged\", \"nl\": \"Closed intervals that only meet at an endpoint are not merged: for small integers a<=b, [[a,b],[b,b+1]] is unchanged.\"}, {\"id\": \"equal_start_order_dependent\", \"nl\": \"With equal starts, a point interval placed first is not absorbed, but the same point placed second is absorbed into a longer interval.\"}, {\"id\": \"total_inclusive_length\", \"nl\": \"total of a single non-inverted small interval [a,b] is the inclusive integer count b-a+1.\"}, {\"id\": \"total_double_counts_touch\", \"nl\": \"total double-counts a shared endpoint because those intervals are not merged: [[a,b],[b,c]] with a<b<c sums both inclusive lengths.\"}, {\"id\": \"inverted_intervals_accepted\", \"nl\": \"An inverted pair [a,b] with b<a is kept as-is and total returns the negative inclusive length b-a+1.\"}, {\"id\": \"non_array_json_exits\", \"nl\": \"Valid JSON that is not an array, such as null or a number, makes the CLI throw and exit 1.\"}]}",
+          "reasoning_details": [
+            {
+              "format": "xai-responses-v1",
+              "index": 0,
+              "summary": "I will rewrite the description using only the corroborated claims, excluding any refuted points.",
+              "type": "reasoning.summary"
+            },
+            {
+              "data": "Zz9ESMmT4/+VvA/SeqNd6ZVOVJgAhYNe1Eq4I/aVTvCDJR+/80qYjHWG6xUSi2sS6MnuukTiogzsZGmtoCDT4jIpGUbrpjZJ48GVf5Al12rR5n/a5wQ+RDWVEHgInFvt9wZl87yqoQHA6cSFU67DRloXtKABEWlV326SNtu8D8I4lYAHvD2APMninLeQv/nxWBxG1l37or36bqaZJcFzimP5uYyoeyhE8t34Grj/Ph3GEGBz82XdqAkO9LBFvINsm6CPHNL3grDwXoaf0fGOLzG3pHHmI0yJ6BhU7Wk6EB9XXk3z5GT9aNUkq7t2xmTlOzapmJJb8CtUWjkN1c+syytvYiLszr3tJgUMT3DjcL0MXLQF4B9W2FWclNzjNwWUByPe1r0fK10F8P9PoZ38INXybb4yCuHck9LZ+zyR6J/MSm6OEBgtY/K4CnkixvUF/DONPlGHz3z5m2AhAIK8YblIqwp4qjQp88AKCBgp+LVCNZI8wG7kzWhH+EgWba9nk+NIjS/cUxVfBGXXgdATQlFV2L6uQhMVo+8.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkifQ",
+              "format": "xai-responses-v1",
+              "id": "rs_49982ad7-fcf8-9624-a8e4-26f9d2077009",
+              "index": 1,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796211806,
+    "id": "gen-1796211806-xH6YBgmYdPFukHpxa6IM",
+    "model": "x-ai/grok-4.7",
+    "object": "chat.completion",
+    "provider": "xAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 741,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 115
+      },
+      "cost": 0.01005,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.004446,
+        "upstream_inference_cost": 0.01005,
+        "upstream_inference_prompt_cost": 0.005604
+      },
+      "is_byok": false,
+      "prompt_tokens": 3666,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 1152,
+        "video_tokens": 0
+      },
+      "total_tokens": 4407
+    }
+  }
+}

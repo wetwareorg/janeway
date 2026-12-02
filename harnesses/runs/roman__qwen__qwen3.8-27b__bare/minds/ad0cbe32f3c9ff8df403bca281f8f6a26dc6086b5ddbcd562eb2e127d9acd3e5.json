@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nA Roman numeral conversion module providing to_roman (integer to canonical Roman numeral string, valid for 1–3999) and from_roman (Roman numeral string to integer, case-insensitive, but no input validation). The __main__ block acts as a CLI: numeric arguments are converted to Roman, non-numeric arguments are converted from Roman. Notably, from_roman does not reject malformed or non-canonical Roman numeral strings—it will happily compute values for inputs like 'IIII' or 'VV' that to_roman would never produce.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"to_roman_range_error\",\n    \"nl\": \"to_roman raises a ValueError when given 0 or any value ≥ 4000.\",\n    \"objection\": \"The claim is a conjunction of two specific calls; it's straightforward to verify.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"to_roman_subtractive\",\n    \"nl\": \"to_roman uses subtractive notation for 4, 9, 400, and 900.\",\n    \"objection\": \"Directly testable by calling to_roman on 4, 9, 400, 900.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"round_trip\",\n    \"nl\": \"For every integer n in 1..3999, converting to Roman and back yields the original value.\",\n    \"objection\": \"A universal claim over 3999 values; any single counterexample breaks it.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"case_insensitive\",\n    \"nl\": \"from_roman accepts lowercase Roman numeral strings and produces the same result as uppercase.\",\n    \"objection\": \"The code calls s.upper() in the loop but also s[i+1].upper() for lookahead; should be consistent.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_validation_iiii\",\n    \"nl\": \"from_roman accepts the non-canonical string 'IIII' and returns 4 rather than raising an error.\",\n    \"objection\": \"Directly testable.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_validation_vv\",\n    \"nl\": \"from_roman accepts the non-canonical string 'VV' and returns 10 rather than raising an error.\",\n    \"objection\": \"Directly testable.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"The string 'i' is not in {I,V,X,L,C,D,M} (case-sensitive), so the claim predicts KeyError, but the code uppercases it and returns 1.\",\n        \"check\": \"key_error_invalid_char__test_lowercase_i\",\n        \"witness\": {\n          \"expected\": \"KeyError\",\n          \"got\": 1,\n          \"input\": \"i\"\n        }\n      },\n      {\n        \"attack\": \"The string 'II' is not in {I,V,X,L,C,D,M} as a whole string, so the claim predicts KeyError, but from_roman('II') returns 2.\",\n        \"check\": \"key_error_invalid_char__test_multi_char_valid\",\n        \"witness\": {\n          \"expected\": \"KeyError\",\n          \"got\": 2,\n          \"input\": \"II\"\n        }\n      }\n    ],\n    \"id\": \"key_error_invalid_char\",\n    \"nl\": \"from_roman raises a KeyError when the input contains a character not in {I,V,X,L,C,D,M}.\",\n    \"objection\": \"The formal statement says any string not in {\\\"I\\\",\\\"V\\\",\\\"X\\\",\\\"L\\\",\\\"C\\\",\\\"D\\\",\\\"M\\\"} must raise KeyError, but multi-character valid numerals like \\\"II\\\" or lowercase \\\"i\\\" do not.\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"non_canonical_not_reversible\",\n    \"nl\": \"A non-canonical Roman string that from_roman accepts will not be reproduced by to_roman of its value.\",\n    \"objection\": \"Directly testable with 'IIII' or 'VV'.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"main_digit_arg\",\n    \"nl\": \"When run as a script, a purely numeric argument is converted to its Roman numeral.\",\n    \"objection\": \"Directly testable by running the script.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"main_roman_arg\",\n    \"nl\": \"When run as a script, a non-numeric argument is converted from Roman to its integer value.\",\n    \"objection\": \"Directly testable by running the script.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"to_roman_1994\",\n    \"nl\": \"to_roman(1994) produces the standard form MCMXCIV.\",\n    \"objection\": \"Directly testable.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"from_roman_empty\",\n    \"nl\": \"from_roman on an empty string returns 0.\",\n    \"objection\": \"Directly testable.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"to_roman_range_error\",\"to_roman_subtractive\",\"round_trip\",\"case_insensitive\",\"no_validation_iiii\",\"no_validation_vv\",\"non_canonical_not_reversible\",\"main_digit_arg\",\"main_roman_arg\",\"to_roman_1994\",\"from_roman_empty\"].",
+        "role": "user"
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "\n\n{\"summary\":\"A Roman numeral conversion module providing to_roman (integer to canonical Roman numeral string, valid for 1–3999) and from_roman (Roman numeral string to integer, case-insensitive, but no input validation). to_roman uses standard subtractive notation (IV, IX, CD, CM) and raises ValueError for 0 or any value ≥ 4000. For every integer in 1..3999, the round trip to_roman then from_roman recovers the original value. from_roman is case-insensitive, returns 0 for an empty string, and does not reject malformed or non-canonical Roman numeral strings—it will happily compute values for inputs like 'IIII' (returns 4) or 'VV' (returns 10) that to_roman would never produce. A non-canonical string accepted by from_roman will not be reproduced by to_roman of its value. The __main__ block acts as a CLI: numeric arguments are converted to Roman, non-numeric arguments are converted from Roman. The refuted claim was that from_roman raises a KeyError for any character not in the set {I,V,X,L,C,D,M}; in practice, lowercase characters are accepted (uppercased before lookup) and the function processes input character-by-character, so multi-character valid numerals like 'II' are handled correctly without error.\",\"claims\":[{\"id\":\"to_roman_range_error\",\"nl\":\"to_roman raises a ValueError when given 0 or any value ≥ 4000.\"},{\"id\":\"to_roman_subtractive\",\"nl\":\"to_roman uses subtractive notation for 4, 9, 400, and 900.\"},{\"id\":\"round_trip\",\"nl\":\"For every integer n in 1..3999, converting to Roman and back yields the original value.\"},{\"id\":\"case_insensitive\",\"nl\":\"from_roman accepts lowercase Roman numeral strings and produces the same result as uppercase.\"},{\"id\":\"no_validation_iiii\",\"nl\":\"from_roman accepts the non-canonical string 'IIII' and returns 4 rather than raising an error.\"},{\"id\":\"no_validation_vv\",\"nl\":\"from_roman accepts the non-canonical string 'VV' and returns 10 rather than raising an error.\"},{\"id\":\"non_canonical_not_reversible\",\"nl\":\"A non-canonical Roman string that from_roman accepts will not be reproduced by to_roman of its value.\"},{\"id\":\"main_digit_arg\",\"nl\":\"When run as a script, a purely numeric argument is converted to its Roman numeral.\"},{\"id\":\"main_roman_arg\",\"nl\":\"When run as a script, a non-numeric argument is converted from Roman to its integer value.\"},{\"id\":\"to_roman_1994\",\"nl\":\"to_roman(1994) produces the standard form MCMXCIV.\"},{\"id\":\"from_roman_empty\",\"nl\":\"from_roman on an empty string returns 0.\"}]}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796209666,
+    "id": "gen-1796209666-YZsY9mivNcQ6gEawDHjw",
+    "model": "qwen/qwen3.8-27b",
+    "object": "chat.completion",
+    "provider": "Wafer",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 999,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 373
+      },
+      "cost": 0.00206646,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00195804,
+        "upstream_inference_cost": 0.00206646,
+        "upstream_inference_prompt_cost": 0.00010842
+      },
+      "is_byok": false,
+      "prompt_tokens": 1807,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2806
+    }
+  }
+}

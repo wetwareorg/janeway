@@ -13,7 +13,14 @@ use std::sync::Mutex;
 
 pub const GENERATOR: &str = include_str!("../charters/generator.md");
 pub const CRITIC: &str = include_str!("../charters/critic.md");
+pub const GENERATOR_HARNESS: &str = include_str!("../harnesses/generator.md");
+pub const CRITIC_HARNESS: &str = include_str!("../harnesses/critic.md");
 const MAX_SRC_CHARS: usize = 150_000;
+
+/// A charter worn with a persona harness: the role's rules, then the distilled persona.
+pub fn wear(charter: &str, harness: &str) -> String {
+    format!("{}\n\n{}\n", charter.trim_end(), harness.trim())
+}
 
 pub struct Claim {
     pub id: String,

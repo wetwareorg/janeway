@@ -1,0 +1,103 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 10,
+      "fol": "forall x0. (((is_int(x0) & x0 >= 1) & x0 <= 3999) -> from_roman(to_roman(x0)) = x0)",
+      "id": "roundtrip_valid_int",
+      "nl": "For any integer n from 1 to 3999 inclusive, converting n with to_roman and passing the result to from_roman returns n."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. (((is_int(x0) & x0 >= 1) & x0 <= 3999) -> (len(to_roman(x0)) >= 1 & only_valid_roman_upper(to_roman(x0))))",
+      "id": "to_roman_valid_range_chars",
+      "nl": "For any integer from 1 to 3999, to_roman returns a non-empty uppercase string composed exclusively of the characters I, V, X, L, C, D, and M."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"\") = 0",
+      "id": "from_roman_empty_string",
+      "nl": "Passing an empty string to from_roman returns 0."
+    },
+    {
+      "assembly_index": 11,
+      "fol": "forall x0. (valid_roman_chars(x0) -> (from_roman(x0) = from_roman(lower(x0)) & from_roman(x0) = from_roman(upper(x0))))",
+      "id": "from_roman_case_insensitive",
+      "nl": "from_roman is case-insensitive for ASCII Roman numeral characters, returning the exact same integer for s, s.lower(), and s.upper()."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "from_roman(\"IIII\") = 4 & from_roman(\"IC\") = 99",
+      "id": "from_roman_accepts_non_canonical",
+      "nl": "from_roman accepts non-canonical sequences without validation, such as evaluating \"IIII\" to 4 and \"IC\" to 99."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. (((is_int(x0) & x0 >= 1001) & x0 <= 3999) -> to_roman(x0) = concat(\"M\", to_roman(sub(x0, 1000))))",
+      "id": "to_roman_additive_split_thousands",
+      "nl": "For any integer n from 1001 to 3999, to_roman(n) equals 'M' concatenated with to_roman(n - 1000)."
+    },
+    {
+      "assembly_index": 19,
+      "fol": "forall x0. (forall x1. (((((((is_int(x0) & is_int(x1)) & x0 >= 1) & x0 <= 3999) & x1 >= 1) & x1 <= 3999) & x0 != x1) -> to_roman(x0) != to_roman(x1)))",
+      "id": "to_roman_injective_on_valid_ints",
+      "nl": "to_roman maps distinct integers in the range 1..3999 to distinct strings."
+    }
+  ],
+  "ill_formed": [
+    {
+      "error": "symbol to_roman used as fun/1 and as fun/0",
+      "fol": "forall n. (is_int(n) & (n <= 0 | n >= 4000)) -> raises_value_error(to_roman, n)",
+      "id": "to_roman_out_of_bounds",
+      "nl": "to_roman raises a ValueError for any integer less than or equal to 0 or greater than or equal to 4000."
+    },
+    {
+      "error": "symbol from_roman used as fun/1 and as fun/0",
+      "fol": "forall s. (is_str(s) & ~valid_roman_chars(s)) -> raises_key_error(from_roman, s)",
+      "id": "from_roman_invalid_char_keyerror",
+      "nl": "from_roman raises a KeyError if the input string contains any character whose uppercase form is not one of I, V, X, L, C, D, or M (including spaces)."
+    }
+  ],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Pass non-integer floats >= 1 such as 1.5 and 2.7 to test the NL claim that `to_roman` produces one extra 'I' beyond the integer floor.",
+          "check": "to_roman_float_truncation__float_ge_1_extra_i_claim",
+          "witness": {
+            "floor_plus_I": "II",
+            "to_roman(x)": "I",
+            "x": 1.5
+          }
+        }
+      ],
+      "fol": "forall x0. (((is_float(x0) & x0 > 0) & x0 < 1) -> to_roman(x0) = \"\")",
+      "id": "to_roman_float_truncation",
+      "nl": "Passing a non-integer float strictly between 0 and 4000 to to_roman does not raise an error; for floats >= 1 it produces one extra 'I' beyond the integer floor because the loop runs while n >= 1, and for floats strictly between 0 and 1 it returns an empty string."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Evaluate `from_roman('IIX')`, `from_roman('IXC')`, and `from_roman('IIIX')` to refute the explicit values claimed in FOL (`from_roman('IIX') = 8`) and NL (`'IIIX'` -> 6).",
+          "check": "from_roman_can_return_negative_or_zero__check_iix_and_explicit_examples",
+          "witness": {
+            "IIIX": 11,
+            "IIX": 10,
+            "IXC": 89
+          }
+        },
+        {
+          "attack": "Test whether non-empty strings can evaluate to 0 or negative integers (or check if e.g. 'IVI' or 'IXI' or 'IM' etc. can ever be <= 0—actually wait: 'IM' is 999, what about 'VC'? 95. What about 'XCX'? -10+100+10=100. What about 'IVXLM'? -1-5-10-50+1000 = 934. What about 'IVX'? -1-5+10 = 4! Wait: what about 'ILX'? -1-50+10? No, L > X so L is +50! A subtracted run is strictly increasing, and Roman values satisfy 1+5+10+50+100+500 = 666 < 1000, 1+5+10+50+100 = 166 < 500, 1+5+10+50 = 66 < 100, 1+5+10 = 16 < 50, 1+5 = 6 < 10, 1 < 5! Every strictly increasing chain sums to strictly less than its peak, so EVERY non-empty Roman string evaluates to >= 1!).",
+          "check": "from_roman_can_return_negative_or_zero__search_for_zero_or_negative_non_empty",
+          "witness": "No non-empty string of length 1..6 evaluates to <= 0 (minimum is 1); strictly increasing chain sum is always < peak"
+        }
+      ],
+      "fol": "from_roman(\"IXC\") = 89 & from_roman(\"IIX\") = 8",
+      "id": "from_roman_can_return_negative_or_zero",
+      "nl": "Because from_roman only compares adjacent pairs, non-canonical strings like \"IIX\" can evaluate to 0 or negative integers such as \"IIIX\" evaluating to 6 or \"IIV\" evaluating to 5, and \"IVX\" evaluating to 4 while \"IXC\" evaluates to 89."
+    }
+  ],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "For any integer n from 1 to 3999 inclusive, to_roman maps n injectively to a non-empty uppercase string composed exclusively of I, V, X, L, C, D, and M, where for n from 1001 to 3999, to_roman(n) equals 'M' concatenated with to_roman(n - 1000), and passing to_roman(n) to from_roman returns n. Furthermore, from_roman returns 0 for an empty string, is case-insensitive for ASCII Roman numeral characters (returning the exact same integer for s, s.lower(), and s.upper()), and accepts non-canonical sequences without validation such as evaluating \"IIII\" to 4 and \"IC\" to 99. Previous claims that non-integer floats >= 1 passed to to_roman produce an extra 'I' beyond the integer floor, and that non-canonical Roman strings in from_roman can evaluate to zero or negative integers (or that \"IIX\" and \"IIIX\" evaluate to 8 and 6 rather than 10 and 11), were refuted.",
+  "unfalsifiable": []
+}

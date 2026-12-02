@@ -1,0 +1,81 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. (exists x1. (len(x1) > 0 & len(last(wrap(x1, x0))) < x0))",
+      "id": "last_line_shorter_possible",
+      "nl": "For any width greater than 1, there exists text whose last wrapped line is shorter than the width."
+    }
+  ],
+  "ill_formed": [
+    {
+      "error": "expected \".\" at token 10",
+      "fol": "forall t. forall w. forall l in wrap(t, w). len(l) <= w",
+      "id": "core_constraint",
+      "nl": "Every line produced by wrap(text, width) has at most width characters."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall w. wrap(\"\", w) = []",
+      "id": "empty_input",
+      "nl": "wrap with an empty string returns an empty list."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall w. forall t. (len(t) <= w) -> wrap(t, w) = [t]",
+      "id": "single_word_fits",
+      "nl": "A single word that fits in the width becomes a one-line list."
+    },
+    {
+      "error": "expected \".\" at token 24",
+      "fol": "forall t. forall w. ((w = 1) & (t != \"\")) -> forall l in wrap(t, w). len(l) = 1",
+      "id": "width_one_constraint",
+      "nl": "With width=1, every non-empty input produces one-character lines."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall text. forall w. exit_status(main(text, [\"prog\", str(w)])) = 0 & stdout(main(text, [\"prog\", str(w)])) = fill(text, w)",
+      "id": "main_explicit_width",
+      "nl": "The main program with an explicit width argument prints the filled text and exits with status 0."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "exit_status(main(\"\", [\"prog\"])) = 0 & stdout(main(\"\", [\"prog\"])) = fill(\"\", 70)",
+      "id": "main_default_width",
+      "nl": "The main program with no width argument uses 70 as the default width."
+    },
+    {
+      "error": "expected \".\" at token 10",
+      "fol": "forall t. forall w. forall l in wrap(t, w). l != \"\"",
+      "id": "non_empty_lines",
+      "nl": "Every line produced by wrap is a non-empty string."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "wrap(\"a b c\", 3) = [\"a b\", \"c\"]",
+      "id": "greedy_example",
+      "nl": "wrap('a b c', 3) returns ['a b', 'c'] demonstrating greedy packing."
+    }
+  ],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "27c1f5535f5d567ce59d7505ff2c3e0e3cfc6bb139cc1c71c54605af09c2b5f2",
+  "summary": "Only one claim survived: for any width greater than 1, there exists text whose last wrapped line is shorter than the width; the analogous claim fails when width equals 1 because no last line can be shorter than one character.",
+  "unfalsifiable": [
+    {
+      "id": "non_positive_width_error",
+      "nl": "wrap raises ValueError with message 'width must be positive' when width is less than 1.",
+      "objection": "The claim is a direct restatement of the implemented behavior and cannot be contradicted by any finite run."
+    },
+    {
+      "id": "newlines_normalized",
+      "nl": "Newlines in the input are treated the same as spaces by wrap.",
+      "objection": "The claim is a direct restatement of the implemented behavior (split() treats all whitespace uniformly) and cannot be contradicted by any finite run."
+    },
+    {
+      "id": "fill_function",
+      "nl": "fill(text, width) joins the wrapped lines with newlines.",
+      "objection": "The claim is a direct restatement of the implemented behavior and cannot be contradicted by any finite run."
+    }
+  ]
+}

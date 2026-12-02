@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== itoa.c ===\n/* itoa: print each integer argument in a base from 2 to 36.\n   Build: cc -O2 -o itoa itoa.c     Use: ./itoa BASE N...   e.g. ./itoa 16 255 -> ff */\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic const char DIGITS[] = \"0123456789abcdefghijklmnopqrstuvwxyz\";\n\n/* Writes n in the given base into buf (at least 34 bytes) and returns buf. */\nchar *itoa_base(int n, int base, char *buf) {\n    char tmp[34];\n    int i = 0, neg = n < 0;\n    if (neg) n = -n;\n    do {\n        tmp[i++] = DIGITS[n % base];\n        n /= base;\n    } while (n > 0);\n    int j = 0;\n    if (neg) buf[j++] = '-';\n    while (i > 0) buf[j++] = tmp[--i];\n    buf[j] = '\\0';\n    return buf;\n}\n\nint main(int argc, char **argv) {\n    if (argc < 3) {\n        fprintf(stderr, \"usage: itoa BASE N...\\n\");\n        return 2;\n    }\n    int base = atoi(argv[1]);\n    if (base < 2 || base > 36) {\n        fprintf(stderr, \"itoa: base must be 2..36\\n\");\n        return 2;\n    }\n    char buf[34];\n    for (int k = 2; k < argc; k++) puts(itoa_base(atoi(argv[k]), base, buf));\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"This C command-line program takes a base and one or more numbers, parses each argument with atoi, and prints each number on its own line using lowercase digits in the requested base. It reports missing arguments or a parsed base outside 2–36 on standard error and exits with status 2. It does not validate entire numeric arguments, and its conversion routine can overflow when negating the smallest signed integer.\",\n  \"claims\": [\n    {\n      \"id\": \"missing_arguments\",\n      \"nl\": \"With fewer than two arguments after the program name, it prints the usage message to standard error, writes nothing to standard output, and exits with status 2.\",\n      \"fol\": \"forall i. (arg_count(i) < 2 -> (stderr(i) = \\\"usage: itoa BASE N...\\\\n\\\" & stdout(i) = \\\"\\\" & exit_status(i) = 2))\"\n    },\n    {\n      \"id\": \"base_range_error\",\n      \"nl\": \"With at least two arguments and a base that atoi parses to a value outside 2–36, it reports the base error, writes nothing to standard output, and exits with status 2.\",\n      \"fol\": \"forall i, b. ((arg_count(i) >= 2 & atoi(arg(i, 1)) = b & (b < 2 | b > 36)) -> (stderr(i) = \\\"itoa: base must be 2..36\\\\n\\\" & stdout(i) = \\\"\\\" & exit_status(i) = 2))\"\n    },\n    {\n      \"id\": \"ordered_output\",\n      \"nl\": \"On a successful run, each number argument produces one newline-terminated line in argument order, and standard error is empty.\",\n      \"fol\": \"forall i. (safe_invocation(i) -> (line_count(stdout(i)) = sub(arg_count(i), 1) & newline_terminated(stdout(i)) & stderr(i) = \\\"\\\" & exit_status(i) = 0 & (forall k. ((k >= 2 & k <= arg_count(i)) -> line(stdout(i), sub(k, 1)) = representation(atoi(arg(i, k)), atoi(arg(i, 1)))))))\"\n    },\n    {\n      \"id\": \"zero\",\n      \"nl\": \"Zero is written as the single digit 0 in every allowed base.\",\n      \"fol\": \"forall b, p. ((b >= 2 & b <= 36 & writable_buffer_34(p)) -> written_string(itoa_base(0, b, p)) = \\\"0\\\")\"\n    },\n    {\n      \"id\": \"positive_digits\",\n      \"nl\": \"When the base is valid and the digits fit, a positive integer is written without leading zeroes using the alphabet 0123456789abcdefghijklmnopqrstuvwxyz.\",\n      \"fol\": \"forall n, b, p. ((n > 0 & c_int(n) & b >= 2 & b <= 36 & digits_fit_tmp(n, b) & writable_buffer_34(p) & len(representation(n, b)) < 34) -> written_string(itoa_base(n, b, p)) = unsigned_base_digits(n, b, \\\"0123456789abcdefghijklmnopqrstuvwxyz\\\"))\"\n    },\n    {\n      \"id\": \"negative_sign\",\n      \"nl\": \"A negative integer whose magnitude is representable and whose output fits is written as a minus sign followed by the digits of its magnitude.\",\n      \"fol\": \"forall n, b, p. ((c_int(n) & n < 0 & c_int(sub(0, n)) & b >= 2 & b <= 36 & digits_fit_tmp(sub(0, n), b) & writable_buffer_34(p) & len(representation(n, b)) < 34) -> written_string(itoa_base(n, b, p)) = concat(\\\"-\\\", representation(sub(0, n), b)))\"\n    },\n    {\n      \"id\": \"returns_buffer\",\n      \"nl\": \"A defined call to itoa_base returns the same buffer pointer it was passed.\",\n      \"fol\": \"forall n, b, p. (defined_conversion(n, b, p) -> itoa_base(n, b, p) = p)\"\n    },\n    {\n      \"id\": \"trailing_junk_accepted\",\n      \"nl\": \"Appending a non-digit letter to the base argument of a valid invocation with a plain decimal base does not change its output or exit status.\",\n      \"fol\": \"forall i. ((safe_invocation(i) & plain_decimal(arg(i, 1))) -> (stdout(replace_arg(i, 1, concat(arg(i, 1), \\\"x\\\"))) = stdout(i) & stderr(replace_arg(i, 1, concat(arg(i, 1), \\\"x\\\"))) = stderr(i) & exit_status(replace_arg(i, 1, concat(arg(i, 1), \\\"x\\\"))) = 0))\"\n    },\n    {\n      \"id\": \"nonnumeric_as_zero\",\n      \"nl\": \"With an allowed base, a sole number argument that has no initial decimal conversion is printed as zero rather than rejected.\",\n      \"fol\": \"forall b, s. ((atoi(b) >= 2 & atoi(b) <= 36 & no_initial_decimal_conversion(s)) -> (stdout(invocation(b, s)) = \\\"0\\\\n\\\" & stderr(invocation(b, s)) = \\\"\\\" & exit_status(invocation(b, s)) = 0))\"\n    },\n    {\n      \"id\": \"minimum_int_overflow\",\n      \"nl\": \"If the minimum int has no representable positive counterpart, converting it with itoa_base triggers signed overflow even with a valid base and buffer.\",\n      \"fol\": \"forall b, p. ((b >= 2 & b <= 36 & writable_buffer_34(p) & ~c_int(sub(0, int_min))) -> signed_overflow_in_itoa_base(int_min, b, p))\"\n    },\n    {\n      \"id\": \"documented_example\",\n      \"nl\": \"Passing 16 and 255 prints ff followed by a newline and exits successfully.\",\n      \"fol\": \"stdout(invocation(\\\"16\\\", \\\"255\\\")) = \\\"ff\\\\n\\\" & stderr(invocation(\\\"16\\\", \\\"255\\\")) = \\\"\\\" & exit_status(invocation(\\\"16\\\", \\\"255\\\")) = 0\"\n    }\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796211687,
+    "id": "gen-1796211687-LPe2itg3OWoTuBohgjmJ",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1337,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.0161585,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.01337,
+        "upstream_inference_cost": 0.0161585,
+        "upstream_inference_prompt_cost": 0.0027885
+      },
+      "is_byok": false,
+      "prompt_tokens": 1116,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 1113,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2453
+    }
+  }
+}

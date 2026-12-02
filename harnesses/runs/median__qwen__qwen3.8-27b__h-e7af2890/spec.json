@@ -1,0 +1,82 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 2,
+      "fol": "output(\"3 1 2\") = \"2\\n\"",
+      "id": "odd_three",
+      "nl": "Given the input '3 1 2', the program prints '2' followed by a newline."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "output(\"1 2\") = \"1\\n\"",
+      "id": "even_two_truncation",
+      "nl": "Given the input '1 2', the program prints '1' because integer division of (1+2)/2 truncates to 1."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "output(\"4 1 3 2\") = \"2\\n\"",
+      "id": "even_four",
+      "nl": "Given the input '4 1 3 2', the program prints '2' (the average of the two middle values 2 and 3, truncated)."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "err(\"\") = \"median: no input\\n\" & code(\"\") = 1",
+      "id": "empty_input_error",
+      "nl": "When no integers are present in the input, the program writes 'median: no input\\n' to stderr and exits with status 1."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. (count(x0) > 0 -> code(x0) = 0)",
+      "id": "exit_zero_on_success",
+      "nl": "For any input containing at least one integer, the program exits with status 0."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "output(\"1 4\") = \"2\\n\"",
+      "id": "even_truncation_example",
+      "nl": "Given the input '1 4', the program prints '2' because (1+4)/2 = 5/2 = 2 in C integer division."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "exists x0. (count(x0) > 0 & output(x0) != str(true_median(x0)))",
+      "id": "comparator_overflow",
+      "nl": "There exist inputs for which the program's output differs from the true median due to integer overflow in the subtraction-based sort comparator."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "output(\"2147483647 2147483647\") != \"2147483647\\n\"",
+      "id": "even_median_sum_overflow",
+      "nl": "For the input '2147483647 2147483647', the program does not print the correct median because the sum of the two middle values overflows a 32-bit signed integer."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "output(\"1 2 abc 3\") = \"1\\n\"",
+      "id": "stops_at_non_integer",
+      "nl": "When the input contains a non-integer token, the program stops reading at that token and computes the median of only the integers read before it."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. (count(x0) = 1 -> output(x0) = str(first_int(x0)))",
+      "id": "single_element",
+      "nl": "For any input containing exactly one integer, the program prints that integer as the median."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "output(\"5 5 5 5\") = \"5\\n\"",
+      "id": "all_equal_even",
+      "nl": "Given the input '5 5 5 5', the program prints '5'."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. (count(x0) > 0 -> err(x0) = \"\")",
+      "id": "no_stderr_on_success",
+      "nl": "For any input containing at least one integer, the program writes nothing to stderr."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4",
+  "summary": "median.c reads whitespace-separated integers from stdin via scanf('%d'), stops at the first non-integer token, and computes the median of the integers read so far. For an odd count it prints the middle element after sorting; for an even count it prints the integer-division average of the two middle elements (truncating toward zero). If no integers are read it writes 'median: no input\\n' to stderr and exits with status 1; otherwise it exits with status 0 and writes nothing to stderr. Two known weaknesses survive: the subtraction-based qsort comparator overflows for extreme int values producing a wrong sort order, and the sum of the two middle values overflows a 32-bit signed int when both are near INT_MAX. No claims were refuted.",
+  "unfalsifiable": []
+}

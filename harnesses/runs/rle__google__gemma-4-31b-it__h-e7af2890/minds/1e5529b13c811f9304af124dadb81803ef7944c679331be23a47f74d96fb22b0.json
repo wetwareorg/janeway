@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. Most of my claims are quantified (forall/exists) over inputs; I add one or two concrete\n   example claims such as f(\"aaab\") = \"3a1b\".\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== rle.py ===\n\"\"\"Run-length encoding: \"aaab\" -> \"3a1b\".\"\"\"\n\n\ndef encode(s: str) -> str:\n    out = []\n    i = 0\n    while i < len(s):\n        j = i\n        while j < len(s) and s[j] == s[i]:\n            j += 1\n        out.append(f\"{j - i}{s[i]}\")\n        i = j\n    return \"\".join(out)\n\n\ndef decode(s: str) -> str:\n    out = []\n    n = \"\"\n    for ch in s:\n        if ch.isdigit():\n            n += ch\n        else:\n            out.append(ch * int(n))\n            n = \"\"\n    return \"\".join(out)\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    mode, text = sys.argv[1], sys.stdin.read()\n    sys.stdout.write(encode(text) if mode == \"encode\" else decode(text))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"The program implements run-length encoding (RLE) and decoding. The `encode` function converts a string into a sequence of counts followed by the characters (e.g., \\\"aaab\\\" to \\\"3a1b\\\"), while the `decode` function reverses this process. The program can be used as a command-line tool, taking a mode (\\\"encode\\\" or any other string for \\\"decode\\\") as the first argument and the text to process from standard input.\",\n  \"claims\": [\n    {\n      \"id\": \"encode_basic\",\n      \"nl\": \"Encoding \\\"aaab\\\" results in \\\"3a1b\\\".\",\n      \"fol\": \"encode(\\\"aaab\\\") = \\\"3a1b\\\"\"\n    },\n    {\n      \"id\": \"decode_basic\",\n      \"nl\": \"Decoding \\\"3a1b\\\" results in \\\"aaab\\\".\",\n      \"fol\": \"decode(\\\"3a1b\\\") = \\\"aaab\\\"\"\n    },\n    {\n      \"id\": \"encode_empty\",\n      \"nl\": \"Encoding an empty string results in an empty string.\",\n      \"fol\": \"encode(\\\"\\\") = \\\"\\\"\"\n    },\n    {\n      \"id\": \"decode_empty\",\n      \"nl\": \"Decoding an empty string results in an empty string.\",\n      \"fol\": \"decode(\\\"\\\") = \\\"\\\"\"\n    },\n    {\n      \"id\": \"encode_single\",\n      \"nl\": \"Encoding a single character \\\"a\\\" results in \\\"1a\\\".\",\n      \"fol\": \"encode(\\\"a\\\") = \\\"1a\\\"\"\n    },\n    {\n      \"id\": \"decode_single\",\n      \"nl\": \"Decoding \\\"1a\\\" results in \\\"a\\\".\",\n      \"fol\": \"decode(\\\"1a\\\") = \\\"a\\\"\"\n    },\n    {\n      \"id\": \"decode_large_count\",\n      \"nl\": \"Decoding \\\"10a\\\" results in ten 'a' characters.\",\n      \"fol\": \"decode(\\\"10a\\\") = \\\"aaaaaaaaaa\\\"\"\n    },\n    {\n      \"id\": \"decode_error\",\n      \"nl\": \"Decoding a non-empty string that starts with a non-digit character causes a ValueError.\",\n      \"fol\": \"forall s. ((len(s) > 0 & ~digit(first(s))) -> error(s))\"\n    },\n    {\n      \"id\": \"decode_trailing_mixed\",\n      \"nl\": \"Trailing digits in a mixed string are ignored during decoding.\",\n      \"fol\": \"decode(\\\"10a20\\\") = \\\"aaaaaaaaaa\\\"\"\n    },\n    {\n      \"id\": \"decode_only_digits\",\n      \"nl\": \"Decoding a string consisting only of digits results in an empty string.\",\n      \"fol\": \"decode(\\\"123\\\") = \\\"\\\"\"\n    },\n    {\n      \"id\": \"cli_encode\",\n      \"nl\": \"When the mode is \\\"encode\\\", the program outputs the encoded version of the input text.\",\n      \"fol\": \"forall m, t. ((m = \\\"encode\\\") -> stdout(m, t) = encode(t))\"\n    },\n    {\n      \"id\": \"cli_decode\",\n      \"nl\": \"When the mode is not \\\"encode\\\", the program outputs the decoded version of the input text.\",\n      \"fol\": \"forall m, t. ((m != \\\"encode\\\") -> stdout(m, t) = decode(t))\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796209960,
+    "id": "gen-1796209960-bgGaZKXFfiRsoIXt5zI2",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "NextBit",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.33.0-544879a2",
+    "usage": {
+      "completion_tokens": 7779,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 6970
+      },
+      "cost": 0.00277261,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00264486,
+        "upstream_inference_cost": 0.00277261,
+        "upstream_inference_prompt_cost": 0.00012775
+      },
+      "is_byok": false,
+      "prompt_tokens": 1022,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 8801
+    }
+  }
+}

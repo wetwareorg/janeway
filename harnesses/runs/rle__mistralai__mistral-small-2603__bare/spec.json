@@ -1,0 +1,71 @@
+{
+  "corroborated": [],
+  "ill_formed": [
+    {
+      "error": "unexpected character '+'",
+      "fol": "forall c. len(c) = 1 -> encode(c) = \"1\" + c",
+      "id": "single_char_encode",
+      "nl": "Encoding a single-character string returns that character prefixed with '1'."
+    },
+    {
+      "error": "unexpected character '*'",
+      "fol": "forall c. forall n. n > 0 -> encode(string(c) * n) = str(n) + c",
+      "id": "run_encode",
+      "nl": "Encoding a run of n identical characters returns the count followed by the character."
+    },
+    {
+      "error": "unexpected character '+'",
+      "fol": "forall c. forall n. n > 0 -> decode(str(n) + c) = string(c) * n",
+      "id": "run_decode",
+      "nl": "Decoding a count-character pair returns n copies of the character."
+    },
+    {
+      "error": "unexpected character '+'",
+      "fol": "forall s. decode(\"0\" + s) = decode(s)",
+      "id": "leading_zeros",
+      "nl": "Decoding a string with leading zeros produces the same result as the string without them."
+    },
+    {
+      "error": "unexpected character '+'",
+      "fol": "forall s. forall t. (forall ch. (ch in t) -> digit(ch)) -> decode(s + t) = decode(s)",
+      "id": "trailing_digits",
+      "nl": "Decoding a string with trailing digits produces the same result as the string without them."
+    },
+    {
+      "error": "unexpected character '+'",
+      "fol": "forall n. n >= 10 -> forall c. decode(str(n) + c) = string(c) * n",
+      "id": "multi_digit",
+      "nl": "Decoding correctly handles multi-digit counts of 10 or more."
+    }
+  ],
+  "inconclusive": [
+    {
+      "id": "empty_encode",
+      "nl": "Encoding an empty string returns an empty string."
+    },
+    {
+      "id": "empty_decode",
+      "nl": "Decoding an empty string returns an empty string."
+    },
+    {
+      "id": "identity",
+      "nl": "Decoding an encoded string returns the original string."
+    },
+    {
+      "id": "main_encode_mode",
+      "nl": "When run with 'encode' as the first argument, the program encodes the input."
+    },
+    {
+      "id": "main_decode_mode",
+      "nl": "When run with 'decode' as the first argument, the program decodes the input."
+    },
+    {
+      "id": "main_default_decode",
+      "nl": "When run with any argument other than 'encode', the program decodes the input."
+    }
+  ],
+  "refuted": [],
+  "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
+  "summary": "No claims survived the verification pipeline; every proposed property was either refuted by a counterexample or rejected as ill-formed by the sandbox.",
+  "unfalsifiable": []
+}

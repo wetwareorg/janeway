@@ -1,0 +1,109 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 11,
+      "fol": "forall x0. (is_whitespace_only(x0) -> ((stdout(x0) = \"\" & stderr(x0) = \"median: no input\\n\") & exit_status(x0) = 1))",
+      "id": "empty_or_whitespace_input",
+      "nl": "When stdin is empty or contains only whitespace, the program writes nothing to stdout, writes \"median: no input\\n\" to stderr, and exits with status 1."
+    },
+    {
+      "assembly_index": 15,
+      "fol": "forall x0. ((~is_whitespace_only(x0) & parsed_count(x0) = 0) -> ((stdout(x0) = \"\" & stderr(x0) = \"median: no input\\n\") & exit_status(x0) = 1))",
+      "id": "leading_invalid_input",
+      "nl": "When stdin begins (after optional whitespace) with text that cannot be parsed by scanf(\"%d\"), the program treats it as having zero inputs, writing \"median: no input\\n\" to stderr and exiting with status 1."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (in_int32(x0) -> ((stdout(int_to_str(x0)) = concat(int_to_str(x0), \"\\n\") & stderr(int_to_str(x0)) = \"\") & exit_status(int_to_str(x0)) = 0))",
+      "id": "single_integer_echo",
+      "nl": "For any single 32-bit signed integer on stdin, the program prints that integer followed by a newline to stdout, writes nothing to stderr, and exits with status 0."
+    },
+    {
+      "assembly_index": 27,
+      "fol": "forall x0. ((((parsed_count(x0) > 0 & mod(parsed_count(x0), 2) = 0) & no_diff_overflow(x0)) & no_mid_sum_overflow(x0)) -> ((stdout(x0) = concat(int_to_str(trunc_div(add(sorted_elem(x0, sub(trunc_div(parsed_count(x0), 2), 1)), sorted_elem(x0, trunc_div(parsed_count(x0), 2))), 2)), \"\\n\") & stderr(x0) = \"\") & exit_status(x0) = 0))",
+      "id": "even_count_truncating_median",
+      "nl": "For an even number of whitespace-separated 32-bit signed integers whose pairwise differences and middle-pair sum do not overflow 32-bit signed int, the program prints the sum of the two middle sorted elements divided by 2 using C integer division (truncating toward zero)."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. ((in_int32(x0) & x0 >= 0) -> (stdout(concat(\"+00\", int_to_str(x0))) = concat(int_to_str(x0), \"\\n\") & exit_status(concat(\"+00\", int_to_str(x0))) = 0))",
+      "id": "plus_sign_and_leading_zeros",
+      "nl": "Inputs formatted with explicit leading plus signs or leading zeros are accepted as standard decimal integers by scanf(\"%d\") and produce the same output as their canonical decimal forms."
+    },
+    {
+      "assembly_index": 18,
+      "fol": "forall x0. (((x0 > 16 & x0 < 200) & mod(x0, 2) = 1) -> (stdout(range_input(1, x0)) = concat(int_to_str(trunc_div(add(x0, 1), 2)), \"\\n\") & exit_status(range_input(1, x0)) = 0))",
+      "id": "beyond_initial_capacity",
+      "nl": "When given more than the initial buffer capacity of 16 integers (within safe 32-bit bounds), the program dynamically doubles its array and still computes the exact median."
+    },
+    {
+      "assembly_index": 14,
+      "fol": "forall x0. (((x0 < 0 & x0 > -1000000) & mod(x0, 2) != 0) -> stdout(pair_input(0, x0)) = concat(int_to_str(trunc_div(x0, 2)), \"\\n\"))",
+      "id": "negative_even_truncation_toward_zero",
+      "nl": "When the two middle elements of an even-length input sum to a negative odd number, integer division truncates toward zero rather than flooring (for example, -1 and -2 yield -1 rather than -2)."
+    },
+    {
+      "assembly_index": 11,
+      "fol": "((stdout(\"5 1 9\\n\") = \"5\\n\" & stdout(\"1 2 3 4\\n\") = \"2\\n\") & stdout(\"-2 -1\\n\") = \"-1\\n\") & stdout(\"10 20 30 abc\\n\") = \"20\\n\"",
+      "id": "concrete_basic_examples",
+      "nl": "Concrete runs on specific odd, even, negative, and letter/decimal-suffixed inputs produce exact expected outputs including truncation toward zero."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"2000000000 2000000000\\n\") != \"2000000000\\n\"",
+      "id": "even_sum_overflow_weakness",
+      "nl": "Averaging two large positive integers whose sum exceeds INT_MAX (such as 2000000000 and 2000000000) overflows 32-bit signed addition in (xs[n/2 - 1] + xs[n/2]) / 2 and fails to output the true mathematical median."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "exists x0. (is_perm_of_extremes(x0) & stdout(x0) != \"0\\n\")",
+      "id": "comparator_subtraction_overflow_weakness",
+      "nl": "Because cmp returns x - y in 32-bit signed arithmetic, inputs spanning extreme negative and positive values (such as -2000000000, 2000000000, and 0) overflow in the comparator and can mis-sort the array so the printed value is not the true median 0."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Pass three identical integers outside 32-bit int range (3000000000 3000000000 3000000000) whose pairwise differences are all 0 (no diff overflow) to exploit the missing 32-bit range precondition on inputs.",
+          "check": "odd_count_safe_median__check_odd_64bit_zero_diff",
+          "witness": {
+            "expected": "3000000000\n",
+            "got": "-1294967296\n",
+            "input": [
+              3000000000,
+              3000000000,
+              3000000000
+            ],
+            "rc": 0
+          }
+        }
+      ],
+      "fol": "forall x0. (((parsed_count(x0) > 0 & mod(parsed_count(x0), 2) = 1) & no_diff_overflow(x0)) -> ((stdout(x0) = concat(int_to_str(sorted_elem(x0, trunc_div(parsed_count(x0), 2))), \"\\n\") & stderr(x0) = \"\") & exit_status(x0) = 0))",
+      "id": "odd_count_safe_median",
+      "nl": "For an odd number of whitespace-separated integers whose pairwise differences do not overflow 32-bit signed int, the program prints the middle element after sorting in ascending order."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Test trailing strings starting with '+' or '-' followed by digits (e.g. '+999', '-999'), standalone '+' or '-', decimal points like '10.99', scientific notation '1e5', and 200 random non-numeric suffixes.",
+          "check": "permissive_trailing_garbage__check_trailing_sign_or_garbage",
+          "witness": {
+            "out_combined": "504\n",
+            "out_x0": "10\n",
+            "x0": "10",
+            "x1": "+999"
+          }
+        }
+      ],
+      "fol": "forall x0. (forall x1. ((has_valid_ints(x0) & starts_non_numeric(x1)) -> ((stdout(concat(x0, concat(\" \", x1))) = stdout(x0) & stderr(concat(x0, concat(\" \", x1))) = \"\") & exit_status(concat(x0, concat(\" \", x1))) = 0)))",
+      "id": "permissive_trailing_garbage",
+      "nl": "If stdin starts with at least one valid integer followed immediately or later by non-numeric text (such as letters or a decimal point), scanf stops without error and the program computes the median of the prefix of integers read so far with exit status 0."
+    }
+  ],
+  "src": "dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4",
+  "summary": "median.c is a C command-line utility that reads decimal 32-bit integers from stdin using scanf(\"%d\"), dynamically growing its buffer beyond the initial capacity of 16 elements, and prints their integer median to stdout followed by a newline with exit status 0. When stdin is empty, contains only whitespace, or begins (after optional whitespace) with text unparseable by scanf(\"%d\"), it writes nothing to stdout, prints \"median: no input\\n\" to stderr, and exits with status 1. It accepts explicit leading plus signs and leading zeros as decimal integers, echoes any single 32-bit signed integer, and for safe even-length inputs divides the sum of the two middle sorted elements by 2 using C integer division that truncates toward zero (including negative odd sums). However, signed 32-bit overflow occurs both when averaging two large integers whose sum exceeds INT_MAX and in the x - y qsort comparator on inputs spanning extreme negative and positive values, which can mis-sort the array and produce the wrong median. Earlier broader claims about odd-count inputs and arbitrary trailing non-numeric text were refuted because integers outside 32-bit signed int range (such as 3000000000 repeated three times) overflow scanf(\"%d\") even when pairwise differences are zero, and trailing tokens beginning with '+' or '-' followed by digits (such as \"+999\") are parsed as additional integers rather than stopping scanf.",
+  "unfalsifiable": []
+}

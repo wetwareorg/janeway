@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== intervals.js ===\n// merge(intervals): union of closed integer intervals [a, b], sorted by start.\n// node intervals.js '[[1,3],[2,6],[8,10]]'  ->  [[1,6],[8,10]]\n\"use strict\";\n\nfunction merge(intervals) {\n  const xs = intervals.slice().sort((p, q) => p[0] - q[0]);\n  const out = [];\n  for (const [a, b] of xs) {\n    const last = out[out.length - 1];\n    if (last && a < last[1]) {\n      last[1] = Math.max(last[1], b);\n    } else {\n      out.push([a, b]);\n    }\n  }\n  return out;\n}\n\nfunction total(intervals) {\n  return merge(intervals).reduce((n, [a, b]) => n + (b - a + 1), 0);\n}\n\nmodule.exports = { merge, total };\n\nif (require.main === module) {\n  console.log(JSON.stringify(merge(JSON.parse(process.argv[2] || \"[]\"))));\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"This Node.js module exports `merge`, which sorts a shallow copy of the input by start value and combines an interval with the last output interval only when its start is strictly less than that interval's end. As a result, intervals that meet at a shared endpoint can remain separate. The exported `total` sums `end - start + 1` for each merged output pair, so it can count a shared endpoint more than once. When run directly, the script parses its first argument as JSON, defaulting to an empty array if the argument is missing or empty, and prints the JSON serialization of `merge`'s result.\",\n  \"claims\": [\n    {\n      \"id\": \"empty_merge\",\n      \"nl\": \"Merging an empty array returns an empty array.\",\n      \"fol\": \"length(merge(empty_array)) = 0\"\n    },\n    {\n      \"id\": \"sort_by_start\",\n      \"nl\": \"For an ordinary array of pairs with finite numeric endpoints, the output starts are in nondecreasing order.\",\n      \"fol\": \"forall xs. FiniteNumericPairs(xs) -> NondecreasingStarts(merge(xs))\"\n    },\n    {\n      \"id\": \"input_unchanged\",\n      \"nl\": \"For an ordinary array of pairs with finite numeric endpoints, merging leaves the input order and endpoint values unchanged.\",\n      \"fol\": \"forall xs. FiniteNumericPairs(xs) -> MergePreservesInput(xs)\"\n    },\n    {\n      \"id\": \"strict_merge\",\n      \"nl\": \"For finite numeric endpoints, if two input pairs are already in nondecreasing start order and the second start is strictly less than the first end, merging returns one pair with the first start and the greater end.\",\n      \"fol\": \"forall a, b, c, d. (FiniteNumericPairs(two_pairs(a,b,c,d)) & a <= c & c < b) -> merge(two_pairs(a,b,c,d)) = one_pair(a,max(b,d))\"\n    },\n    {\n      \"id\": \"touching_kept\",\n      \"nl\": \"Two pairs with a shared endpoint stay separate when their starts are already in nondecreasing order and all endpoints are finite numbers.\",\n      \"fol\": \"forall a, b, d. (FiniteNumericPairs(two_pairs(a,b,b,d)) & a <= b) -> merge(two_pairs(a,b,b,d)) = two_pairs(a,b,b,d)\"\n    },\n    {\n      \"id\": \"reversed_singleton\",\n      \"nl\": \"A single pair with finite numeric endpoints is returned with its endpoints in their original order, even if its start exceeds its end.\",\n      \"fol\": \"forall a, b. FiniteNumericPairs(one_pair(a,b)) -> merge(one_pair(a,b)) = one_pair(a,b)\"\n    },\n    {\n      \"id\": \"total_fold\",\n      \"nl\": \"For an ordinary array of pairs with finite numeric endpoints, `total` adds each output pair's end minus start plus one from left to right using JavaScript arithmetic, starting at zero.\",\n      \"fol\": \"forall xs. FiniteNumericPairs(xs) -> total(xs) = js_inclusive_length_fold(merge(xs),0)\"\n    },\n    {\n      \"id\": \"shared_endpoint_double_count\",\n      \"nl\": \"For the two intervals [1, 3] and [3, 5], `total` returns 6 even though their union contains only 5 distinct integers.\",\n      \"fol\": \"total(two_pairs(1,3,3,5)) = 6 & distinct_integer_count(two_pairs(1,3,3,5)) = 5\"\n    },\n    {\n      \"id\": \"cli_default\",\n      \"nl\": \"Running the script with no first argument or with an empty first argument prints `[]` followed by a newline.\",\n      \"fol\": \"forall argv. (FirstArgumentMissing(argv) | FirstArgumentEmpty(argv)) -> CliPrintsLine(argv,\\\"[]\\\")\"\n    }\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796210489,
+    "id": "gen-1796210489-bsZ2HnyUgqJY92fuDWF6",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 832,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.009444,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00832,
+        "upstream_inference_cost": 0.009444,
+        "upstream_inference_prompt_cost": 0.001124
+      },
+      "is_byok": false,
+      "prompt_tokens": 562,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 1394
+    }
+  }
+}

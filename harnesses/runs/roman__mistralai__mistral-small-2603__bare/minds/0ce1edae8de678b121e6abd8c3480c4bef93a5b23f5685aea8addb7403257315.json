@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== roman.py ===\n\"\"\"Roman numerals: to_roman(1994) == \"MCMXCIV\", from_roman(\"MCMXCIV\") == 1994.\"\"\"\n\n_PAIRS = [\n    (1000, \"M\"), (900, \"CM\"), (500, \"D\"), (400, \"CD\"),\n    (100, \"C\"), (90, \"XC\"), (50, \"L\"), (40, \"XL\"),\n    (10, \"X\"), (9, \"IX\"), (5, \"V\"), (4, \"IV\"), (1, \"I\"),\n]\n_VALUE = {\"I\": 1, \"V\": 5, \"X\": 10, \"L\": 50, \"C\": 100, \"D\": 500, \"M\": 1000}\n\n\ndef to_roman(n: int) -> str:\n    if not 0 < n < 4000:\n        raise ValueError(\"roman numerals cover 1..3999\")\n    out = []\n    for v, s in _PAIRS:\n        while n >= v:\n            out.append(s)\n            n -= v\n    return \"\".join(out)\n\n\ndef from_roman(s: str) -> int:\n    total = 0\n    for i, ch in enumerate(s.upper()):\n        v = _VALUE[ch]\n        if i + 1 < len(s) and _VALUE[s[i + 1].upper()] > v:\n            total -= v\n        else:\n            total += v\n    return total\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    for arg in sys.argv[1:]:\n        print(to_roman(int(arg)) if arg.isdigit() else from_roman(arg))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "mistralai/mistral-small-2603",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"roman.py implements conversion between integers and Roman numerals. The to_roman function converts integers in the range 1–3999 to their canonical Roman numeral representation using subtractive notation (e.g., 4→'IV', 1994→'MCMXCIV'). The from_roman function converts Roman numeral strings back to integers, accepting both uppercase and lowercase input and correctly parsing subtractive pairs. A command-line interface is provided: numeric arguments are converted to Roman numerals, while non-numeric arguments are converted from Roman numerals to integers.\",\n  \"claims\": [\n    {\n      \"id\": \"to_roman_range\",\n      \"nl\": \"to_roman only accepts integers between 1 and 3999 inclusive; inputs outside this range raise ValueError.\",\n      \"fol\": \"forall n. (1 <= n & n <= 3999) -> exists s. to_roman(n) = s\"\n    },\n    {\n      \"id\": \"round_trip\",\n      \"nl\": \"Converting an integer to Roman and back yields the original integer for all values in 1–3999.\",\n      \"fol\": \"forall n. (1 <= n & n <= 3999) -> from_roman(to_roman(n)) = n\"\n    },\n    {\n      \"id\": \"from_roman_case_insensitive\",\n      \"nl\": \"from_roman treats its input case-insensitively; uppercasing the input does not change the result.\",\n      \"fol\": \"forall s. from_roman(s) = from_roman(s.upper())\"\n    },\n    {\n      \"id\": \"from_roman_empty_string\",\n      \"nl\": \"Passing an empty string to from_roman raises KeyError.\",\n      \"fol\": \"false\"\n    },\n    {\n      \"id\": \"from_roman_basic_values\",\n      \"nl\": \"from_roman correctly maps the basic Roman symbols I, V, and X to 1, 5, and 10 respectively.\",\n      \"fol\": \"from_roman(\\\"I\\\") = 1 & from_roman(\\\"V\\\") = 5 & from_roman(\\\"X\\\") = 10\"\n    },\n    {\n      \"id\": \"from_roman_subtractive_pairs\",\n      \"nl\": \"from_roman correctly interprets subtractive pairs IV, IX, and XL as 4, 9, and 40 respectively.\",\n      \"fol\": \"from_roman(\\\"IV\\\") = 4 & from_roman(\\\"IX\\\") = 9 & from_roman(\\\"XL\\\") = 40\"\n    },\n    {\n      \"id\": \"from_roman_additive_examples\",\n      \"nl\": \"from_roman correctly sums repeated symbols in additive notation, e.g., III→3 and VII→7.\",\n      \"fol\": \"from_roman(\\\"III\\\") = 3 & from_roman(\\\"VII\\\") = 7\"\n    },\n    {\n      \"id\": \"to_roman_boundary_values\",\n      \"nl\": \"to_roman maps the boundary values 1 and 3999 to the Roman numerals 'I' and 'MMMCMXCIX' respectively.\",\n      \"fol\": \"to_roman(1) = \\\"I\\\" & to_roman(3999) = \\\"MMMCMXCIX\\\"\"\n    },\n    {\n      \"id\": \"to_roman_zero_error\",\n      \"nl\": \"Passing 0 to to_roman raises ValueError.\",\n      \"fol\": \"false\"\n    },\n    {\n      \"id\": \"to_roman_large_error\",\n      \"nl\": \"Passing 4000 to to_roman raises ValueError.\",\n      \"fol\": \"false\"\n    },\n    {\n      \"id\": \"to_roman_negative_error\",\n      \"nl\": \"Passing a negative integer to to_roman raises ValueError.\",\n      \"fol\": \"false\"\n    },\n    {\n      \"id\": \"to_roman_nonempty_output\",\n      \"nl\": \"For every valid input n in 1–3999, to_roman(n) returns a non-empty string.\",\n      \"fol\": \"forall n. (1 <= n & n <= 3999) -> forall s. to_roman(n) = s -> len(s) > 0\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796209668,
+    "id": "gen-1796209668-nZ4jtq8EbptLn4KPYj1C",
+    "model": "mistralai/mistral-small-2603",
+    "object": "chat.completion",
+    "provider": "Mistral",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 5294,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 4347
+      },
+      "cost": 0.0032439,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0031764,
+        "upstream_inference_cost": 0.0032439,
+        "upstream_inference_prompt_cost": 0.0000675
+      },
+      "is_byok": false,
+      "prompt_tokens": 738,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 320,
+        "video_tokens": 0
+      },
+      "total_tokens": 6032
+    }
+  }
+}

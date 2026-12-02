@@ -1,0 +1,89 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. (count(x0) = 0 -> (stderr(x0) = \"median: no input\\n\" & exit_status(x0) = 1))",
+      "id": "empty_input",
+      "nl": "If no integers are provided, the program prints 'median: no input' to stderr and exits with status 1."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"1 2 3\") = \"2\\n\"",
+      "id": "example_odd",
+      "nl": "The median of '1 2 3' is '2'."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"1 2 3 4\") = \"2\\n\"",
+      "id": "example_even",
+      "nl": "The median of '1 2 3 4' is '2'."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"10\") = \"10\\n\"",
+      "id": "example_single",
+      "nl": "The median of a single integer '10' is '10'."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"10 20\") = \"15\\n\"",
+      "id": "example_two",
+      "nl": "The median of '10 20' is '15'."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"10 a 20\") = \"10\\n\"",
+      "id": "non_integer_input",
+      "nl": "Input containing non-integers stops the reading process at the first non-integer character."
+    },
+    {
+      "assembly_index": 10,
+      "fol": "exists x0. ((count(x0) = 2 & get(sorted(x0), 0) = 2147483647) & get(sorted(x0), 1) = -1)",
+      "id": "cmp_overflow",
+      "nl": "The sorting comparison can overflow, causing large positive integers to be sorted as smaller than negative integers."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "exists x0. (((count(x0) = 2 & get(sorted(x0), 0) = 2147483647) & get(sorted(x0), 1) = 2147483647) & stdout(x0) = \"-1\\n\")",
+      "id": "sum_overflow",
+      "nl": "The average calculation for an even number of elements can overflow, resulting in an incorrect median."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. (count(x0) > 0 -> exit_status(x0) = 0)",
+      "id": "exit_status_success",
+      "nl": "The program exits with status 0 if at least one integer is read."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Use integers that cause the comparison to overflow, such as 2147483647, -1, and 0.",
+          "check": "odd_count__check_odd_overflow",
+          "witness": "2147483647 -1 0"
+        }
+      ],
+      "fol": "forall x0. ((count(x0) > 0 & mod(count(x0), 2) = 1) -> (stdout(x0) = concat(get(sorted(x0), trunc_div(count(x0), 2)), \"\\n\") & exit_status(x0) = 0))",
+      "id": "odd_count",
+      "nl": "For a non-empty input with an odd number of integers, the program prints the middle element of the sorted sequence and exits with status 0."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Use two large positive integers to cause a sum overflow.",
+          "check": "even_count__check_even_overflow",
+          "witness": "2147483647 2147483647"
+        }
+      ],
+      "fol": "forall x0. ((count(x0) > 0 & mod(count(x0), 2) = 0) -> (stdout(x0) = concat(trunc_div(add(get(sorted(x0), sub(trunc_div(count(x0), 2), 1)), get(sorted(x0), trunc_div(count(x0), 2))), 2), \"\\n\") & exit_status(x0) = 0))",
+      "id": "even_count",
+      "nl": "For a non-empty input with an even number of integers, the program prints the truncated average of the two middle elements of the sorted sequence and exits with status 0."
+    }
+  ],
+  "src": "dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4",
+  "summary": "The program reads whitespace-separated integers from standard input, stopping at the first non-integer character. If no integers are provided, it prints 'median: no input' to stderr and exits with status 1; otherwise, it exits with status 0. It correctly computes the median for small inputs, such as '1 2 3' resulting in '2', '1 2 3 4' resulting in '2', '10' resulting in '10', and '10 20' resulting in '15'. However, the program is susceptible to integer overflow during the sorting comparison and when calculating the average for an even number of elements, which can lead to incorrect results. The claims that the program always correctly computes the median for odd or even counts were refuted due to these overflows.",
+  "unfalsifiable": []
+}

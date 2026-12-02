@@ -1,0 +1,75 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nrle.py run-length encodes a string by walking consecutive equal characters and emitting each run as a decimal count immediately followed by that character (so \"aaab\" becomes \"3a1b\"), and decodes by accumulating digit characters and repeating the next non-digit that many times. Empty input encodes and decodes to empty; a non-digit with no preceding count raises ValueError. Digit characters are not escaped, so they do not round-trip, trailing digit runs are silently dropped, and the CLI encodes only when argv[1] is exactly \"encode\" (otherwise it decodes stdin).\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"encode_examples\",\n    \"nl\": \"encode(\\\"aaab\\\") is \\\"3a1b\\\", encode(\\\"a\\\") is \\\"1a\\\", and encode(\\\"\\\") is \\\"\\\".\",\n    \"objection\": \"The three literals are the happy path; a wrong run counter or a special case for length 0 or 1 would still be easy to miss if only one of them were checked.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"decode_examples\",\n    \"nl\": \"decode(\\\"3a1b\\\") is \\\"aaab\\\", decode(\\\"10a\\\") is ten a's, and decode(\\\"0a\\\") is the empty string.\",\n    \"objection\": \"int() of a multi-digit count and of zero are the fragile spots; a decoder that rejects 0 or stops at one digit would still match the first example.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"permissive_decode\",\n    \"nl\": \"decode accepts leading zeros, drops a trailing digit run, and treats a digit-only string as empty.\",\n    \"objection\": \"Leading zeros, a dangling count, and a digit-only string are three different control paths; any one of them can raise or keep the digits.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"roundtrip_without_digits\",\n    \"nl\": \"For every string that contains no character for which str.isdigit() is true, decode(encode(s)) equals s.\",\n    \"objection\": \"Multi-digit counts and non-ASCII non-digits are outside the stated examples, so a decoder that only handles single ASCII runs would still look fine.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Encode a superscript digit followed by a letter so the count passed to int() is not a base-10 literal.\",\n        \"check\": \"digits_break_roundtrip__unicode_digit_then_letter\",\n        \"witness\": {\n          \"enc\": \"1²1a\",\n          \"err\": \"ValueError\",\n          \"msg\": \"invalid literal for int() with base 10: '1²1'\",\n          \"s\": \"²a\"\n        }\n      }\n    ],\n    \"id\": \"digits_break_roundtrip\",\n    \"nl\": \"If s contains any str.isdigit() character, decode(encode(s)) is not s, because decode never emits a digit character.\",\n    \"objection\": \"The inequality assumes decode returns a string; a str.isdigit character that int() rejects makes decode(encode(s)) raise instead.\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"digit_only_decodes_empty\",\n    \"nl\": \"A string that is empty or made only of str.isdigit() characters decodes to the empty string, with no error.\",\n    \"objection\": \"Unicode digits are str.isdigit but are not base-10, so a decoder that calls int() on the whole buffer would raise instead of returning empty.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_count_raises\",\n    \"nl\": \"Decoding a one-character string that is not a digit raises ValueError: invalid literal for int() with base 10: ''.\",\n    \"objection\": \"The raise depends on int('') being reached; a one-character non-digit that isdigit() is false for but is skipped would not raise.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"encode_length_bounds\",\n    \"nl\": \"encode of the empty string is empty, and encode of every non-empty string is at least two characters.\",\n    \"objection\": \"A one-character input is the minimum non-empty case; if the count were omitted, length would be 1 and the bound would fail.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_char_encode\",\n    \"nl\": \"Every one-character string encodes as the digit 1 followed by that character.\",\n    \"objection\": \"Digit and non-ASCII one-character strings are the cases most likely to be quoted, escaped, or counted as zero.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_encode_mode\",\n    \"nl\": \"When argv[1] is exactly \\\"encode\\\", the program writes encode of stdin and exits 0.\",\n    \"objection\": \"stdin is opened with universal newlines, so a raw CR is not the string encode() would see.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_other_mode_decodes\",\n    \"nl\": \"Any argv[1] other than exactly \\\"encode\\\" is treated as decode and, when decode succeeds, that result is written to stdout.\",\n    \"objection\": \"A successful decode of a count followed by CR is rewritten by universal newlines before decode runs.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_decode_failure_exit\",\n    \"nl\": \"If argv[1] is not \\\"encode\\\" and decode raises, the process exits with status 1.\",\n    \"objection\": \"CRLF is collapsed to LF, so an input that raises in decode() can succeed in the CLI and exit 0.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"encode_examples\",\"decode_examples\",\"permissive_decode\",\"roundtrip_without_digits\",\"digit_only_decodes_empty\",\"empty_count_raises\",\"encode_length_bounds\",\"single_char_encode\",\"cli_encode_mode\",\"cli_other_mode_decodes\",\"cli_decode_failure_exit\"].",
+        "role": "user"
+      }
+    ],
+    "model": "x-ai/grok-4.7",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\"summary\": \"rle.py run-length encodes by emitting each run of equal characters as a decimal count immediately followed by that character: encode(\\\"aaab\\\") is \\\"3a1b\\\", encode(\\\"a\\\") is \\\"1a\\\", encode(\\\"\\\") is \\\"\\\", every one-character string encodes as \\\"1\\\" plus that character, and every non-empty encoding is at least two characters. decode(\\\"3a1b\\\") is \\\"aaab\\\", decode(\\\"10a\\\") is ten a's, and decode(\\\"0a\\\") is empty; leading zeros are accepted, a trailing digit run and a digit-only or empty string decode to empty with no error, and a one-character non-digit raises ValueError: invalid literal for int() with base 10: ''. Strings with no str.isdigit() character round-trip under decode(encode(s)). The CLI encodes stdin and exits 0 only when argv[1] is exactly \\\"encode\\\"; any other argv[1] decodes stdin and writes the result when decode succeeds, or exits 1 when decode raises. The claim that any string containing a str.isdigit() character fails to round-trip because decode never emits a digit was refuted: a superscript digit makes decode(encode(s)) raise ValueError instead of returning a different string.\", \"claims\": [{\"id\": \"encode_examples\", \"nl\": \"encode(\\\"aaab\\\") is \\\"3a1b\\\", encode(\\\"a\\\") is \\\"1a\\\", and encode(\\\"\\\") is \\\"\\\".\"}, {\"id\": \"decode_examples\", \"nl\": \"decode(\\\"3a1b\\\") is \\\"aaab\\\", decode(\\\"10a\\\") is ten a's, and decode(\\\"0a\\\") is the empty string.\"}, {\"id\": \"permissive_decode\", \"nl\": \"decode accepts leading zeros, drops a trailing digit run, and treats a digit-only string as empty.\"}, {\"id\": \"roundtrip_without_digits\", \"nl\": \"For every string that contains no character for which str.isdigit() is true, decode(encode(s)) equals s.\"}, {\"id\": \"digit_only_decodes_empty\", \"nl\": \"A string that is empty or made only of str.isdigit() characters decodes to the empty string, with no error.\"}, {\"id\": \"empty_count_raises\", \"nl\": \"Decoding a one-character string that is not a digit raises ValueError: invalid literal for int() with base 10: ''.\"}, {\"id\": \"encode_length_bounds\", \"nl\": \"encode of the empty string is empty, and encode of every non-empty string is at least two characters.\"}, {\"id\": \"single_char_encode\", \"nl\": \"Every one-character string encodes as the digit 1 followed by that character.\"}, {\"id\": \"cli_encode_mode\", \"nl\": \"When argv[1] is exactly \\\"encode\\\", the program writes encode of stdin and exits 0.\"}, {\"id\": \"cli_other_mode_decodes\", \"nl\": \"Any argv[1] other than exactly \\\"encode\\\" is treated as decode and, when decode succeeds, that result is written to stdout.\"}, {\"id\": \"cli_decode_failure_exit\", \"nl\": \"If argv[1] is not \\\"encode\\\" and decode raises, the process exits with status 1.\"}]}",
+          "reasoning_details": [
+            {
+              "data": "qfOkg4ar4CEXq2jwlkfeJwQY78cjOYxIN4Y2byhoLKMp+51+0BCjgJ0rFP5s//7HxzMikIcW+UpGZgScHiCEm/ZDTGOkZyG1r9sVXVM6zIUHbG5wgmArRx7TaaZ5n0Zm91Io7UBoYyWSKe9GjnOUHc2ERDnHvtB8xYE6DNv1lgrLIOIIiQCnuOvr8kRwsEubWiKTtl+MO7DP5Yocl1gWrX4tiog8s1jfyrT8OLmT7l32+TZST0sKOpZvVW/4SQvh+ckWcNWsWJ3ZGprvzbCMROX40eRNXjJT4qYodhO5RhEwx7KuPkJHTN91+eXr9p+8CERpG1iHw6cOOC+sgoXRrcVkupquowJJnrcmUhijPxXmjRjSZe1evT//RHyq1WT54/0qhvZkzsjTpgfdu8dmEjxEQuJLssPKKcO6pI2mNRv0plvsvrUMc7tSxdLO2KlCK7+BT9pkO+Rr+2uZq64Qh0YMkyjiYXsV4bT9SXGFpCUDtAvPUjUBOcslifu9Vbz4O0t0aYpMt+Eqympqm6T/vUzjaHL8MQZyVT9weS6sTphPCFas79UT9mtGbtqbUsoVZiEHxz06Bi65Yrse.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkifQ",
+              "format": "xai-responses-v1",
+              "id": "rs_04c5a761-bc8f-4541-9a4a-512210e1597d",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796210623,
+    "id": "gen-1796210623-Uvq8TrQQqc2nkGNBKKJA",
+    "model": "x-ai/grok-4.7",
+    "object": "chat.completion",
+    "provider": "xAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 784,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 74
+      },
+      "cost": 0.008892,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.004704,
+        "upstream_inference_cost": 0.008892,
+        "upstream_inference_prompt_cost": 0.004188
+      },
+      "is_byok": false,
+      "prompt_tokens": 3534,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 1920,
+        "video_tokens": 0
+      },
+      "total_tokens": 4318
+    }
+  }
+}

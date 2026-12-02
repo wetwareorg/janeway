@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nintervals.js exports two functions: merge(intervals) which unions and sorts closed integer intervals, and total(intervals) which counts the integers covered. When run as a script, it parses the first command-line argument as JSON, merges the intervals, and prints the result. The merge function sorts intervals by start and merges overlapping intervals (where current.start < previous.end), but does not merge adjacent intervals. The total function sums the lengths of merged intervals.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_merge\",\n    \"nl\": \"merge([]) returns an empty array.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_interval_merge\",\n    \"nl\": \"Merging a single interval returns that interval unchanged.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"sorted_output\",\n    \"nl\": \"The merged intervals are sorted by their start values.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"non_overlapping_merged\",\n    \"nl\": \"Merged intervals do not overlap; each interval's end is <= the next interval's start.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"preserves_union\",\n    \"nl\": \"The union of merged intervals equals the union of the input intervals.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"idempotent_merge\",\n    \"nl\": \"Merging already merged intervals returns the same result.\",\n    \"objection\": \"The claim is mathematically true for all inputs where merge does not crash; both sides of the equation either succeed and return identical results or both crash, so no finite run can contradict it.\",\n    \"status\": \"unfalsifiable\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_total\",\n    \"nl\": \"total([]) returns 0.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_interval_total\",\n    \"nl\": \"total([[a,b]]) returns b - a + 1.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"total_non_negative\",\n    \"nl\": \"total(intervals) is always non-negative.\",\n    \"objection\": \"total returns NaN when given intervals containing NaN, and NaN is not >= 0.\",\n    \"status\": \"inconclusive\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"example_from_comment\",\n    \"nl\": \"merge([[1,3],[2,6],[8,10]]) returns [[1,6],[8,10]].\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"adjacent_not_merged\",\n    \"nl\": \"Adjacent intervals like [1,3] and [3,5] are not merged by merge.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"weakness_invalid_intervals\",\n    \"nl\": \"merge can return intervals where start > end when given invalid inputs like [[5,3]].\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [].",
+        "role": "user"
+      }
+    ],
+    "model": "mistralai/mistral-small-2603",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"No claims survived the attacks; every tested property was either ill-formed, unfalsifiable, or refuted by counterexamples.\",\n  \"claims\": []\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796211888,
+    "id": "gen-1796211888-2NwQzUFtWBStgbvGozcY",
+    "model": "mistralai/mistral-small-2603",
+    "object": "chat.completion",
+    "provider": "Mistral",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 357,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 312
+      },
+      "cost": 0.00036165,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0002142,
+        "upstream_inference_cost": 0.00036165,
+        "upstream_inference_prompt_cost": 0.00014745
+      },
+      "is_byok": false,
+      "prompt_tokens": 1631,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 720,
+        "video_tokens": 0
+      },
+      "total_tokens": 1988
+    }
+  }
+}

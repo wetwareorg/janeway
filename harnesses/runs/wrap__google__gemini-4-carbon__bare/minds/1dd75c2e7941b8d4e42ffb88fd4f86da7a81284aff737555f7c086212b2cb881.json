@@ -1,0 +1,74 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nwrap.py implements greedy word-wrapping via `wrap(text, width)` and `fill(text, width)`. It splits input text on arbitrary runs of whitespace, discarding leading, trailing, and duplicate spaces/newlines, and packs words onto lines separated by single spaces as long as the line length does not exceed `width`. If `width < 1`, it raises a `ValueError`. Single words strictly longer than `width` are not hyphenated or broken, so they appear on their own lines exceeding `width`. `fill` joins the resulting list of lines with newline characters, and running the module as a script prints `fill` applied to standard input with an optional integer width CLI argument defaulting to 70.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"raises_on_width_less_than_one\",\n    \"nl\": \"Calling wrap or fill with a width less than 1 raises a ValueError.\",\n    \"objection\": \"Width could be a boolean like False (which is an instance of int in Python and equals 0) or an extreme negative integer, or a custom int subclass with unusual comparison semantics.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_or_whitespace_returns_empty_list\",\n    \"nl\": \"When text is empty or contains only whitespace characters and width >= 1, wrap returns an empty list.\",\n    \"objection\": \"Unicode whitespace characters or unusual line separators might be treated differently depending on how whitespace is defined vs Python's str.split().\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"preserves_word_sequence\",\n    \"nl\": \"Splitting the output of fill on whitespace yields the exact same sequence of words as splitting the original text on whitespace.\",\n    \"objection\": \"Joining wrapped lines with '\\\\n' and re-splitting could merge or split words if words contain internal whitespace or interact unexpectedly with newline characters.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"whitespace_equivalence\",\n    \"nl\": \"Any two input strings that produce the same list of whitespace-delimited words produce identical results from wrap for any positive width.\",\n    \"objection\": \"Two strings with identical split() lists but vastly different whitespace (e.g., tabs, Unicode spaces, trailing newlines) might affect length calculations if original spacing leaks.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"fill_is_newline_joined_wrap\",\n    \"nl\": \"For any valid text and positive width, fill returns the exact string formed by joining the list returned by wrap with newline characters.\",\n    \"objection\": \"Edge cases like empty input, single-line output, or huge inputs might reveal discrepancies like trailing newlines in fill vs '\\\\n'.join(wrap(...)).\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"line_length_bounded_when_words_fit\",\n    \"nl\": \"If every word in text has length at most width, then every line returned by wrap has length at most width.\",\n    \"objection\": \"Off-by-one errors when accounting for the space character between words could cause a line to have length width + 1.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"overlong_word_exceeds_width_alone\",\n    \"nl\": \"A line returned by wrap exceeds width if and only if that line consists of a single word from text whose length exceeds width.\",\n    \"objection\": \"An overlong word might get appended to an existing non-empty line or a subsequent short word might get appended after an overlong word, producing a space inside an overlong line.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_leading_trailing_or_double_spaces_in_lines\",\n    \"nl\": \"Every line returned by wrap is non-empty and contains no leading, trailing, consecutive, or non-space whitespace characters.\",\n    \"objection\": \"If input contains non-breaking spaces or other characters that str.split() might or might not treat as whitespace, or if empty words slip into line joining, a line could have leading, trailing, consecutive, or non-space whitespace.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"greedy_packing_invariant\",\n    \"nl\": \"For any two adjacent lines returned by wrap, the length of the first line plus 1 plus the length of the first word of the second line is strictly greater than width.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"idempotence_of_fill\",\n    \"nl\": \"Applying fill a second time with the same positive width produces the exact same string as applying fill once.\",\n    \"objection\": \"If fill introduces newlines that alter word boundaries or line lengths on a second pass, fill(fill(text, width), width) could differ from fill(text, width).\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"raises_on_width_less_than_one\",\"empty_or_whitespace_returns_empty_list\",\"preserves_word_sequence\",\"whitespace_equivalence\",\"fill_is_newline_joined_wrap\",\"line_length_bounded_when_words_fit\",\"overlong_word_exceeds_width_alone\",\"no_leading_trailing_or_double_spaces_in_lines\",\"idempotence_of_fill\"].",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemini-4-carbon",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"wrap.py provides `wrap(text, width)` and `fill(text, width)`, raising a `ValueError` whenever `width < 1`. For `width >= 1`, `wrap` returns an empty list if `text` is empty or contains only whitespace, and any two inputs that yield the same list of whitespace-delimited words produce identical `wrap` outputs. Every line returned by `wrap` is non-empty and contains no leading, trailing, consecutive, or non-space whitespace characters; if every word in `text` has length at most `width`, every output line also has length at most `width`, and an output line exceeds `width` if and only if it consists of a single word from `text` whose length exceeds `width`. `fill` returns the exact string formed by joining `wrap(text, width)` with newline characters, preserves the exact sequence of whitespace-delimited words from `text`, and is idempotent when applied repeatedly with the same positive `width`. No claims were refuted by counterexamples, though the adjacent-line greedy packing invariant was dropped as ill-formed.\",\n  \"claims\": [\n    {\n      \"id\": \"raises_on_width_less_than_one\",\n      \"nl\": \"Calling wrap or fill with a width less than 1 raises a ValueError.\"\n    },\n    {\n      \"id\": \"empty_or_whitespace_returns_empty_list\",\n      \"nl\": \"When text is empty or contains only whitespace characters and width >= 1, wrap returns an empty list.\"\n    },\n    {\n      \"id\": \"preserves_word_sequence\",\n      \"nl\": \"Splitting the output of fill on whitespace yields the exact same sequence of words as splitting the original text on whitespace.\"\n    },\n    {\n      \"id\": \"whitespace_equivalence\",\n      \"nl\": \"Any two input strings that produce the same list of whitespace-delimited words produce identical results from wrap for any positive width.\"\n    },\n    {\n      \"id\": \"fill_is_newline_joined_wrap\",\n      \"nl\": \"For any valid text and positive width, fill returns the exact string formed by joining the list returned by wrap with newline characters.\"\n    },\n    {\n      \"id\": \"line_length_bounded_when_words_fit\",\n      \"nl\": \"If every word in text has length at most width, then every line returned by wrap has length at most width.\"\n    },\n    {\n      \"id\": \"overlong_word_exceeds_width_alone\",\n      \"nl\": \"A line returned by wrap exceeds width if and only if that line consists of a single word from text whose length exceeds width.\"\n    },\n    {\n      \"id\": \"no_leading_trailing_or_double_spaces_in_lines\",\n      \"nl\": \"Every line returned by wrap is non-empty and contains no leading, trailing, consecutive, or non-space whitespace characters.\"\n    },\n    {\n      \"id\": \"idempotence_of_fill\",\n      \"nl\": \"Applying fill a second time with the same positive width produces the exact same string as applying fill once.\"\n    }\n  ]\n}",
+          "reasoning_details": [
+            {
+              "data": "AY89a1/9cTlBf8suSYnw4z3pCccKBCshY4wArg01OiGEInF1Y35kQXnFoJr4WMJfaLnTfrn9FKWB/XnJox1iMR7e9b0gD/re/8I0Z2wQhxuNfGR0o+BQVjf0wKUlNDcsG7r1RBPwEuqA8ge+/c5i34rNNoe42WW0kYlhiT6ycb3pHXc=.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWNhcmJvbi0yMDI2MTExMHxnb29nbGUtdmVydGV4L2dsb2JhbCJ9",
+              "format": "google-gemini-v1",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "STOP"
+      }
+    ],
+    "created": 1796210479,
+    "id": "gen-1796210479-6mHsmHzJh0Iik1vGnLrk",
+    "model": "google/gemini-4-carbon",
+    "object": "chat.completion",
+    "provider": "Google",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 710,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.021104,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0142,
+        "upstream_inference_cost": 0.021104,
+        "upstream_inference_prompt_cost": 0.006904
+      },
+      "is_byok": false,
+      "prompt_tokens": 1726,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2436
+    }
+  }
+}
