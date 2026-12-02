@@ -19,6 +19,7 @@ const C = (k, o = {}) => ({ $: k, ...o });
 const CMP = { "=": "OEq", "!=": "ONe", "<": "OLt", "<=": "OLe", ">": "OGt", ">=": "OGe" };
 const BIN = { "&": "CAnd", "|": "COr", "->": "CImp", "<->": "CIff" };
 const Q = { forall: "QAll", exists: "QEx" };
+const has = (o, k) => Object.hasOwn(o, k);
 const SYM = ["<->", "->", "!=", "<=", ">=", "=", "<", ">", "(", ")", ",", ".", "~", "&", "|"];
 
 // Canonical text to Bend tokens. A quantifier's binder fixes the variable prefix
@@ -42,15 +43,15 @@ function lex(s) {
       const prev = out[out.length - 1];
       if (prev && prev.$ === "KQ") prefix = w.replace(/\d+$/, "");
       const v = prefix !== null && w.startsWith(prefix) && /^\d+$/.test(w.slice(prefix.length));
-      if (w in Q) out.push(C("KQ", { q: C(Q[w]) }));
+      if (has(Q, w)) out.push(C("KQ", { q: C(Q[w]) }));
       else if (w === "true") out.push(C("KTrue"));
       else if (w === "false") out.push(C("KFalse"));
       else if (v) out.push(C("KVar", { d: Number(w.slice(prefix.length)) }));
       else out.push(C("KSym", { s: w }));
     } else if ((m = SYM.find((o) => s.startsWith(o, i)))) {
       m = [m];
-      if (m[0] in CMP) out.push(C("KCmp", { o: C(CMP[m[0]]) }));
-      else if (m[0] in BIN) out.push(C("KBin", { c: C(BIN[m[0]]) }));
+      if (has(CMP, m[0])) out.push(C("KCmp", { o: C(CMP[m[0]]) }));
+      else if (has(BIN, m[0])) out.push(C("KBin", { c: C(BIN[m[0]]) }));
       else out.push(C({ "(": "KLp", ")": "KRp", ",": "KCom", ".": "KDot", "~": "KNot" }[m[0]]));
     } else throw new Error(`unexpected ${JSON.stringify(s.slice(i, i + 10))}`);
     i += m[0].length;
