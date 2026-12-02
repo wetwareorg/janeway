@@ -56,7 +56,7 @@ function lex(s) {
     } else throw new Error(`unexpected ${JSON.stringify(s.slice(i, i + 10))}`);
     i += m[0].length;
   }
-  return out;
+  return { ts: out, prefix: prefix ?? "x" };
 }
 
 const list = (xs) => xs.reduceRight((tail, head) => C("Con", { head, tail }), C("Nil"));
@@ -86,10 +86,9 @@ for (const r of runs) {
     const e = JSON.parse(line.slice(j));
     if (e.e !== "claim" || e.canon == null) continue;
     n++;
-    const ts = lex(e.canon);
+    const { ts, prefix } = lex(e.canon);
     const fuel = 2 * ts.length + 2;
     const got = B.read_top(fuel, list(ts));
-    const prefix = (/(?:forall|exists) ([A-Za-z_]*?)\d+\./.exec(e.canon) || [, "x"])[1];
     const again = got.$ === "Some" ? show(unlist(B.canon(got.value)), prefix) : null;
     if (got.$ !== "Some" || !B.le(B.cF(got.value), fuel) || again !== e.canon) {
       bad++;
