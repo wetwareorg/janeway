@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nThe program provides utility functions to convert integers to Roman numerals and vice versa, supporting values between 1 and 3999. It includes a command-line interface that detects whether an input argument is a digit (converting it to a Roman numeral) or a string (converting it to an integer), while handling case-insensitivity for Roman numerals.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"round_trip\",\n    \"nl\": \"For any integer between 1 and 3999, converting it to a Roman numeral and back yields the original integer.\",\n    \"objection\": \"The claim assumes from_roman is a perfect inverse of to_roman for all valid inputs.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"case_insensitivity\",\n    \"nl\": \"The from_roman function is case-insensitive.\",\n    \"objection\": \"The claim assumes that calling .upper() on the input string is sufficient for case-insensitivity.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_to_roman\",\n    \"nl\": \"When passed a digit string representing a number between 1 and 3999, the program prints the corresponding Roman numeral.\",\n    \"objection\": \"The claim assumes the CLI correctly identifies numeric strings and prints the Roman numeral.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_out_of_range\",\n    \"nl\": \"The program exits with a non-zero status if a numeric argument is outside the range 1..3999.\",\n    \"objection\": \"The claim assumes any numeric input outside 1..3999 results in a non-zero exit status.\",\n    \"status\": \"inconclusive\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"from_roman_empty\",\n    \"nl\": \"An empty string is converted to 0 by from_roman.\",\n    \"objection\": \"The claim assumes that an empty string is handled by from_roman and returns 0.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"permissive_roman\",\n    \"nl\": \"The from_roman function accepts non-standard Roman numerals like 'IIII' and evaluates them as 4.\",\n    \"objection\": \"The claim assumes from_roman accepts non-standard additive sequences like 'IIII'.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"invalid_char_error\",\n    \"nl\": \"The program exits with a non-zero status if a Roman numeral string contains characters not in the Roman alphabet.\",\n    \"objection\": \"The claim assumes any character not in the Roman alphabet causes a non-zero exit status.\",\n    \"status\": \"inconclusive\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_from_roman\",\n    \"nl\": \"When passed a valid Roman numeral string (case-insensitive), the program prints the corresponding integer.\",\n    \"objection\": \"The claim assumes the CLI correctly handles Roman numeral strings case-insensitively.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"to_roman_examples\",\n    \"nl\": \"Specific integers are converted to their correct Roman numeral representations.\",\n    \"objection\": \"The claim relies on specific hardcoded examples of to_roman.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"from_roman_examples\",\n    \"nl\": \"Specific Roman numeral strings are converted to their correct integer values.\",\n    \"objection\": \"The claim relies on specific hardcoded examples of from_roman.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_mixed_examples\",\n    \"nl\": \"The CLI correctly handles a mix of Roman numeral strings and out-of-range numeric strings.\",\n    \"objection\": \"The claim assumes the CLI correctly distinguishes between Roman numerals and numeric strings.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"round_trip\",\"case_insensitivity\",\"cli_to_roman\",\"from_roman_empty\",\"permissive_roman\",\"cli_from_roman\",\"to_roman_examples\",\"from_roman_examples\",\"cli_mixed_examples\"].",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"The program converts integers between 1 and 3999 to Roman numerals and vice versa, ensuring that for any integer in this range, the round-trip conversion returns the original value. The from_roman function is case-insensitive, returns 0 for empty strings, and permissively accepts non-standard Roman numerals such as 'IIII'. The CLI prints the Roman numeral for numeric strings in the 1-3999 range and the integer for Roman numeral strings. It was not verified that the program exits with a non-zero status for out-of-range numeric arguments or strings containing invalid characters.\",\n  \"claims\": [\n    {\n      \"id\": \"round_trip\",\n      \"nl\": \"For any integer between 1 and 3999, converting it to a Roman numeral and back yields the original integer.\"\n    },\n    {\n      \"id\": \"case_insensitivity\",\n      \"nl\": \"The from_roman function is case-insensitive.\"\n    },\n    {\n      \"id\": \"cli_to_roman\",\n      \"nl\": \"When passed a digit string representing a number between 1 and 3999, the program prints the corresponding Roman numeral.\"\n    },\n    {\n      \"id\": \"from_roman_empty\",\n      \"nl\": \"An empty string is converted to 0 by from_roman.\"\n    },\n    {\n      \"id\": \"permissive_roman\",\n      \"nl\": \"The from_roman function accepts non-standard Roman numerals like 'IIII' and evaluates them as 4.\"\n    },\n    {\n      \"id\": \"cli_from_roman\",\n      \"nl\": \"When passed a valid Roman numeral string (case-insensitive), the program prints the corresponding integer.\"\n    },\n    {\n      \"id\": \"to_roman_examples\",\n      \"nl\": \"Specific integers are converted to their correct Roman numeral representations.\"\n    },\n    {\n      \"id\": \"from_roman_examples\",\n      \"nl\": \"Specific Roman numeral strings are converted to their correct integer values.\"\n    },\n    {\n      \"id\": \"cli_mixed_examples\",\n      \"nl\": \"The CLI correctly handles a mix of Roman numeral strings and out-of-range numeric strings.\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210809,
+    "id": "gen-1796210809-0UwsvUVFYT38dzyXU3Z1",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "NextBit",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.33.0-544879a2",
+    "usage": {
+      "completion_tokens": 1790,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 1267
+      },
+      "cost": 0.000848225,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0006086,
+        "upstream_inference_cost": 0.000848225,
+        "upstream_inference_prompt_cost": 0.000239625
+      },
+      "is_byok": false,
+      "prompt_tokens": 1917,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 3707
+    }
+  }
+}

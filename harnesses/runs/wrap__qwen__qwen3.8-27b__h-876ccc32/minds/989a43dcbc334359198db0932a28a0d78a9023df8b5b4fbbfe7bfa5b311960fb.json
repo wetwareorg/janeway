@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== wrap.py ===\n\"\"\"Greedy word wrap: wrap(text, width) splits text into lines of at most width characters.\"\"\"\n\n\ndef wrap(text: str, width: int) -> list[str]:\n    if width < 1:\n        raise ValueError(\"width must be positive\")\n    lines, line = [], \"\"\n    for word in text.split():\n        if not line:\n            line = word\n        elif len(line) + 1 + len(word) <= width:\n            line += \" \" + word\n        else:\n            lines.append(line)\n            line = word\n    if line:\n        lines.append(line)\n    return lines\n\n\ndef fill(text: str, width: int) -> str:\n    return \"\\n\".join(wrap(text, width))\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    print(fill(sys.stdin.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 70))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "\n\n```json\n{\n  \"summary\": \"wrap.py implements a greedy word-wrap: wrap(text, width) splits text on whitespace, then packs tokens onto lines separated by single spaces, starting a new line whenever the next word would exceed the width. fill(text, width) joins the resulting lines with newlines. A __main__ block reads stdin, uses argv[1] as width (default 70), and prints the filled text. Words longer than the width are not split—they simply overflow on their own line.\",\n  \"claims\": [\n    {\n      \"id\": \"all_lines_fit_when_words_fit\",\n      \"nl\": \"When every whitespace-delimited word in the text is at most width characters long, every output line is at most width characters long.\",\n      \"fol\": \"forall t, w. (w >= 1 -> (max_word_len(t) <= w -> all_fit(wrap(t, w), w)))\"\n    },\n    {\n      \"id\": \"empty_result_iff_no_tokens\",\n      \"nl\": \"The result is an empty list if and only if the text contains no non-whitespace tokens.\",\n      \"fol\": \"forall t, w. (w >= 1 -> (len(wrap(t, w)) = 0 <-> has_no_tokens(t)))\"\n    },\n    {\n      \"id\": \"width_must_be_positive\",\n      \"nl\": \"A width less than 1 raises a ValueError with the message 'width must be positive'.\",\n      \"fol\": \"forall t, w. (w < 1 -> raises_value_error(wrap(t, w)))\"\n    },\n    {\n      \"id\": \"fill_joins_with_newline\",\n      \"nl\": \"fill produces the same content as wrap but as a single string with lines joined by newline characters.\",\n      \"fol\": \"forall t, w. (w >= 1 -> fill(t, w) = join_newline(wrap(t, w)))\"\n    },\n    {\n      \"id\": \"overlong_word_overflows\",\n      \"nl\": \"A single word longer than the width is placed on its own line, exceeding the width limit rather than being split or rejected.\",\n      \"fol\": \"exists t, w. (w >= 1 & len(wrap(t, w)) = 1 & len(line_at(wrap(t, w), 0)) > w)\"\n    },\n    {\n      \"id\": \"single_word_within_width\",\n      \"nl\": \"A single word that fits within the width produces exactly one line containing just that word.\",\n      \"fol\": \"forall w. (w >= 5 -> wrap(\\\"hello\\\", w) = [\\\"hello\\\"])\"\n    },\n    {\n      \"id\": \"output_depends_only_on_tokens\",\n      \"nl\": \"The output depends only on the sequence of whitespace-delimited tokens, not on the specific whitespace characters or their counts between them.\",\n      \"fol\": \"forall t, t2, w. (w >= 1 -> (tokens(t) = tokens(t2) -> wrap(t, w) = wrap(t2, w)))\"\n    },\n    {\n      \"id\": \"cli_nonint_arg_crashes\",\n      \"nl\": \"A non-integer width argument causes the CLI to crash with a non-zero exit status.\",\n      \"fol\": \"forall arg. (not_is_int(arg) -> cli_exit(\\\"hello\\\", arg) != 0)\"\n    },\n    {\n      \"id\": \"whitespace_collapse_examples\",\n      \"nl\": \"Tabs, newlines, and multiple spaces are all collapsed to a single space; leading and trailing whitespace is stripped.\",\n      \"fol\": \"wrap(\\\"a\\\\tb\\\", 10) = [\\\"a b\\\"] & wrap(\\\"a\\\\nb\\\", 10) = [\\\"a b\\\"] & wrap(\\\"  a  b  \\\", 10) = [\\\"a b\\\"]\"\n    },\n    {\n      \"id\": \"greedy_packing_examples\",\n      \"nl\": \"Words are greedily packed: a word is appended to the current line if it fits with a single space, otherwise a new line begins.\",\n      \"fol\": \"wrap(\\\"a b c\\\", 4) = [\\\"a b\\\", \\\"c\\\"] & wrap(\\\"a b c d\\\", 4) = [\\\"a b\\\", \\\"c d\\\"]\"\n    },\n    {\n      \"id\": \"cli_output_and_default\",\n      \"nl\": \"The CLI prints the wrapped text followed by a trailing newline; with no width argument it defaults to 70.\",\n      \"fol\": \"cli_stdout(\\\"hello world\\\", \\\"5\\\") = \\\"hello\\\\nworld\\\\n\\\" & cli_stdout(\\\"hello\\\", \\\"\\\") = \\\"hello\\\\n\\\"\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796211771,
+    "id": "gen-1796211771-GkejE5Kcw3m2wqrfGjA2",
+    "model": "qwen/qwen3.8-27b",
+    "object": "chat.completion",
+    "provider": "Wafer",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 7723,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 6677
+      },
+      "cost": 0.01519828,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.01513708,
+        "upstream_inference_cost": 0.01519828,
+        "upstream_inference_prompt_cost": 0.0000612
+      },
+      "is_byok": false,
+      "prompt_tokens": 1020,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 8743
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nA utility for converting between integers and Roman numerals. The `to_roman` function converts integers in the range [1, 3999] to their standard Roman numeral representation, while `from_roman` converts Roman numeral strings (case-insensitive) back to integers using the standard additive and subtractive rules, though it is permissive of non-standard sequences.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"to_roman_range\",\n    \"nl\": \"to_roman(n) returns a string if and only if 1 <= n <= 3999.\",\n    \"objection\": \"The range check is explicitly implemented as 0 < n < 4000.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"round_trip\",\n    \"nl\": \"For any integer n in the range 1 to 3999, from_roman(to_roman(n)) equals n.\",\n    \"objection\": \"The greedy conversion and subtractive parsing are complementary for standard Roman numerals.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"to_roman_error\",\n    \"nl\": \"to_roman(n) raises a ValueError if n is less than or equal to 0 or greater than or equal to 4000.\",\n    \"objection\": \"The range check is explicitly implemented as 0 < n < 4000.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"case_insensitive\",\n    \"nl\": \"from_roman is case-insensitive regarding its input string.\",\n    \"objection\": \"The function explicitly calls .upper() on the input string and lookahead characters.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"from_roman_additive\",\n    \"nl\": \"from_roman correctly parses non-standard additive sequences, such as 'IIII' as 4.\",\n    \"objection\": \"The logic adds values unless the next character is larger, allowing additive sequences.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"from_roman_subtractive\",\n    \"nl\": \"from_roman correctly parses subtractive pairs, such as 'IV' as 4.\",\n    \"objection\": \"The logic correctly subtracts the current value if the next character is larger.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"to_roman_range\",\"round_trip\",\"to_roman_error\",\"case_insensitive\",\"from_roman_additive\",\"from_roman_subtractive\"].",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"The utility provides functions for converting between integers and Roman numerals. The `to_roman` function converts integers in the range [1, 3999] to strings and raises a ValueError for any input outside this range. For any integer n in this range, `from_roman(to_roman(n))` returns n. The `from_roman` function is case-insensitive and supports both standard subtractive pairs (e.g., 'IV' as 4) and non-standard additive sequences (e.g., 'IIII' as 4).\",\n  \"claims\": [\n    {\n      \"id\": \"to_roman_range\",\n      \"nl\": \"to_roman(n) returns a string if and only if 1 <= n <= 3999.\"\n    },\n    {\n      \"id\": \"round_trip\",\n      \"nl\": \"For any integer n in the range 1 to 3999, from_roman(to_roman(n)) equals n.\"\n    },\n    {\n      \"id\": \"to_roman_error\",\n      \"nl\": \"to_roman(n) raises a ValueError if n is less than or equal to 0 or greater than or equal to 4000.\"\n    },\n    {\n      \"id\": \"case_insensitive\",\n      \"nl\": \"from_roman is case-insensitive regarding its input string.\"\n    },\n    {\n      \"id\": \"from_roman_additive\",\n      \"nl\": \"from_roman correctly parses non-standard additive sequences, such as 'IIII' as 4.\"\n    },\n    {\n      \"id\": \"from_roman_subtractive\",\n      \"nl\": \"from_roman correctly parses subtractive pairs, such as 'IV' as 4.\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796209799,
+    "id": "gen-1796209799-IF2J9uJjNNc6LLzyKIDv",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "NextBit",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.33.0-544879a2",
+    "usage": {
+      "completion_tokens": 1062,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 641
+      },
+      "cost": 0.000490455,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00036108,
+        "upstream_inference_cost": 0.000490455,
+        "upstream_inference_prompt_cost": 0.000129375
+      },
+      "is_byok": false,
+      "prompt_tokens": 1035,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2097
+    }
+  }
+}

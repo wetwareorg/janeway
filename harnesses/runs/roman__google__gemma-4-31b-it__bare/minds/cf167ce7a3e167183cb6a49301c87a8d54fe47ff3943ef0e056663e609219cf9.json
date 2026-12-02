@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 32000,
+    "messages": [
+      {
+        "content": "You are the critic in janeway. The generator has described a program (SRC) as claims. Your job is to\nrefute them. For each claim you either reject its premise or write executable attacks.\n\nFor each claim return:\n- \"id\": the claim id.\n- \"falsifiable\": false if no finite run of SRC could ever contradict the claim (vague, about intent,\n  about the future, tautological). Then give no checks.\n- \"objection\": one sentence: the weakest point of the claim.\n- \"checks\": 1-3 attacks. Each has \"id\" (unique snake_case), \"attack\" (one sentence: what input or\n  situation you expect to break the claim) and \"code\".\n\n\"code\" is a complete Python 3 program run with no network, a read-only copy of SRC at the directory\nin the environment variable JANEWAY_SRC, a writable working directory, about a minute of time, and\nonly the standard library, numpy, gcc, g++, make and node available. It must load or run SRC itself\n(import it with importlib from JANEWAY_SRC, compile it, or run it with subprocess); never paste or\nreimplement SRC. Search hard for a counterexample: boundaries, empty and huge inputs, unicode,\nnegative numbers, random inputs with a fixed seed. Its last line of stdout must be one JSON object:\n  {\"verdict\": \"fail\", \"witness\": <the counterexample, small>}   if the claim is broken\n  {\"verdict\": \"pass\", \"witness\": <what you tried, small>}       if the claim held\nIf SRC cannot be found or loaded, crash; do not print a verdict. Every check is also run on an empty\nSRC, and a check that passes there is thrown out as vacuous.\n\nReply with one JSON object {\"critiques\": [...]} and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Claims:\n[\n  {\n    \"fol\": \"forall x0. ((0 < x0 & x0 < 4000) -> (exists x1. to_roman(x0) = x1))\",\n    \"id\": \"to_roman_range\",\n    \"nl\": \"to_roman(n) returns a string if and only if 1 <= n <= 3999.\"\n  },\n  {\n    \"fol\": \"forall x0. ((0 < x0 & x0 < 4000) -> from_roman(to_roman(x0)) = x0)\",\n    \"id\": \"round_trip\",\n    \"nl\": \"For any integer n in the range 1 to 3999, from_roman(to_roman(n)) equals n.\"\n  },\n  {\n    \"fol\": \"forall x0. ((x0 <= 0 | x0 >= 4000) -> ~(exists x1. to_roman(x0) = x1))\",\n    \"id\": \"to_roman_error\",\n    \"nl\": \"to_roman(n) raises a ValueError if n is less than or equal to 0 or greater than or equal to 4000.\"\n  },\n  {\n    \"fol\": \"forall x0. from_roman(x0) = from_roman(upper(x0))\",\n    \"id\": \"case_insensitive\",\n    \"nl\": \"from_roman is case-insensitive regarding its input string.\"\n  },\n  {\n    \"fol\": \"from_roman(\\\"IIII\\\") = 4\",\n    \"id\": \"from_roman_additive\",\n    \"nl\": \"from_roman correctly parses non-standard additive sequences, such as 'IIII' as 4.\"\n  },\n  {\n    \"fol\": \"from_roman(\\\"IV\\\") = 4\",\n    \"id\": \"from_roman_subtractive\",\n    \"nl\": \"from_roman correctly parses subtractive pairs, such as 'IV' as 4.\"\n  }\n]\n\nSRC:\n=== roman.py ===\n\"\"\"Roman numerals: to_roman(1994) == \"MCMXCIV\", from_roman(\"MCMXCIV\") == 1994.\"\"\"\n\n_PAIRS = [\n    (1000, \"M\"), (900, \"CM\"), (500, \"D\"), (400, \"CD\"),\n    (100, \"C\"), (90, \"XC\"), (50, \"L\"), (40, \"XL\"),\n    (10, \"X\"), (9, \"IX\"), (5, \"V\"), (4, \"IV\"), (1, \"I\"),\n]\n_VALUE = {\"I\": 1, \"V\": 5, \"X\": 10, \"L\": 50, \"C\": 100, \"D\": 500, \"M\": 1000}\n\n\ndef to_roman(n: int) -> str:\n    if not 0 < n < 4000:\n        raise ValueError(\"roman numerals cover 1..3999\")\n    out = []\n    for v, s in _PAIRS:\n        while n >= v:\n            out.append(s)\n            n -= v\n    return \"\".join(out)\n\n\ndef from_roman(s: str) -> int:\n    total = 0\n    for i, ch in enumerate(s.upper()):\n        v = _VALUE[ch]\n        if i + 1 < len(s) and _VALUE[s[i + 1].upper()] > v:\n            total -= v\n        else:\n            total += v\n    return total\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    for arg in sys.argv[1:]:\n        print(to_roman(int(arg)) if arg.isdigit() else from_roman(arg))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"critiques\": [\n    {\n      \"id\": \"to_roman_range\",\n      \"falsifiable\": true,\n      \"objection\": \"The range check is explicitly implemented as 0 < n < 4000.\",\n      \"checks\": [\n        {\n          \"id\": \"check_range_boundaries\",\n          \"attack\": \"Test the boundaries 1 and 3999, and values just outside them.\",\n          \"code\": \"import importlib.util\\nimport os\\n\\nspec = importlib.util.spec_from_file_location(\\\"roman\\\", os.path.join(os.environ[\\\"JANEWAY_SRC\\\"], \\\"roman.py\\\"))\\nroman = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(roman)\\n\\ntry:\\n    res1 = roman.to_roman(1)\\n    res2 = roman.to_roman(3999)\\n    # These should return strings\\n    if not isinstance(res1, str) or not isinstance(res2, str):\\n        print('{\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": \\\"boundaries not strings\\\"}')\\n        exit()\\n    \\n    # These should raise ValueError\\n    try:\\n        roman.to_roman(0)\\n        print('{\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": 0}')\\n        exit()\\n    except ValueError:\\n        pass\\n    \\n    try:\\n        roman.to_roman(4000)\\n        print('{\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": 4000}')\\n        exit()\\n    except ValueError:\\n        pass\\n    \\n    print('{\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"1, 3999, 0, 4000\\\"}')\\nexcept Exception as e:\\n    print(f'{\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": \\\"{str(e)}\\\"}')\\n\"\n        }\n      ]\n    },\n    {\n      \"id\": \"round_trip\",\n      \"falsifiable\": true,\n      \"objection\": \"The greedy conversion and subtractive parsing are complementary for standard Roman numerals.\",\n      \"checks\": [\n        {\n          \"id\": \"check_round_trip_values\",\n          \"attack\": \"Test a variety of integers in the range, especially those with subtractive pairs.\",\n          \"code\": \"import importlib.util\\nimport os\\n\\nspec = importlib.util.spec_from_file_location(\\\"roman\\\", os.path.join(os.environ[\\\"JANEWAY_SRC\\\"], \\\"roman.py\\\"))\\nroman = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(roman)\\n\\ntest_values = [1, 4, 9, 40, 90, 400, 900, 1994, 3999]\\nfor n in test_values:\\n    if roman.from_roman(roman.to_roman(n)) != n:\\n        print(f'{\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": {n}}')\\n        exit()\\n\\nprint('{\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"test_values\\\"}')\\n\"\n        }\n      ]\n    },\n    {\n      \"id\": \"to_roman_error\",\n      \"falsifiable\": true,\n      \"objection\": \"The range check is explicitly implemented as 0 < n < 4000.\",\n      \"checks\": [\n        {\n          \"id\": \"check_error_range\",\n          \"attack\": \"Test values outside the 1-3999 range.\",\n          \"code\": \"import importlib.util\\nimport os\\n\\nspec = importlib.util.spec_from_file_location(\\\"roman\\\", os.path.join(os.environ[\\\"JANEWAY_SRC\\\"], \\\"roman.py\\\"))\\nroman = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(roman)\\n\\nfor n in [0, 4000, -1, 5000]:\\n    try:\\n        roman.to_roman(n)\\n        print(f'{\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": {n}}')\\n        exit()\\n    except ValueError:\\n        pass\\n\\nprint('{\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"0, 4000, -1, 5000\\\"}')\\n\"\n        }\n      ]\n    },\n    {\n      \"id\": \"case_insensitive\",\n      \"falsifiable\": true,\n      \"objection\": \"The function explicitly calls .upper() on the input string and lookahead characters.\",\n      \"checks\": [\n        {\n          \"id\": \"check_case_insensitivity\",\n          \"attack\": \"Compare results of lowercase and uppercase Roman numeral strings.\",\n          \"code\": \"import importlib.util\\nimport os\\n\\nspec = importlib.util.spec_from_file_location(\\\"roman\\\", os.path.join(os.environ[\\\"JANEWAY_SRC\\\"], \\\"roman.py\\\"))\\nroman = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(roman)\\n\\ntest_strings = [\\\"iv\\\", \\\"IV\\\", \\\"mcmxciv\\\", \\\"MCMXCIV\\\", \\\"xL\\\", \\\"XL\\\"]\\nfor s in test_strings:\\n    if roman.from_roman(s) != roman.from_roman(s.upper()):\\n        print(f'{\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": \\\"{s}\\\"}')\\n        exit()\\n\\nprint('{\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"test_strings\\\"}')\\n\"\n        }\n      ]\n    },\n    {\n      \"id\": \"from_roman_additive\",\n      \"falsifiable\": true,\n      \"objection\": \"The logic adds values unless the next character is larger, allowing additive sequences.\",\n      \"checks\": [\n        {\n          \"id\": \"check_additive_iiii\",\n          \"attack\": \"Test the non-standard additive sequence 'IIII'.\",\n          \"code\": \"import importlib.util\\nimport os\\n\\nspec = importlib.util.spec_from_file_location(\\\"roman\\\", os.path.join(os.environ[\\\"JANEWAY_SRC\\\"], \\\"roman.py\\\"))\\nroman = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(roman)\\n\\nif roman.from_roman(\\\"IIII\\\") == 4:\\n    print('{\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"IIII\\\"}')\\nelse:\\n    print('{\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": \\\"IIII\\\"}')\\n\"\n        }\n      ]\n    },\n    {\n      \"id\": \"from_roman_subtractive\",\n      \"falsifiable\": true,\n      \"objection\": \"The logic correctly subtracts the current value if the next character is larger.\",\n      \"checks\": [\n        {\n          \"id\": \"check_subtractive_iv\",\n          \"attack\": \"Test the subtractive pair 'IV'.\",\n          \"code\": \"import importlib.util\\nimport os\\n\\nspec = importlib.util.spec_from_file_location(\\\"roman\\\", os.path.join(os.environ[\\\"JANEWAY_SRC\\\"], \\\"roman.py\\\"))\\nroman = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(roman)\\n\\nif roman.from_roman(\\\"IV\\\") == 4:\\n    print('{\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"IV\\\"}')\\nelse:\\n    print('{\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": \\\"IV\\\"}')\\n\"\n        }\n      ]\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796209662,
+    "id": "gen-1796209662-YCMpnMQO9F70kP08eu2L",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "KT",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 12189,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 10318
+      },
+      "cost": 0.00427716,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00414426,
+        "upstream_inference_cost": 0.00427716,
+        "upstream_inference_prompt_cost": 0.0001329
+      },
+      "is_byok": false,
+      "prompt_tokens": 1329,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 13518
+    }
+  }
+}

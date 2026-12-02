@@ -1,0 +1,89 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 15,
+      "fol": "forall x0. ((len(x0) >= 3 & (atoi(get_arg(x0, 1)) < 2 | atoi(get_arg(x0, 1)) > 36)) -> (stderr(x0) = \"itoa: base must be 2..36\\n\" & exit_status(x0) = 2))",
+      "id": "base_range_error",
+      "nl": "If the base argument is outside the range 2 to 36, the program prints an error message to stderr and exits with status 2."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (((len(x0) >= 3 & atoi(get_arg(x0, 1)) = 10) & get_arg(x0, 2) = \"0\") -> stdout(x0) = \"0\\n\")",
+      "id": "zero_conversion",
+      "nl": "Converting the integer 0 in base 10 results in the output '0'."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (((len(x0) >= 3 & atoi(get_arg(x0, 1)) = 16) & get_arg(x0, 2) = \"255\") -> stdout(x0) = \"ff\\n\")",
+      "id": "hex_conversion",
+      "nl": "Converting the integer 255 in base 16 results in the output 'ff'."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (((len(x0) >= 3 & atoi(get_arg(x0, 1)) = 10) & get_arg(x0, 2) = \"-123\") -> stdout(x0) = \"-123\\n\")",
+      "id": "negative_conversion",
+      "nl": "Converting the integer -123 in base 10 results in the output '-123'."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (((len(x0) >= 3 & atoi(get_arg(x0, 1)) = 2) & get_arg(x0, 2) = \"5\") -> stdout(x0) = \"101\\n\")",
+      "id": "binary_conversion",
+      "nl": "Converting the integer 5 in base 2 results in the output '101'."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (((len(x0) >= 3 & atoi(get_arg(x0, 1)) = 36) & get_arg(x0, 2) = \"35\") -> stdout(x0) = \"z\\n\")",
+      "id": "base36_conversion",
+      "nl": "Converting the integer 35 in base 36 results in the output 'z'."
+    },
+    {
+      "assembly_index": 16,
+      "fol": "forall x0. ((((len(x0) = 4 & atoi(get_arg(x0, 1)) = 10) & get_arg(x0, 2) = \"1\") & get_arg(x0, 3) = \"2\") -> stdout(x0) = \"1\\n2\\n\")",
+      "id": "multiple_inputs",
+      "nl": "Providing multiple integers results in each being converted and printed on a new line."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (((len(x0) >= 3 & atoi(get_arg(x0, 1)) = 10) & get_arg(x0, 2) = \"abc\") -> stdout(x0) = \"0\\n\")",
+      "id": "permissive_parsing",
+      "nl": "If an input argument is not a valid number, the program prints '0' because atoi returns 0."
+    },
+    {
+      "assembly_index": 14,
+      "fol": "exists x0. (((len(x0) >= 3 & atoi(get_arg(x0, 1)) = 10) & atoi(get_arg(x0, 2)) = -2147483648) & stdout(x0) != \"-2147483648\\n\")",
+      "id": "int_min_overflow",
+      "nl": "Providing the minimum 32-bit integer -2147483648 causes an overflow and incorrect output or a crash."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. ((len(x0) >= 3 & (atoi(get_arg(x0, 1)) >= 2 & atoi(get_arg(x0, 1)) <= 36)) -> exit_status(x0) = 0)",
+      "id": "success_exit",
+      "nl": "The program exits with status 0 if the base is valid and the argument count is sufficient, provided it does not crash on specific inputs."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (((len(x0) >= 3 & atoi(get_arg(x0, 1)) = 10) & get_arg(x0, 2) = \"2147483647\") -> stdout(x0) = \"2147483647\\n\")",
+      "id": "max_int_conversion",
+      "nl": "Converting the maximum 32-bit integer 2147483647 in base 10 results in the output '2147483647'."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Run the program with 0, 1, and 2 arguments to verify the usage message and exit status.",
+          "check": "usage_error__check_usage_error",
+          "witness": []
+        }
+      ],
+      "fol": "forall x0. (len(x0) < 3 -> (stderr(x0) = \"usage: itoa BASE N...\\n\" & exit_status(x0) = 2))",
+      "id": "usage_error",
+      "nl": "If fewer than three arguments are provided, the program prints a usage message to stderr and exits with status 2."
+    }
+  ],
+  "src": "d58c9d4f714face17e110898a4b37a99b2b63a44c283aa09fdd93db525e98a51",
+  "summary": "The program converts one or more integers into a base between 2 and 36, printing each result on a new line and exiting with status 0 upon success. If the base is outside the 2-36 range, it prints an error to stderr and exits with status 2. It correctly handles 0, negative numbers, and the maximum 32-bit integer, but it fails or produces incorrect output when processing the minimum 32-bit integer (-2147483648). Non-numeric input arguments are parsed as 0. The claim that providing fewer than three arguments always results in a specific usage message and exit status 2 was refuted.",
+  "unfalsifiable": []
+}

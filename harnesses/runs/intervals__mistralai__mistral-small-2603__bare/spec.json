@@ -1,0 +1,82 @@
+{
+  "corroborated": [],
+  "ill_formed": [
+    {
+      "error": "unexpected character '['",
+      "fol": "merge([]) = []",
+      "id": "empty_merge",
+      "nl": "Calling merge with an empty array returns an empty array."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a, b. merge([[a, b]]) = [[a, b]]",
+      "id": "single_merge",
+      "nl": "Calling merge with a single interval returns that interval in an array."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a1, b1, a2, b2. (a1 <= a2 & a2 < b1) -> merge([[a1, b1], [a2, b2]]) = [[a1, max(b1, b2)]]",
+      "id": "overlap_merge",
+      "nl": "When two intervals overlap, merge combines them into one interval covering their union."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a1, b1, a2, b2. (a1 <= a2 & a2 >= b1) -> merge([[a1, b1], [a2, b2]]) = [[a1, b1], [a2, b2]]",
+      "id": "no_overlap_merge",
+      "nl": "When two intervals do not overlap, merge returns them unchanged."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a1, b1, a2, b2. (a1 <= a2 & a2 = b1) -> merge([[a1, b1], [a2, b2]]) = [[a1, b1], [a2, b2]]",
+      "id": "adjacent_not_merged",
+      "nl": "Adjacent intervals (where the end of one equals the start of the next) are not merged."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "total([]) = 0",
+      "id": "empty_total",
+      "nl": "Calling total with an empty array returns 0."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a. total([[a, a]]) = 1",
+      "id": "single_point_total",
+      "nl": "Calling total with a single-point interval [a,a] returns 1."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a1, b1, a2, b2. (a1 <= a2 & a2 <= b1) -> total([[a1, b1], [a2, b2]]) = (max(b1, b2) - a1 + 1)",
+      "id": "overlap_total",
+      "nl": "When two intervals overlap, total equals the length of their union."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall is. let sorted = is.slice().sort((p, q) => p[0] - q[0]) in merge(is) = merge(sorted)",
+      "id": "unsorted_input",
+      "nl": "The merge function sorts intervals by start before merging, making the result independent of input order."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a1, b1, a2, b2, a3, b3. (a1 <= a2 & a2 <= a3 & a2 <= b1 & a3 <= b1) -> merge([[a1, b1], [a2, b2], [a3, b3]]) = [[a1, max(b1, b2, b3)]]",
+      "id": "three_way_merge",
+      "nl": "Three intervals that all overlap are merged into one."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a, b1, b2. (b1 >= a & b2 >= a) -> merge([[a, b1], [a, b2]]) = [[a, max(b1, b2)]]",
+      "id": "same_start",
+      "nl": "Intervals with the same start are merged by taking the maximum end."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall a1, b1, a2, b2. ((a1 <= a2 & a2 >= b1 -> total([[a1, b1], [a2, b2]]) = (b1 - a1 + 1) + (b2 - a2 + 1)) & (a1 <= a2 & a2 <= b1 -> total([[a1, b1], [a2, b2]]) = max(b1, b2) - a1 + 1))",
+      "id": "total_two_intervals",
+      "nl": "For two intervals, total equals the sum of their lengths if they don't overlap, or the length of their union if they do."
+    }
+  ],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "98bb16f9a63fc4b87c701f689f5e15cd79624a108d00e34df7662b3ef1f93f67",
+  "summary": "All initial claims about the behavior of the merge and total functions were refuted by the critic's attacks; none of the described properties survived verification.",
+  "unfalsifiable": []
+}

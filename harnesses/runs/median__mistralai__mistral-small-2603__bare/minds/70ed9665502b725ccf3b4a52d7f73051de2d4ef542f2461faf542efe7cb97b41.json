@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== median.c ===\n/* median: read whitespace-separated integers from stdin and print their median.\n   Build: cc -O2 -o median median.c */\n#include <stdio.h>\n#include <stdlib.h>\n\nstatic int cmp(const void *a, const void *b) {\n    int x = *(const int *)a, y = *(const int *)b;\n    return x - y;\n}\n\nint main(void) {\n    int cap = 16, n = 0, v;\n    int *xs = malloc(cap * sizeof *xs);\n    while (scanf(\"%d\", &v) == 1) {\n        if (n == cap) xs = realloc(xs, (cap *= 2) * sizeof *xs);\n        xs[n++] = v;\n    }\n    if (n == 0) {\n        fprintf(stderr, \"median: no input\\n\");\n        return 1;\n    }\n    qsort(xs, n, sizeof *xs, cmp);\n    if (n % 2) printf(\"%d\\n\", xs[n / 2]);\n    else printf(\"%d\\n\", (xs[n / 2 - 1] + xs[n / 2]) / 2);\n    free(xs);\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "mistralai/mistral-small-2603",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"median.c reads whitespace-separated integers from stdin into a dynamically resized array, sorts them with qsort, and prints the median. For odd-length inputs it prints the middle element; for even-length inputs it prints the integer-division average of the two middle elements. If no input is provided, it prints an error to stderr and exits with code 1; otherwise it prints the median to stdout and exits with code 0. The array starts with capacity 16 and doubles whenever it fills.\",\n  \"claims\": [\n    {\"id\": \"empty_input_error\", \"nl\": \"When no integers are provided, the program prints an error message to stderr and exits with code 1.\", \"fol\": \"n = 0 -> (Error() & Exit(1))\"},\n    {\"id\": \"non_empty_success\", \"nl\": \"When integers are provided, the program prints their median to stdout and exits with code 0.\", \"fol\": \"n > 0 -> (Output(median(xs, n)) & Exit(0))\"},\n    {\"id\": \"odd_median\", \"nl\": \"For an odd number of integers, the program prints the middle element as the median.\", \"fol\": \"n > 0 & n % 2 = 1 -> Output(xs(n / 2))\"},\n    {\"id\": \"even_median\", \"nl\": \"For an even number of integers, the program prints the average of the two middle elements (using integer division) as the median.\", \"fol\": \"n > 0 & n % 2 = 0 -> Output((xs(n / 2 - 1) + xs(n / 2)) / 2)\"},\n    {\"id\": \"array_contains_input\", \"nl\": \"The array contains exactly the integers read from input in the same order.\", \"fol\": \"forall i. i < n -> xs(i) = input(i)\"},\n    {\"id\": \"array_sorted\", \"nl\": \"After sorting, the array is in non-decreasing order.\", \"fol\": \"forall i. i < n - 1 -> xs(i) <= xs(i + 1)\"},\n    {\"id\": \"single_output\", \"nl\": \"The program prints exactly one integer value to stdout.\", \"fol\": \"forall v. Output(v) -> v = median(xs, n)\"},\n    {\"id\": \"error_iff_empty\", \"nl\": \"An error message is printed to stderr if and only if no integers are provided.\", \"fol\": \"Error() <-> n = 0\"},\n    {\"id\": \"exit_zero_nonempty\", \"nl\": \"The program exits with code 0 when integers are provided.\", \"fol\": \"n > 0 -> Exit(0)\"},\n    {\"id\": \"exit_one_empty\", \"nl\": \"The program exits with code 1 when no integers are provided.\", \"fol\": \"n = 0 -> Exit(1)\"},\n    {\"id\": \"capacity_sufficient\", \"nl\": \"The array capacity is always at least the number of elements.\", \"fol\": \"capacity >= n\"},\n    {\"id\": \"memory_freed\", \"nl\": \"The program frees the allocated memory before exiting.\", \"fol\": \"MemoryFreed()\"}\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796209646,
+    "id": "gen-1796209646-QWvY7IlNsIvuAmjhP9yg",
+    "model": "mistralai/mistral-small-2603",
+    "object": "chat.completion",
+    "provider": "Mistral",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 6837,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 6140
+      },
+      "cost": 0.00419355,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0041022,
+        "upstream_inference_cost": 0.00419355,
+        "upstream_inference_prompt_cost": 0.00009135
+      },
+      "is_byok": false,
+      "prompt_tokens": 609,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 7446
+    }
+  }
+}

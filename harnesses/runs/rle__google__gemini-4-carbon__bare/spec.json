@@ -1,0 +1,71 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 5,
+      "fol": "encode(\"\") = \"\" & decode(\"\") = \"\"",
+      "id": "empty_string_roundtrip",
+      "nl": "Both encode and decode map the empty string to the empty string."
+    },
+    {
+      "assembly_index": 10,
+      "fol": "forall x0. ((forall x1. (in_str(x1, x0) -> ~isdigit(x1))) -> decode(encode(x0)) = x0)",
+      "id": "roundtrip_for_nondigits",
+      "nl": "For any string containing no characters that satisfy str.isdigit(), decoding its encoding returns the original string."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. (forall x1. ((len(x0) = 1 & x1 >= 1) -> encode(repeat(x0, x1)) = concat(str(x1), x0)))",
+      "id": "encode_single_run",
+      "nl": "Encoding a non-empty string consisting of a single character repeated k times produces the decimal string of k followed by that character."
+    },
+    {
+      "assembly_index": 18,
+      "fol": "forall x0. (forall x1. (((len(x0) > 0 & len(x1) > 0) & last_char(x0) != first_char(x1)) -> encode(concat(x0, x1)) = concat(encode(x0), encode(x1))))",
+      "id": "encode_disjoint_concat",
+      "nl": "If string a is non-empty, string b is non-empty, and the last character of a differs from the first character of b, then encode(a + b) equals encode(a) + encode(b)."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. ((forall x1. (in_str(x1, x0) -> isdigit(x1))) -> decode(x0) = \"\")",
+      "id": "decode_drops_trailing_digits",
+      "nl": "Decoding a string consisting solely of digit characters silently ignores them and returns the empty string without raising an error."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. ((len(x0) > 0 & (forall x1. (in_str(x1, x0) -> isdigit(x1)))) -> decode(encode(x0)) = \"\")",
+      "id": "roundtrip_fails_on_only_digits",
+      "nl": "Encoding any non-empty string composed exclusively of digit characters produces a string of only digits, which decodes to the empty string rather than the original string."
+    },
+    {
+      "assembly_index": 10,
+      "fol": "forall x0. ((len(x0) = 1 & ~isdigit(x0)) -> decode(concat(\"0\", x0)) = \"\")",
+      "id": "decode_zero_count",
+      "nl": "Decoding a zero count followed by a non-digit character produces the empty string."
+    },
+    {
+      "assembly_index": 19,
+      "fol": "forall x0. (forall x1. (((((len(x0) = 1 & isdigit(x0)) & ~isdecimal(x0)) & len(x1) = 1) & ~isdigit(x1)) -> raises_value_error_decode(encode(concat(x0, x1)))))",
+      "id": "unicode_superscript_digit_bug",
+      "nl": "Decoding the encoding of a non-decimal digit character (such as superscript two '²', where str.isdigit() is true but int() fails) followed by a non-digit character raises ValueError."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. (is_str(x0) -> (is_str(encode(x0)) & (encode(x0) = \"\" <-> x0 = \"\")))",
+      "id": "encode_never_raises_on_str",
+      "nl": "For any valid Python string s, encode(s) returns a string without raising an exception, and encode(s) is empty if and only if s is empty."
+    }
+  ],
+  "ill_formed": [
+    {
+      "error": "unexpected character '+'",
+      "fol": "forall s. ((len(s) > 0 & ~isdigit(char_at(s, 0))) | (exists i. (i >= 0 & i + 1 < len(s) & ~isdigit(char_at(s, i)) & ~isdigit(char_at(s, i + 1))))) -> raises_value_error_decode(s)",
+      "id": "decode_raises_without_preceding_digit",
+      "nl": "Decoding a string that starts with a non-digit character or has two consecutive non-digit characters raises a ValueError."
+    }
+  ],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
+  "summary": "No claims were refuted by counterexamples, though the claim regarding decoding strings without preceding digits was dropped as ill-formed. Both `encode` and `decode` map the empty string to the empty string. For any Python string `s`, `encode(s)` returns a string without raising an exception and is empty if and only if `s` is empty; it encodes a single character repeated `k` times (`k > 0`) as the decimal string of `k` followed by that character, and satisfies `encode(a + b) == encode(a) + encode(b)` whenever non-empty `a` and `b` do not share a boundary character. `decode(encode(s))` returns `s` for any string containing no characters satisfying `str.isdigit()`. However, `decode` silently ignores strings composed solely of digit characters (returning the empty string) and maps a zero count followed by a non-digit character to the empty string. Consequently, encoding any non-empty string composed exclusively of digit characters produces an all-digit string that decodes to the empty string rather than the original string, and decoding the encoding of a non-decimal digit character (where `str.isdigit()` is true but `int()` fails, such as `'²'`) followed by a non-digit character raises `ValueError`.",
+  "unfalsifiable": []
+}

@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. Most of my claims are quantified (forall/exists) over inputs; I add one or two concrete\n   example claims such as f(\"aaab\") = \"3a1b\".\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== roman.py ===\n\"\"\"Roman numerals: to_roman(1994) == \"MCMXCIV\", from_roman(\"MCMXCIV\") == 1994.\"\"\"\n\n_PAIRS = [\n    (1000, \"M\"), (900, \"CM\"), (500, \"D\"), (400, \"CD\"),\n    (100, \"C\"), (90, \"XC\"), (50, \"L\"), (40, \"XL\"),\n    (10, \"X\"), (9, \"IX\"), (5, \"V\"), (4, \"IV\"), (1, \"I\"),\n]\n_VALUE = {\"I\": 1, \"V\": 5, \"X\": 10, \"L\": 50, \"C\": 100, \"D\": 500, \"M\": 1000}\n\n\ndef to_roman(n: int) -> str:\n    if not 0 < n < 4000:\n        raise ValueError(\"roman numerals cover 1..3999\")\n    out = []\n    for v, s in _PAIRS:\n        while n >= v:\n            out.append(s)\n            n -= v\n    return \"\".join(out)\n\n\ndef from_roman(s: str) -> int:\n    total = 0\n    for i, ch in enumerate(s.upper()):\n        v = _VALUE[ch]\n        if i + 1 < len(s) and _VALUE[s[i + 1].upper()] > v:\n            total -= v\n        else:\n            total += v\n    return total\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    for arg in sys.argv[1:]:\n        print(to_roman(int(arg)) if arg.isdigit() else from_roman(arg))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"The program provides functionality to convert integers to Roman numerals and vice versa. The `to_roman` function converts integers in the range 1 to 3999 to their standard Roman numeral representation, raising a ValueError for inputs outside this range. The `from_roman` function converts Roman numeral strings (case-insensitive) to integers by summing values, subtracting a value if it is followed by a larger one. The command-line interface accepts a single argument: if it is a digit string, it is treated as an integer for `to_roman`; otherwise, it is treated as a Roman numeral for `from_roman`.\",\n  \"claims\": [\n    {\n      \"id\": \"to_roman_example\",\n      \"nl\": \"Converting 1994 to a Roman numeral results in \\\"MCMXCIV\\\".\",\n      \"fol\": \"to_roman(1994) = \\\"MCMXCIV\\\"\"\n    },\n    {\n      \"id\": \"from_roman_example\",\n      \"nl\": \"Converting the Roman numeral \\\"MCMXCIV\\\" to an integer results in 1994.\",\n      \"fol\": \"from_roman(\\\"MCMXCIV\\\") = 1994\"\n    },\n    {\n      \"id\": \"to_roman_min\",\n      \"nl\": \"Converting 1 to a Roman numeral results in \\\"I\\\".\",\n      \"fol\": \"to_roman(1) = \\\"I\\\"\"\n    },\n    {\n      \"id\": \"to_roman_max\",\n      \"nl\": \"Converting 3999 to a Roman numeral results in \\\"MMMCMXCIX\\\".\",\n      \"fol\": \"to_roman(3999) = \\\"MMMCMXCIX\\\"\"\n    },\n    {\n      \"id\": \"from_roman_empty\",\n      \"nl\": \"Converting an empty string from a Roman numeral results in 0.\",\n      \"fol\": \"from_roman(\\\"\\\") = 0\"\n    },\n    {\n      \"id\": \"from_roman_case_insensitive\",\n      \"nl\": \"The conversion from Roman numerals to integers is case-insensitive.\",\n      \"fol\": \"forall s. from_roman(s) = from_roman(upper(s))\"\n    },\n    {\n      \"id\": \"from_roman_permissive_additive\",\n      \"nl\": \"The converter accepts non-standard additive Roman numerals, such as \\\"IIII\\\" for 4.\",\n      \"fol\": \"from_roman(\\\"IIII\\\") = 4\"\n    },\n    {\n      \"id\": \"from_roman_permissive_subtractive\",\n      \"nl\": \"The converter accepts non-standard subtractive Roman numerals, such as \\\"IC\\\" for 99.\",\n      \"fol\": \"from_roman(\\\"IC\\\") = 99\"\n    },\n    {\n      \"id\": \"to_roman_out_of_range_status\",\n      \"nl\": \"Providing an integer argument outside the range 1-3999 to the CLI results in an exit status of 1.\",\n      \"fol\": \"exit_status(\\\"0\\\") = 1\"\n    },\n    {\n      \"id\": \"to_roman_out_of_range_msg\",\n      \"nl\": \"Providing an integer argument outside the range 1-3999 to the CLI prints \\\"roman numerals cover 1..3999\\\" to stderr.\",\n      \"fol\": \"stderr(\\\"0\\\") = \\\"roman numerals cover 1..3999\\\"\"\n    },\n    {\n      \"id\": \"round_trip\",\n      \"nl\": \"For any integer n between 1 and 3999, converting it to a Roman numeral and back returns the original integer.\",\n      \"fol\": \"forall n. ((0 < n & n < 4000) -> from_roman(to_roman(n)) = n)\"\n    },\n    {\n      \"id\": \"from_roman_invalid_char\",\n      \"nl\": \"Providing a string containing characters not used in Roman numerals to the CLI results in an exit status of 1.\",\n      \"fol\": \"exit_status(\\\"Z\\\") = 1\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796209960,
+    "id": "gen-1796209960-oxxqbP48be2qzBHjvokv",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "Venice",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 6611,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 3505
+      },
+      "cost": 0.002505,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00237996,
+        "upstream_inference_cost": 0.002505,
+        "upstream_inference_prompt_cost": 0.00012504
+      },
+      "is_byok": false,
+      "prompt_tokens": 1210,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 288,
+        "video_tokens": 0
+      },
+      "total_tokens": 7821
+    }
+  }
+}

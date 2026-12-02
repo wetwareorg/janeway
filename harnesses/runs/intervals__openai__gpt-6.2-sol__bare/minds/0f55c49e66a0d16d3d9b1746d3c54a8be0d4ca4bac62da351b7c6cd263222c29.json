@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nThis Node.js module exports `merge`, which sorts a shallow copy of the input by start value and combines an interval with the last output interval only when its start is strictly less than that interval's end. As a result, intervals that meet at a shared endpoint can remain separate. The exported `total` sums `end - start + 1` for each merged output pair, so it can count a shared endpoint more than once. When run directly, the script parses its first argument as JSON, defaulting to an empty array if the argument is missing or empty, and prints the JSON serialization of `merge`'s result.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_merge\",\n    \"nl\": \"Merging an empty array returns an empty array.\",\n    \"objection\": \"A result with length zero is not necessarily an empty array.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"sort_by_start\",\n    \"nl\": \"For an ordinary array of pairs with finite numeric endpoints, the output starts are in nondecreasing order.\",\n    \"objection\": \"The claim requires numeric ordering even for reversed pairs, ties, subnormals, and starts whose difference overflows.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"input_unchanged\",\n    \"nl\": \"For an ordinary array of pairs with finite numeric endpoints, merging leaves the input order and endpoint values unchanged.\",\n    \"objection\": \"Copying the outer array alone would not protect endpoint slots if the implementation reused an input pair as a merge accumulator.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"strict_merge\",\n    \"nl\": \"For finite numeric endpoints, if two input pairs are already in nondecreasing start order and the second start is strictly less than the first end, merging returns one pair with the first start and the greater end.\",\n    \"objection\": \"Equal starts and reversed second pairs still satisfy the premise when the first end strictly exceeds the second start.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"touching_kept\",\n    \"nl\": \"Two pairs with a shared endpoint stay separate when their starts are already in nondecreasing order and all endpoints are finite numbers.\",\n    \"objection\": \"The stated premise includes degenerate first pairs and reversed second pairs, not just positive-length intervals that touch.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"reversed_singleton\",\n    \"nl\": \"A single pair with finite numeric endpoints is returned with its endpoints in their original order, even if its start exceeds its end.\",\n    \"objection\": \"Even a singleton can be changed by endpoint normalization, including loss of a negative zero.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"total_fold\",\n    \"nl\": \"For an ordinary array of pairs with finite numeric endpoints, `total` adds each output pair's end minus start plus one from left to right using JavaScript arithmetic, starting at zero.\",\n    \"objection\": \"Finite endpoints can still produce infinite or NaN totals, and rounding can distinguish a left fold from reassociated arithmetic.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"shared_endpoint_double_count\",\n    \"nl\": \"For the two intervals [1, 3] and [3, 5], `total` returns 6 even though their union contains only 5 distinct integers.\",\n    \"objection\": \"The numeric assertion fails if the implementation counts the shared endpoint only once.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_default\",\n    \"nl\": \"Running the script with no first argument or with an empty first argument prints `[]` followed by a newline.\",\n    \"objection\": \"A missing argument and an explicit empty argument are different CLI inputs, and both must produce the same exact stdout bytes.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"empty_merge\",\"sort_by_start\",\"input_unchanged\",\"strict_merge\",\"touching_kept\",\"reversed_singleton\",\"total_fold\",\"shared_endpoint_double_count\",\"cli_default\"].",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"The exported `merge` returns an empty array for empty input. For ordinary arrays of pairs with finite numeric endpoints, it leaves the input order and endpoint values unchanged and returns pairs in nondecreasing start order. A singleton keeps its endpoints in their original order, even if reversed. For two finite numeric pairs already in nondecreasing start order, if the second start is strictly less than the first end, `merge` returns one pair with the first start and the greater end; if the second start equals the first end, the pairs stay separate. For ordinary arrays of finite numeric pairs, `total` starts at zero and adds each merged pair's end minus start plus one from left to right using JavaScript arithmetic. It returns 6 for [1, 3] and [3, 5], whose union contains only 5 distinct integers. Running the script with no first argument or with an empty first argument prints `[]` followed by a newline. None of the tested claims were refuted.\",\n  \"claims\": [\n    {\"id\": \"empty_merge\", \"nl\": \"Merging an empty array returns an empty array.\", \"fol\": \"merge(empty_array) = empty_array\"},\n    {\"id\": \"sort_by_start\", \"nl\": \"For an ordinary array of pairs with finite numeric endpoints, the output starts are in nondecreasing order.\", \"fol\": \"forall a. ordinary_finite_pairs(a) -> nondecreasing_starts(merge(a))\"},\n    {\"id\": \"input_unchanged\", \"nl\": \"For an ordinary array of pairs with finite numeric endpoints, merging leaves the input order and endpoint values unchanged.\", \"fol\": \"forall a. ordinary_finite_pairs(a) -> same_order_and_endpoints(a, input_after_merge(a))\"},\n    {\"id\": \"strict_merge\", \"nl\": \"For two pairs with finite numeric endpoints in nondecreasing start order, if the second start is strictly less than the first end, merging returns one pair with the first start and the greater end.\", \"fol\": \"forall a, b, c, d. (finite_number(a) & finite_number(b) & finite_number(c) & finite_number(d) & a <= c & c < b) -> merge(two_pairs(a, b, c, d)) = one_pair(a, js_max(b, d))\"},\n    {\"id\": \"touching_kept\", \"nl\": \"Two pairs with finite numeric endpoints stay separate when their starts are in nondecreasing order and the first end equals the second start.\", \"fol\": \"forall a, b, c, d. (finite_number(a) & finite_number(b) & finite_number(c) & finite_number(d) & a <= c & numeric_equal(b, c)) -> merge(two_pairs(a, b, c, d)) = two_pairs(a, b, c, d)\"},\n    {\"id\": \"reversed_singleton\", \"nl\": \"A single pair with finite numeric endpoints is returned with its endpoints in their original order, even if its start exceeds its end.\", \"fol\": \"forall a, b. (finite_number(a) & finite_number(b)) -> merge(one_pair(a, b)) = one_pair(a, b)\"},\n    {\"id\": \"total_fold\", \"nl\": \"For an ordinary array of pairs with finite numeric endpoints, `total` starts at zero and adds each merged pair's end minus start plus one from left to right using JavaScript arithmetic.\", \"fol\": \"forall a. ordinary_finite_pairs(a) -> total(a) = js_span_left_fold(merge(a), 0)\"},\n    {\"id\": \"shared_endpoint_double_count\", \"nl\": \"For [1, 3] and [3, 5], `total` returns 6 even though their union contains only 5 distinct integers.\", \"fol\": \"total(two_pairs(1, 3, 3, 5)) = 6 & integer_union_size(two_pairs(1, 3, 3, 5)) = 5\"},\n    {\"id\": \"cli_default\", \"nl\": \"Running the script with no first argument or with an empty first argument prints `[]` followed by a newline.\", \"fol\": \"cli_stdout(missing_argument) = append_newline(\\\"[]\\\") & cli_stdout(\\\"\\\") = append_newline(\\\"[]\\\")\"}\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796210555,
+    "id": "gen-1796210555-Htc8Tqank56pnctqyaao",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 906,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.012346,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00906,
+        "upstream_inference_cost": 0.012346,
+        "upstream_inference_prompt_cost": 0.003286
+      },
+      "is_byok": false,
+      "prompt_tokens": 1315,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 1312,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2221
+    }
+  }
+}

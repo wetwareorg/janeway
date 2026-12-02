@@ -1,0 +1,77 @@
+{
+  "corroborated": [],
+  "ill_formed": [
+    {
+      "error": "expected a term, found Some(Op(\")\"))",
+      "fol": "forall base. (base < 2 | base > 36) -> exit_code() = 2",
+      "id": "invalid_base_exits_with_code_2",
+      "nl": "When the base is outside the range [2,36], the program exits with code 2."
+    },
+    {
+      "error": "unexpected character '\\''",
+      "fol": "forall base. (base < 2 | base > 36) -> stderr_contains('base must be 2..36')",
+      "id": "invalid_base_shows_range_error",
+      "nl": "When the base is outside the range [2,36], the program prints an error message about the valid range."
+    },
+    {
+      "error": "expected a term, found Some(Op(\")\"))",
+      "fol": "forall argc. (argc < 3) -> exit_code() = 2",
+      "id": "missing_args_exits_with_code_2",
+      "nl": "When fewer than 2 arguments are provided, the program exits with code 2."
+    },
+    {
+      "error": "unexpected character '\\''",
+      "fol": "forall argc. (argc < 3) -> stderr_contains('usage: itoa BASE N...')",
+      "id": "missing_args_shows_usage",
+      "nl": "When fewer than 2 arguments are provided, the program prints usage instructions."
+    },
+    {
+      "error": "unexpected character '\\''",
+      "fol": "forall n. n < 0 -> exists t. itoa_base(n, base, buf) = concat('-', t)",
+      "id": "negative_numbers_have_minus_prefix",
+      "nl": "Negative numbers are converted with a leading minus sign."
+    },
+    {
+      "error": "unexpected character '\\''",
+      "fol": "itoa_base(0, base, buf) = '0'",
+      "id": "zero_converts_to_zero_string",
+      "nl": "Zero is converted to the string '0'."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall k. (2 <= k & k < argc) -> output_line(k) = itoa_base(atoi(argv[k]), base, buf)",
+      "id": "processes_all_number_arguments",
+      "nl": "The program processes all number arguments from index 2 to argc-1."
+    },
+    {
+      "error": "expected a term, found Some(Op(\")\"))",
+      "fol": "(argc >= 3 & 2 <= base & base <= 36) -> exit_code() = 0",
+      "id": "success_exit_code_is_zero",
+      "nl": "On valid input, the program exits with code 0."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall k. (2 <= k & k < argc) -> parse_base(output_line(k), base) = atoi(argv[k])",
+      "id": "output_matches_input_value",
+      "nl": "Each output line, when parsed in the given base, equals the corresponding input number."
+    }
+  ],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Pass INT_MIN (-2147483648) to trigger signed integer overflow when negating.",
+          "check": "buffer_size_sufficient_for_32bit__negate_int_min_undefined",
+          "witness": -2147483648
+        }
+      ],
+      "fol": "forall x0. (forall x1. ((((-2147483648 <= x0 & x0 <= 2147483647) & 2 <= x1) & x1 <= 36) -> strlen(itoa_base(x0, x1, buf)) <= 33))",
+      "id": "buffer_size_sufficient_for_32bit",
+      "nl": "The 34-byte buffer is sufficient for all 32-bit integers in bases 2-36."
+    }
+  ],
+  "src": "d58c9d4f714face17e110898a4b37a99b2b63a44c283aa09fdd93db525e98a51",
+  "summary": "The program converts integers to strings in bases 2–36, validates the base range, handles negative numbers with a minus prefix, converts zero to \"0\", processes all number arguments, exits with code 0 on success for valid input, and exits with code 2 for invalid base or missing arguments. However, converting INT_MIN (e.g., -2147483648) triggers undefined behavior due to signed integer overflow when negating, showing the 34-byte buffer is insufficient for all 32-bit integers.",
+  "unfalsifiable": []
+}

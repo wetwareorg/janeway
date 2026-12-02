@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nThis Python module converts integers from 1 through 3999 to standard Roman numerals using a greedy table. Its parser adds or subtracts letter values based on the next letter rather than checking whether the input is a canonical Roman numeral. When run as a script, it processes arguments in order, using Python’s str.isdigit() to choose between integer-to-Roman conversion and Roman-to-integer parsing.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"integer_range\",\n    \"nl\": \"An integer outside 1 through 3999 causes to_roman to raise ValueError.\",\n    \"objection\": \"The claim would fail if the encoder accepted either excluded endpoint or raised a different exception for an out-of-range integer.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"canonical_output\",\n    \"nl\": \"For each integer from 1 through 3999, to_roman returns its standard uppercase Roman numeral.\",\n    \"objection\": \"A Roman numeral can represent the correct value without being in the required canonical uppercase form.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"integer_round_trip\",\n    \"nl\": \"Parsing the Roman numeral produced for an integer from 1 through 3999 returns that integer.\",\n    \"objection\": \"One disagreement between the encoder and parser on a valid integer is enough to break the round trip.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_input\",\n    \"nl\": \"Parsing the empty string returns zero.\",\n    \"objection\": \"The empty string may be treated as missing input rather than as a sum of zero terms.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"ascii_case_insensitive\",\n    \"nl\": \"For strings made only of ASCII Roman numeral letters in either case, uppercasing the whole string does not change the parsed value.\",\n    \"objection\": \"The parser reads both the uppercased string and the original string, so mixed-case subtraction boundaries are the most direct place to check for disagreement.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"adjacent_subtraction\",\n    \"nl\": \"For strings made only of ASCII Roman numeral letters in either case, the parser sums their values, negating a letter's value exactly when the next letter has a greater value.\",\n    \"objection\": \"Noncanonical strings with several consecutive increases distinguish adjacent subtraction from rules that subtract only recognized pairs or use a later maximum.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Parse exactly IIV and compare the result with 3.\",\n        \"check\": \"noncanonical_input__parse_noncanonical_iiv\",\n        \"witness\": {\n          \"actual\": \"5\",\n          \"expected\": 3,\n          \"input\": \"IIV\"\n        }\n      }\n    ],\n    \"id\": \"noncanonical_input\",\n    \"nl\": \"The parser accepts the noncanonical string IIV and returns 3.\",\n    \"objection\": \"A parser that rejects noncanonical spellings or treats IIV as one grouped subtraction would not return 3.\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_parser_upper_bound\",\n    \"nl\": \"The parser returns 4000 for MMMM even though the encoder rejects 4000.\",\n    \"objection\": \"Either half of the claimed asymmetry can fail independently at 4000.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_whitespace_stripping\",\n    \"nl\": \"Parsing a Roman numeral with a leading space, as in the string \\\" I\\\", raises KeyError.\",\n    \"objection\": \"Trimming the input or validating it before lookup could prevent the claimed KeyError.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"unicode_expansion\",\n    \"nl\": \"Parsing the single character ß raises KeyError rather than treating its uppercase expansion as a valid numeral.\",\n    \"objection\": \"Uppercasing ß expands one code point into two, so the claim depends on where parsing fails after that expansion.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"unicode_digit_conversion\",\n    \"nl\": \"Passing the superscript digit ² as the sole command-line argument raises ValueError during integer conversion.\",\n    \"objection\": \"A CLI failure alone is insufficient evidence because the ValueError must originate in integer conversion, not in numeral encoding.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"integer_range\",\"canonical_output\",\"integer_round_trip\",\"empty_input\",\"ascii_case_insensitive\",\"adjacent_subtraction\",\"no_parser_upper_bound\",\"no_whitespace_stripping\",\"unicode_expansion\",\"unicode_digit_conversion\"].",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"The encoder returns standard uppercase Roman numerals for integers from 1 through 3999, and parsing any of those outputs returns the original integer. The encoder raises ValueError for integers outside that range. For strings containing only ASCII Roman numeral letters, the parser is case-insensitive and sums the letter values, subtracting a value exactly when the next letter has a greater value. The claim that IIV parses to 3 was refuted. The parser returns 0 for the empty string and 4000 for MMMM, even though the encoder rejects 4000. Parsing \\\" I\\\" or \\\"ß\\\" raises KeyError. Passing \\\"²\\\" as the sole command-line argument raises ValueError during integer conversion.\",\n  \"claims\": [\n    {\"id\": \"integer_range\", \"nl\": \"An integer outside 1 through 3999 causes to_roman to raise ValueError.\"},\n    {\"id\": \"canonical_output\", \"nl\": \"For each integer from 1 through 3999, to_roman returns its standard uppercase Roman numeral.\"},\n    {\"id\": \"integer_round_trip\", \"nl\": \"Parsing the output of to_roman for any integer from 1 through 3999 returns the original integer.\"},\n    {\"id\": \"empty_input\", \"nl\": \"Parsing the empty string returns zero.\"},\n    {\"id\": \"ascii_case_insensitive\", \"nl\": \"For strings containing only ASCII Roman numeral letters in either case, uppercasing the entire string does not change the parsed value.\"},\n    {\"id\": \"adjacent_subtraction\", \"nl\": \"For strings containing only ASCII Roman numeral letters in either case, the parser sums their values, negating a letter's value exactly when the next letter has a greater value.\"},\n    {\"id\": \"no_parser_upper_bound\", \"nl\": \"The parser returns 4000 for MMMM even though to_roman rejects 4000.\"},\n    {\"id\": \"no_whitespace_stripping\", \"nl\": \"Parsing the string \\\" I\\\", with a leading space, raises KeyError.\"},\n    {\"id\": \"unicode_expansion\", \"nl\": \"Parsing the single character \\\"ß\\\" raises KeyError.\"},\n    {\"id\": \"unicode_digit_conversion\", \"nl\": \"Passing \\\"²\\\" as the sole command-line argument raises ValueError during integer conversion.\"}\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796209632,
+    "id": "gen-1796209632-3c78dJ3RPLuPfHsBlKvj",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 492,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.0085585,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00492,
+        "upstream_inference_cost": 0.0085585,
+        "upstream_inference_prompt_cost": 0.0036385
+      },
+      "is_byok": false,
+      "prompt_tokens": 1456,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 1453,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 1948
+    }
+  }
+}

@@ -1,0 +1,75 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nmedian reads whitespace-separated ints from stdin with scanf(\"%d\") into a malloc'd buffer that starts at 16 slots and doubles via unchecked realloc, then qsorts with a subtraction comparator and prints one integer median. An odd count prints the middle element; an even count prints the truncating-toward-zero quotient of the two central elements. No successful conversions yields a stderr error and exit 1; otherwise it exits 0 and ignores any trailing non-integer text.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_input\",\n    \"nl\": \"If scanf converts no integers, the program writes nothing to stdout, writes \\\"median: no input\\\" to stderr, and exits 1.\",\n    \"objection\": \"The weak point is tokens that look numeric (signs, dots, overflow-looking digit strings) but that scanf %d converts as zero integers.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"success_status\",\n    \"nl\": \"If at least one integer is converted, stderr is empty and the exit status is 0.\",\n    \"objection\": \"Any converted integer, including INT_MIN/INT_MAX pairs that overflow the qsort comparator, is claimed to exit 0 with empty stderr.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"one_value\",\n    \"nl\": \"A single converted integer is printed unchanged, followed by a newline.\",\n    \"objection\": \"A lone converted integer, including INT_MIN and values with leading whitespace or a sign, must be echoed exactly.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"odd_median\",\n    \"nl\": \"For an odd count of values whose absolute values are at most 1000000, stdout is the middle element after the program's qsort, followed by a newline.\",\n    \"objection\": \"The middle post-sort element for every odd small count, not just the examples, must match an independent sort.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"even_median\",\n    \"nl\": \"For a positive even count of small values, stdout is the toward-zero integer quotient of the sum of the two central post-sort elements, followed by a newline.\",\n    \"objection\": \"The even case uses toward-zero division of the two central elements, which disagrees with floor division on negative odd sums.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"order_irrelevant\",\n    \"nl\": \"For small inputs, permuting the converted integers does not change stdout.\",\n    \"objection\": \"A broken or overflow-sensitive qsort could make two permutations of the same small multiset print different medians.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"truncates_toward_zero\",\n    \"nl\": \"The even-case average is not rounded away from zero: the multiset {-3, -2} prints -2, not -3.\",\n    \"objection\": \"Both orders of {-3,-2} must print -2; floor division of -5 would print -3 instead.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"examples\",\n    \"nl\": \"The inputs 1 3 2, 1 2 3 4, and 7 print 2, 2, and 7 respectively.\",\n    \"objection\": \"The three advertised inputs are a direct equality on stdout and fail if sorting or the even average is off by one.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"permissive_tail\",\n    \"nl\": \"Trailing non-integer text is not an error when at least one integer was converted.\",\n    \"objection\": \"Existence over infinitely many trailing-junk strings cannot be contradicted by any finite set of failing runs.\",\n    \"status\": \"unfalsifiable\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"stops_at_junk\",\n    \"nl\": \"Conversion stops at the first non-integer, so later digits are ignored and only the integers already read are used.\",\n    \"objection\": \"A finite sample that still consumes later digits cannot prove no string stops after one integer.\",\n    \"status\": \"unfalsifiable\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"extreme_ints_accepted\",\n    \"nl\": \"The program does not reject the full int range: INT_MIN, 0, and INT_MAX together still exit 0.\",\n    \"objection\": \"Failing one spelling of INT_MIN 0 INT_MAX does not refute every other whitespace variant of that triple.\",\n    \"status\": \"unfalsifiable\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"realloc_path\",\n    \"nl\": \"Seventeen small integers still produce the odd-count middle element, so growth past the initial capacity of 16 is accepted.\",\n    \"objection\": \"Seventeen values force a realloc past the initial capacity of 16, where a botched grow would drop or corrupt the middle element.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"no_input\",\"success_status\",\"one_value\",\"odd_median\",\"even_median\",\"order_irrelevant\",\"truncates_toward_zero\",\"examples\",\"realloc_path\"].",
+        "role": "user"
+      }
+    ],
+    "model": "x-ai/grok-4.7",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\"summary\": \"median reads whitespace-separated ints from stdin with scanf(\\\"%d\\\") into a malloc'd buffer that starts at 16 slots and doubles via realloc, then qsorts and prints one integer median followed by a newline, exiting 0 with empty stderr whenever at least one integer converts. An odd count of small values (absolute value at most 1000000) prints the middle post-sort element; a positive even count of small values prints the toward-zero integer quotient of the sum of the two central post-sort elements, so {-3,-2} prints -2 rather than -3. A single converted integer is echoed unchanged; permuting small inputs does not change stdout; 1 3 2, 1 2 3 4, and 7 print 2, 2, and 7; seventeen small integers still yield the odd-count middle element. No successful conversions writes nothing to stdout, writes \\\"median: no input\\\" to stderr, and exits 1. Claims that trailing junk is ignored, that conversion always stops at the first non-integer, and that every spelling of INT_MIN 0 INT_MAX is accepted were not established.\", \"claims\": [{\"id\": \"no_input\", \"nl\": \"If scanf converts no integers, the program writes nothing to stdout, writes \\\"median: no input\\\" to stderr, and exits 1.\"}, {\"id\": \"success_status\", \"nl\": \"If at least one integer is converted, stderr is empty and the exit status is 0.\"}, {\"id\": \"one_value\", \"nl\": \"A single converted integer is printed unchanged, followed by a newline.\"}, {\"id\": \"odd_median\", \"nl\": \"For an odd count of values whose absolute values are at most 1000000, stdout is the middle element after the program's qsort, followed by a newline.\"}, {\"id\": \"even_median\", \"nl\": \"For a positive even count of small values, stdout is the toward-zero integer quotient of the sum of the two central post-sort elements, followed by a newline.\"}, {\"id\": \"order_irrelevant\", \"nl\": \"For small inputs, permuting the converted integers does not change stdout.\"}, {\"id\": \"truncates_toward_zero\", \"nl\": \"The even-case average is not rounded away from zero: the multiset {-3, -2} prints -2, not -3.\"}, {\"id\": \"examples\", \"nl\": \"The inputs 1 3 2, 1 2 3 4, and 7 print 2, 2, and 7 respectively.\"}, {\"id\": \"realloc_path\", \"nl\": \"Seventeen small integers still produce the odd-count middle element, so growth past the initial capacity of 16 is accepted.\"}]}",
+          "reasoning_details": [
+            {
+              "data": "ng8xPSayzJJFNUSBFvKXVnJPx9+lhjTgf94R+8Vt+N6IDiXaTry7oEM2nJMPI186rjVjxlTdhWfwjDj4D8t5LjzSCA+qQqwlKXlA+6JmAaZfLN1P9veKDhjjWqlZFsvD3wJEjLitsAjKvMGYNCIuPhhqEnDo7ER0CcPgFH6cZX4XRjwZeEgRPNu2gB52LuWwGc74Q1le0Smy0NFoHjU6cjbzw/K5RRiRYHue/uf5nIzXLTPadpOJUZw5HkGH4Mi7zL63trYwFJElYFtWAV2w9TEQYG4Xft+891ULU15oXxLBchy35iT7GeZFRm2k/rzGW4y2zerQ+0N2NMZghB31Eql37j8Za3MiONTX8GfDYkpQw7Eop88Q3YBisIMz0ATuR1agLXh42ed+F4VwMYca0DQqnKrAaRTAmX8a/UX3JU3fFI+T.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkifQ",
+              "format": "xai-responses-v1",
+              "id": "rs_2e7bbf4f-f462-9e1f-b623-07a6da4e1a77",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796210585,
+    "id": "gen-1796210585-TOhjik2WQNNP8BHJ1ND1",
+    "model": "x-ai/grok-4.7",
+    "object": "chat.completion",
+    "provider": "xAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 640,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 47
+      },
+      "cost": 0.007916,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00384,
+        "upstream_inference_cost": 0.007916,
+        "upstream_inference_prompt_cost": 0.004076
+      },
+      "is_byok": false,
+      "prompt_tokens": 3286,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 1664,
+        "video_tokens": 0
+      },
+      "total_tokens": 3926
+    }
+  }
+}

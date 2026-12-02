@@ -1,0 +1,87 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. ((Integer(x0) & (x0 < 1 | x0 > 3999)) -> RaisesValueErrorToRoman(x0))",
+      "id": "integer_range",
+      "nl": "An integer outside 1 through 3999 causes to_roman to raise ValueError."
+    },
+    {
+      "assembly_index": 10,
+      "fol": "forall x0. (((Integer(x0) & x0 >= 1) & x0 <= 3999) -> to_roman(x0) = standard_roman(x0))",
+      "id": "canonical_output",
+      "nl": "For each integer from 1 through 3999, to_roman returns its standard uppercase Roman numeral."
+    },
+    {
+      "assembly_index": 10,
+      "fol": "forall x0. (((Integer(x0) & x0 >= 1) & x0 <= 3999) -> from_roman(to_roman(x0)) = x0)",
+      "id": "integer_round_trip",
+      "nl": "Parsing the output of to_roman for any integer from 1 through 3999 returns the original integer."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"\") = 0",
+      "id": "empty_input",
+      "nl": "Parsing the empty string returns zero."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. (AsciiRomanLettersOnly(x0) -> from_roman(x0) = from_roman(upper(x0)))",
+      "id": "ascii_case_insensitive",
+      "nl": "For strings containing only ASCII Roman numeral letters in either case, uppercasing the entire string does not change the parsed value."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. (AsciiRomanLettersOnly(x0) -> from_roman(x0) = adjacent_signed_roman_value_sum(x0))",
+      "id": "adjacent_subtraction",
+      "nl": "For strings containing only ASCII Roman numeral letters in either case, the parser sums their values, negating a letter's value exactly when the next letter has a greater value."
+    },
+    {
+      "assembly_index": 4,
+      "fol": "from_roman(\"MMMM\") = 4000 & RaisesValueErrorToRoman(4000)",
+      "id": "no_parser_upper_bound",
+      "nl": "The parser returns 4000 for MMMM even though to_roman rejects 4000."
+    },
+    {
+      "assembly_index": 1,
+      "fol": "RaisesKeyErrorFromRoman(\" I\")",
+      "id": "no_whitespace_stripping",
+      "nl": "Parsing the string \" I\", with a leading space, raises KeyError."
+    },
+    {
+      "assembly_index": 1,
+      "fol": "RaisesKeyErrorFromRoman(\"ß\")",
+      "id": "unicode_expansion",
+      "nl": "Parsing the single character \"ß\" raises KeyError."
+    },
+    {
+      "assembly_index": 1,
+      "fol": "RaisesCliIntValueError(\"²\")",
+      "id": "unicode_digit_conversion",
+      "nl": "Passing \"²\" as the sole command-line argument raises ValueError during integer conversion."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Parse exactly IIV and compare the result with 3.",
+          "check": "noncanonical_input__parse_noncanonical_iiv",
+          "witness": {
+            "actual": "5",
+            "expected": 3,
+            "input": "IIV"
+          }
+        }
+      ],
+      "fol": "from_roman(\"IIV\") = 3",
+      "id": "noncanonical_input",
+      "nl": "The parser accepts the noncanonical string IIV and returns 3."
+    }
+  ],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "The encoder returns standard uppercase Roman numerals for integers from 1 through 3999, and parsing any of those outputs returns the original integer. The encoder raises ValueError for integers outside that range. For strings containing only ASCII Roman numeral letters, the parser is case-insensitive and sums the letter values, subtracting a value exactly when the next letter has a greater value. The claim that IIV parses to 3 was refuted. The parser returns 0 for the empty string and 4000 for MMMM, even though the encoder rejects 4000. Parsing \" I\" or \"ß\" raises KeyError. Passing \"²\" as the sole command-line argument raises ValueError during integer conversion.",
+  "unfalsifiable": []
+}

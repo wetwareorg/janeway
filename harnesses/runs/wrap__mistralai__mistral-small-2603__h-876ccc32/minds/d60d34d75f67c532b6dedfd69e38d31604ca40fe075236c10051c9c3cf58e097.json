@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== wrap.py ===\n\"\"\"Greedy word wrap: wrap(text, width) splits text into lines of at most width characters.\"\"\"\n\n\ndef wrap(text: str, width: int) -> list[str]:\n    if width < 1:\n        raise ValueError(\"width must be positive\")\n    lines, line = [], \"\"\n    for word in text.split():\n        if not line:\n            line = word\n        elif len(line) + 1 + len(word) <= width:\n            line += \" \" + word\n        else:\n            lines.append(line)\n            line = word\n    if line:\n        lines.append(line)\n    return lines\n\n\ndef fill(text: str, width: int) -> str:\n    return \"\\n\".join(wrap(text, width))\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    print(fill(sys.stdin.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 70))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "mistralai/mistral-small-2603",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"wrap.py implements a greedy word wrapper: wrap(text, width) splits text into lines no longer than width by greedily packing words, fill(text, width) joins these lines with newlines, and the main program reads stdin and prints the filled text using a default width of 70 or a width given as a command-line argument.\",\n  \"claims\": [\n    {\n      \"id\": \"core_constraint\",\n      \"nl\": \"Every line produced by wrap(text, width) has at most width characters.\",\n      \"fol\": \"forall t. forall w. forall l in wrap(t, w). len(l) <= w\"\n    },\n    {\n      \"id\": \"empty_input\",\n      \"nl\": \"wrap with an empty string returns an empty list.\",\n      \"fol\": \"forall w. wrap(\\\"\\\", w) = []\"\n    },\n    {\n      \"id\": \"single_word_fits\",\n      \"nl\": \"A single word that fits in the width becomes a one-line list.\",\n      \"fol\": \"forall w. forall t. (len(t) <= w) -> wrap(t, w) = [t]\"\n    },\n    {\n      \"id\": \"non_positive_width_error\",\n      \"nl\": \"wrap raises ValueError with message 'width must be positive' when width is less than 1.\",\n      \"fol\": \"forall w. (w < 1) -> ValueError(\\\"width must be positive\\\")\"\n    },\n    {\n      \"id\": \"width_one_constraint\",\n      \"nl\": \"With width=1, every non-empty input produces one-character lines.\",\n      \"fol\": \"forall t. forall w. ((w = 1) & (t != \\\"\\\")) -> forall l in wrap(t, w). len(l) = 1\"\n    },\n    {\n      \"id\": \"newlines_normalized\",\n      \"nl\": \"Newlines in the input are treated the same as spaces by wrap.\",\n      \"fol\": \"forall t. forall w. wrap(t, w) = wrap(replace(t, \\\"\\\\n\\\", \\\" \\\"), w)\"\n    },\n    {\n      \"id\": \"fill_function\",\n      \"nl\": \"fill(text, width) joins the wrapped lines with newlines.\",\n      \"fol\": \"forall t. forall w. fill(t, w) = join(wrap(t, w), \\\"\\\\n\\\")\"\n    },\n    {\n      \"id\": \"main_explicit_width\",\n      \"nl\": \"The main program with an explicit width argument prints the filled text and exits with status 0.\",\n      \"fol\": \"forall text. forall w. exit_status(main(text, [\\\"prog\\\", str(w)])) = 0 & stdout(main(text, [\\\"prog\\\", str(w)])) = fill(text, w)\"\n    },\n    {\n      \"id\": \"main_default_width\",\n      \"nl\": \"The main program with no width argument uses 70 as the default width.\",\n      \"fol\": \"exit_status(main(\\\"\\\", [\\\"prog\\\"])) = 0 & stdout(main(\\\"\\\", [\\\"prog\\\"])) = fill(\\\"\\\", 70)\"\n    },\n    {\n      \"id\": \"non_empty_lines\",\n      \"nl\": \"Every line produced by wrap is a non-empty string.\",\n      \"fol\": \"forall t. forall w. forall l in wrap(t, w). l != \\\"\\\"\"\n    },\n    {\n      \"id\": \"greedy_example\",\n      \"nl\": \"wrap('a b c', 3) returns ['a b', 'c'] demonstrating greedy packing.\",\n      \"fol\": \"wrap(\\\"a b c\\\", 3) = [\\\"a b\\\", \\\"c\\\"]\"\n    },\n    {\n      \"id\": \"last_line_shorter_possible\",\n      \"nl\": \"For any width, there exists text whose last wrapped line is shorter than the width.\",\n      \"fol\": \"forall w. exists t. (len(t) > 0) & (len(last(wrap(t, w))) < w)\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796211810,
+    "id": "gen-1796211810-K1hnQE0Tn2VgtQFnyv4z",
+    "model": "mistralai/mistral-small-2603",
+    "object": "chat.completion",
+    "provider": "Mistral",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 9024,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 8149
+      },
+      "cost": 0.00556155,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0054144,
+        "upstream_inference_cost": 0.00556155,
+        "upstream_inference_prompt_cost": 0.00014715
+      },
+      "is_byok": false,
+      "prompt_tokens": 981,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 10005
+    }
+  }
+}

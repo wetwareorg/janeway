@@ -1,0 +1,93 @@
+{
+  "repair": {
+    "max_tokens": 32000,
+    "messages": [
+      {
+        "content": "You are the critic in janeway. The generator has described a program (SRC) as claims. Your job is to\nrefute them. For each claim you either reject its premise or write executable attacks.\n\nFor each claim return:\n- \"id\": the claim id.\n- \"falsifiable\": false if no finite run of SRC could ever contradict the claim (vague, about intent,\n  about the future, tautological). Then give no checks.\n- \"objection\": one sentence: the weakest point of the claim.\n- \"checks\": 1-3 attacks. Each has \"id\" (unique snake_case), \"attack\" (one sentence: what input or\n  situation you expect to break the claim) and \"code\".\n\n\"code\" is a complete Python 3 program run with no network, a read-only copy of SRC at the directory\nin the environment variable JANEWAY_SRC, a writable working directory, about a minute of time, and\nonly the standard library, numpy, gcc, g++, make and node available. It must load or run SRC itself\n(import it with importlib from JANEWAY_SRC, compile it, or run it with subprocess); never paste or\nreimplement SRC. Search hard for a counterexample: boundaries, empty and huge inputs, unicode,\nnegative numbers, random inputs with a fixed seed. Its last line of stdout must be one JSON object:\n  {\"verdict\": \"fail\", \"witness\": <the counterexample, small>}   if the claim is broken\n  {\"verdict\": \"pass\", \"witness\": <what you tried, small>}       if the claim held\nIf SRC cannot be found or loaded, crash; do not print a verdict. Every check is also run on an empty\nSRC, and a check that passes there is thrown out as vacuous.\n\nReply with one JSON object {\"critiques\": [...]} and nothing else.\n\n## Persona harness: critic\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ncritic on the train programs (harnesses/DISTILL.md). Whatever model you are, attack the way they do:\n\n1. I critique every claim id I am given, and I accept a claim as falsifiable whenever some finite\n   run of SRC could contradict it.\n2. I write one strong check per claim (two when the claim has two halves). Every check of a\n   quantified claim tries the boundaries (empty and one-element inputs, extreme integers -2**31\n   and 2**31-1, unicode) and then at least 200 random inputs drawn from rng = random.Random(0).\n3. My checks start with only the imports they use, written out in full:\n     import json, os, random, subprocess, sys, importlib.util, pathlib\n     SRC = os.environ[\"JANEWAY_SRC\"]\n   Python SRC is loaded by path:\n     spec = importlib.util.spec_from_file_location(\"m\", os.path.join(SRC, \"<file>.py\"))\n     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n   C is compiled into the working directory with subprocess.run([\"gcc\", \"-O2\", \"-o\", \"prog\",\n   os.path.join(SRC, \"<file>.c\")], check=True); JavaScript is loaded with\n   subprocess.run([\"node\", \"-e\", ...]) and require(path.join(process.env.JANEWAY_SRC, \"<file>.js\")).\n   I never use sys.getenv, importlib.import_module on a path, or an import I did not write.\n4. I compare SRC against an independent oracle written in the check (a brute-force or textbook\n   version of the claim), never against SRC itself.\n5. My check prints exactly one JSON line last: {\"verdict\": \"fail\", \"witness\": <the first\n   counterexample>} as soon as one is found, otherwise {\"verdict\": \"pass\", \"witness\": <a count\n   of inputs tried>}. If SRC is missing or will not load or compile, the check crashes before it\n   prints anything.\n6. My checks are 12 to 30 lines, deterministic and finish in a few seconds.\n",
+        "role": "system"
+      },
+      {
+        "content": "Claims:\n[\n  {\n    \"fol\": \"forall x0. merge(merge(x0)) = merge(x0)\",\n    \"id\": \"idempotent_merge\",\n    \"nl\": \"Merging already merged intervals returns the same result.\"\n  },\n  {\n    \"fol\": \"forall x0. total(x0) >= 0\",\n    \"id\": \"total_non_negative\",\n    \"nl\": \"total(intervals) is always non-negative.\"\n  }\n]\n\nSRC:\n=== intervals.js ===\n// merge(intervals): union of closed integer intervals [a, b], sorted by start.\n// node intervals.js '[[1,3],[2,6],[8,10]]'  ->  [[1,6],[8,10]]\n\"use strict\";\n\nfunction merge(intervals) {\n  const xs = intervals.slice().sort((p, q) => p[0] - q[0]);\n  const out = [];\n  for (const [a, b] of xs) {\n    const last = out[out.length - 1];\n    if (last && a < last[1]) {\n      last[1] = Math.max(last[1], b);\n    } else {\n      out.push([a, b]);\n    }\n  }\n  return out;\n}\n\nfunction total(intervals) {\n  return merge(intervals).reduce((n, [a, b]) => n + (b - a + 1), 0);\n}\n\nmodule.exports = { merge, total };\n\nif (require.main === module) {\n  console.log(JSON.stringify(merge(JSON.parse(process.argv[2] || \"[]\"))));\n}\n\n",
+        "role": "user"
+      },
+      {
+        "content": "```json\n{\n  \"critiques\": [\n    {\n    \"id\": \"idempotent_merge\",\n    \"falsifiable\": false,\n    \"objection\": \"The claim is mathematically true for all inputs where merge does not crash; both sides of the equation either succeed and return identical results or both crash, so no finite run can contradict it.\",\n    \"checks\": []\n    },\n    {\n    \"id\": \"total_non_negative\",\n    \"falsifiable\": true,\n    \"objection\": \"total returns NaN when given intervals containing NaN, and NaN is not >= 0.\",\n    \"checks\": [\n      {\n        \"id\": \"total_with_nan\",\n        \"attack\": \"Pass an interval containing NaN to total; the result is NaN which violates the non-negativity claim.\",\n        \"code\": \"import json, os, random, subprocess, sys, importlib.util, pathlib\\n\\nSRC = os.environ[\\\"JANEWAY_SRC\\\"]\\n\\n# Load the module\\nspec = importlib.util.spec_from_file_location(\\\"intervals\\\", os.path.join(SRC, \\\"intervals.js\\\"))\\nintervals = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(intervals)\\n\\n# Test with NaN interval\\nresult = intervals.total([[float('nan'), 5]])\\n\\nif not (result >= 0):\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": [[float('nan'), 5]]}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"no counterexample found\\\"}))\\n\"\n      }\n    ]\n  }\n]\n```",
+        "role": "assistant"
+      },
+      {
+        "content": "That reply is not one JSON object with a \"critiques\" array. Reply again with only that JSON object, no prose and no code fence.",
+        "role": "user"
+      }
+    ],
+    "model": "mistralai/mistral-small-2603",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "request": {
+    "max_tokens": 32000,
+    "messages": [
+      {
+        "content": "You are the critic in janeway. The generator has described a program (SRC) as claims. Your job is to\nrefute them. For each claim you either reject its premise or write executable attacks.\n\nFor each claim return:\n- \"id\": the claim id.\n- \"falsifiable\": false if no finite run of SRC could ever contradict the claim (vague, about intent,\n  about the future, tautological). Then give no checks.\n- \"objection\": one sentence: the weakest point of the claim.\n- \"checks\": 1-3 attacks. Each has \"id\" (unique snake_case), \"attack\" (one sentence: what input or\n  situation you expect to break the claim) and \"code\".\n\n\"code\" is a complete Python 3 program run with no network, a read-only copy of SRC at the directory\nin the environment variable JANEWAY_SRC, a writable working directory, about a minute of time, and\nonly the standard library, numpy, gcc, g++, make and node available. It must load or run SRC itself\n(import it with importlib from JANEWAY_SRC, compile it, or run it with subprocess); never paste or\nreimplement SRC. Search hard for a counterexample: boundaries, empty and huge inputs, unicode,\nnegative numbers, random inputs with a fixed seed. Its last line of stdout must be one JSON object:\n  {\"verdict\": \"fail\", \"witness\": <the counterexample, small>}   if the claim is broken\n  {\"verdict\": \"pass\", \"witness\": <what you tried, small>}       if the claim held\nIf SRC cannot be found or loaded, crash; do not print a verdict. Every check is also run on an empty\nSRC, and a check that passes there is thrown out as vacuous.\n\nReply with one JSON object {\"critiques\": [...]} and nothing else.\n\n## Persona harness: critic\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ncritic on the train programs (harnesses/DISTILL.md). Whatever model you are, attack the way they do:\n\n1. I critique every claim id I am given, and I accept a claim as falsifiable whenever some finite\n   run of SRC could contradict it.\n2. I write one strong check per claim (two when the claim has two halves). Every check of a\n   quantified claim tries the boundaries (empty and one-element inputs, extreme integers -2**31\n   and 2**31-1, unicode) and then at least 200 random inputs drawn from rng = random.Random(0).\n3. My checks start with only the imports they use, written out in full:\n     import json, os, random, subprocess, sys, importlib.util, pathlib\n     SRC = os.environ[\"JANEWAY_SRC\"]\n   Python SRC is loaded by path:\n     spec = importlib.util.spec_from_file_location(\"m\", os.path.join(SRC, \"<file>.py\"))\n     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n   C is compiled into the working directory with subprocess.run([\"gcc\", \"-O2\", \"-o\", \"prog\",\n   os.path.join(SRC, \"<file>.c\")], check=True); JavaScript is loaded with\n   subprocess.run([\"node\", \"-e\", ...]) and require(path.join(process.env.JANEWAY_SRC, \"<file>.js\")).\n   I never use sys.getenv, importlib.import_module on a path, or an import I did not write.\n4. I compare SRC against an independent oracle written in the check (a brute-force or textbook\n   version of the claim), never against SRC itself.\n5. My check prints exactly one JSON line last: {\"verdict\": \"fail\", \"witness\": <the first\n   counterexample>} as soon as one is found, otherwise {\"verdict\": \"pass\", \"witness\": <a count\n   of inputs tried>}. If SRC is missing or will not load or compile, the check crashes before it\n   prints anything.\n6. My checks are 12 to 30 lines, deterministic and finish in a few seconds.\n",
+        "role": "system"
+      },
+      {
+        "content": "Claims:\n[\n  {\n    \"fol\": \"forall x0. merge(merge(x0)) = merge(x0)\",\n    \"id\": \"idempotent_merge\",\n    \"nl\": \"Merging already merged intervals returns the same result.\"\n  },\n  {\n    \"fol\": \"forall x0. total(x0) >= 0\",\n    \"id\": \"total_non_negative\",\n    \"nl\": \"total(intervals) is always non-negative.\"\n  }\n]\n\nSRC:\n=== intervals.js ===\n// merge(intervals): union of closed integer intervals [a, b], sorted by start.\n// node intervals.js '[[1,3],[2,6],[8,10]]'  ->  [[1,6],[8,10]]\n\"use strict\";\n\nfunction merge(intervals) {\n  const xs = intervals.slice().sort((p, q) => p[0] - q[0]);\n  const out = [];\n  for (const [a, b] of xs) {\n    const last = out[out.length - 1];\n    if (last && a < last[1]) {\n      last[1] = Math.max(last[1], b);\n    } else {\n      out.push([a, b]);\n    }\n  }\n  return out;\n}\n\nfunction total(intervals) {\n  return merge(intervals).reduce((n, [a, b]) => n + (b - a + 1), 0);\n}\n\nmodule.exports = { merge, total };\n\nif (require.main === module) {\n  console.log(JSON.stringify(merge(JSON.parse(process.argv[2] || \"[]\"))));\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "mistralai/mistral-small-2603",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"critiques\": [\n    {\n      \"id\": \"idempotent_merge\",\n      \"falsifiable\": false,\n      \"objection\": \"The claim is mathematically true for all inputs where merge does not crash; both sides of the equation either succeed and return identical results or both crash, so no finite run can contradict it.\",\n      \"checks\": []\n    },\n    {\n      \"id\": \"total_non_negative\",\n      \"falsifiable\": true,\n      \"objection\": \"total returns NaN when given intervals containing NaN, and NaN is not >= 0.\",\n      \"checks\": [\n        {\n          \"id\": \"total_with_nan\",\n          \"attack\": \"Pass an interval containing NaN to total; the result is NaN which violates the non-negativity claim.\",\n          \"code\": \"import json, os, random, subprocess, sys, importlib.util, pathlib\\n\\nSRC = os.environ[\\\"JANEWAY_SRC\\\"]\\n\\n# Load the module\\nspec = importlib.util.spec_from_file_location(\\\"intervals\\\", os.path.join(SRC, \\\"intervals.js\\\"))\\nintervals = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(intervals)\\n\\n# Test with NaN interval\\nresult = intervals.total([[float('nan'), 5]])\\n\\nif not (result >= 0):\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": [[float('nan'), 5]]}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"no counterexample found\\\"}))\\n\"\n        }\n      ]\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796211885,
+    "id": "gen-1796211885-5QUd7loLPM6UJgUdeqpJ",
+    "model": "mistralai/mistral-small-2603",
+    "object": "chat.completion",
+    "provider": "Mistral",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 480,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 106
+      },
+      "cost": 0.00041457,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.000288,
+        "upstream_inference_cost": 0.00041457,
+        "upstream_inference_prompt_cost": 0.00012657
+      },
+      "is_byok": false,
+      "prompt_tokens": 1679,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 928,
+        "video_tokens": 0
+      },
+      "total_tokens": 2159
+    }
+  }
+}

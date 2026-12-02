@@ -1,0 +1,50 @@
+{
+  "corroborated": [],
+  "ill_formed": [],
+  "inconclusive": [
+    {
+      "id": "encode_empty",
+      "nl": "Encoding an empty string produces an empty string."
+    },
+    {
+      "id": "decode_empty",
+      "nl": "Decoding an empty string produces an empty string."
+    },
+    {
+      "id": "roundtrip_no_digits",
+      "nl": "For any string containing no digit characters, decoding the encoding of that string returns the original string."
+    },
+    {
+      "id": "roundtrip_fails_with_digits",
+      "nl": "The encode-then-decode round-trip does not preserve strings that contain digit characters."
+    },
+    {
+      "id": "decode_trailing_digit_lost",
+      "nl": "Decoding a string that ends with a digit silently discards the final run because no non-digit character triggers its emission."
+    },
+    {
+      "id": "decode_leading_non_digit_throws",
+      "nl": "Decoding a non-empty string whose first character is not a digit raises a ValueError because int is called on an empty string."
+    },
+    {
+      "id": "encode_abc",
+      "nl": "Encoding a string of all-distinct characters produces a sequence of '1' followed by each character."
+    },
+    {
+      "id": "encode_output_wellformed",
+      "nl": "The output of encode is always a well-formed RLE string consisting of one or more digits followed by exactly one non-digit character, repeated."
+    },
+    {
+      "id": "multi_digit_decode",
+      "nl": "Decode correctly handles multi-digit run lengths, expanding '10a' to ten copies of 'a'."
+    },
+    {
+      "id": "encode_not_idempotent",
+      "nl": "Applying encode twice to a string yields a different result than applying it once, because the digits in the first encoding are themselves re-encoded."
+    }
+  ],
+  "refuted": [],
+  "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
+  "summary": "No claims were corroborated by the critic's attacks. All ten claims remained inconclusive: the critic found no counterexamples but raised objections on several (e.g., the well-formedness claim is undermined when the input itself contains digit characters, and the round-trip claim's definition of 'digit' is ambiguous for unicode). Since no claim survived as corroborated, no assertions can be made about the program's behavior based on this round of verification.",
+  "unfalsifiable": []
+}

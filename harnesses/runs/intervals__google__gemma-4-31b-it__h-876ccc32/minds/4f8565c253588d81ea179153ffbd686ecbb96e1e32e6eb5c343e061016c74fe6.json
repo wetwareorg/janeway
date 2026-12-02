@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== intervals.js ===\n// merge(intervals): union of closed integer intervals [a, b], sorted by start.\n// node intervals.js '[[1,3],[2,6],[8,10]]'  ->  [[1,6],[8,10]]\n\"use strict\";\n\nfunction merge(intervals) {\n  const xs = intervals.slice().sort((p, q) => p[0] - q[0]);\n  const out = [];\n  for (const [a, b] of xs) {\n    const last = out[out.length - 1];\n    if (last && a < last[1]) {\n      last[1] = Math.max(last[1], b);\n    } else {\n      out.push([a, b]);\n    }\n  }\n  return out;\n}\n\nfunction total(intervals) {\n  return merge(intervals).reduce((n, [a, b]) => n + (b - a + 1), 0);\n}\n\nmodule.exports = { merge, total };\n\nif (require.main === module) {\n  console.log(JSON.stringify(merge(JSON.parse(process.argv[2] || \"[]\"))));\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"The program provides two functions, `merge` and `total`, to handle collections of closed integer intervals. `merge` sorts intervals by their start value and merges those that strictly overlap (where the start of the next interval is strictly less than the end of the previous one), but it does not merge intervals that only touch at the boundary. `total` calculates the sum of the lengths of these merged intervals. The program also includes a command-line interface that accepts a JSON array of intervals and prints the result of the `merge` function.\",\n  \"claims\": [\n    {\n      \"id\": \"merge_empty\",\n      \"nl\": \"Merging an empty list of intervals returns an empty list.\",\n      \"fol\": \"forall i. (len(i) = 0 -> merge(i) = [])\"\n    },\n    {\n      \"id\": \"total_empty\",\n      \"nl\": \"The total length of an empty list of intervals is 0.\",\n      \"fol\": \"forall i. (len(i) = 0 -> total(i) = 0)\"\n    },\n    {\n      \"id\": \"merge_single\",\n      \"nl\": \"Merging a single interval returns the interval itself.\",\n      \"fol\": \"forall i. (len(i) = 1 -> merge(i) = i)\"\n    },\n    {\n      \"id\": \"merge_overlap\",\n      \"nl\": \"Intervals that strictly overlap are merged into one.\",\n      \"fol\": \"forall i. (i = [[1, 4], [3, 6]] -> merge(i) = [[1, 6]])\"\n    },\n    {\n      \"id\": \"merge_touching_weakness\",\n      \"nl\": \"Intervals that touch at the boundary are not merged, which is a weakness relative to the union of closed intervals.\",\n      \"fol\": \"forall i. (i = [[1, 3], [3, 6]] -> merge(i) = [[1, 3], [3, 6]])\"\n    },\n    {\n      \"id\": \"merge_nested\",\n      \"nl\": \"Nested intervals are merged into the larger encompassing interval.\",\n      \"fol\": \"forall i. (i = [[1, 10], [2, 5]] -> merge(i) = [[1, 10]])\"\n    },\n    {\n      \"id\": \"merge_unsorted\",\n      \"nl\": \"Intervals are sorted by their start value before merging.\",\n      \"fol\": \"forall i. (i = [[8, 10], [1, 3]] -> merge(i) = [[1, 3], [8, 10]])\"\n    },\n    {\n      \"id\": \"total_touching_weakness\",\n      \"nl\": \"The total length of touching intervals is calculated as the sum of their individual lengths because they are not merged.\",\n      \"fol\": \"forall i. (i = [[1, 3], [3, 6]] -> total(i) = 7)\"\n    },\n    {\n      \"id\": \"total_overlap\",\n      \"nl\": \"The total length of overlapping intervals is calculated after they are merged.\",\n      \"fol\": \"forall i. (i = [[1, 3], [2, 6]] -> total(i) = 6)\"\n    },\n    {\n      \"id\": \"cli_success\",\n      \"nl\": \"The command-line interface correctly merges and prints the provided JSON intervals.\",\n      \"fol\": \"forall i. (i = \\\"[[1,3],[2,6],[8,10]]\\\" -> stdout(i) = \\\"[[1,6],[8,10]]\\\")\"\n    },\n    {\n      \"id\": \"cli_error\",\n      \"nl\": \"Providing invalid JSON to the command-line interface results in an exit status of 1.\",\n      \"fol\": \"exit_status(\\\"invalid\\\") = 1\"\n    },\n    {\n      \"id\": \"merge_malformed_weakness\",\n      \"nl\": \"The merge function accepts intervals that are not pairs, resulting in undefined values in the output.\",\n      \"fol\": \"merge([[1]]) = [[1, undefined]]\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796211787,
+    "id": "gen-1796211787-gsqmgTVWwekUyiXm4Txr",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "NextBit",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.33.0-544879a2",
+    "usage": {
+      "completion_tokens": 9174,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 8204
+      },
+      "cost": 0.003256035,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00311916,
+        "upstream_inference_cost": 0.003256035,
+        "upstream_inference_prompt_cost": 0.000136875
+      },
+      "is_byok": false,
+      "prompt_tokens": 1095,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 10269
+    }
+  }
+}

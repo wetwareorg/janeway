@@ -1,0 +1,79 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 2,
+      "fol": "encode(\"aaab\") = \"3a1b\"",
+      "id": "encode_basic_example",
+      "nl": "Encoding the string \"aaab\" produces \"3a1b\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"3a1b\") = \"aaab\"",
+      "id": "decode_basic_example",
+      "nl": "Decoding the string \"3a1b\" produces \"aaab\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "encode(\"\") = \"\"",
+      "id": "encode_empty",
+      "nl": "Encoding the empty string returns the empty string."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"\") = \"\"",
+      "id": "decode_empty",
+      "nl": "Decoding the empty string returns the empty string."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. (~contains_digit(x0) -> decode(encode(x0)) = x0)",
+      "id": "roundtrip_no_digits",
+      "nl": "For any string containing no digit characters, decoding the encoding of that string returns the original string."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "encode(\"a1\") = \"1a11\" & decode(\"1a11\") = \"a\"",
+      "id": "roundtrip_fails_with_digit",
+      "nl": "Encoding \"a1\" and then decoding the result does not yield the original string \"a1\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"0a\") = \"\"",
+      "id": "decode_zero_count",
+      "nl": "Decoding \"0a\" produces the empty string because zero repetitions of 'a' is nothing."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. (len(x0) = 1 -> encode(x0) = concat(\"1\", x0))",
+      "id": "encode_single_char",
+      "nl": "Encoding any single-character string always produces \"1\" followed by that character."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout_cli(\"encode\", \"aaab\") = \"3a1b\"",
+      "id": "cli_encode_stdout",
+      "nl": "Running the CLI with mode \"encode\" and stdin \"aaab\" writes \"3a1b\" to stdout."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"10a\") = \"aaaaaaaaaa\"",
+      "id": "decode_multi_digit_count",
+      "nl": "Decoding \"10a\" produces ten copies of the character 'a'."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [
+    {
+      "id": "decode_crash_non_digit_start",
+      "nl": "Running the CLI in decode mode on any input whose first character is not a digit causes a non-zero exit (ValueError from int of empty string)."
+    },
+    {
+      "id": "roundtrip_always_fails_with_digit",
+      "nl": "For any non-empty string that contains at least one digit character, the round-trip decode(encode(s)) does not equal s."
+    }
+  ],
+  "refuted": [],
+  "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
+  "summary": "rle.py is a run-length encoding/decoding utility. encode(s) compresses consecutive identical characters into a count followed by the character, and decode(s) reverses this by reading digit sequences as counts and the following non-digit character as the repeated character. For any string containing no digit characters, the round-trip decode(encode(s)) returns the original string. However, encoding a string that contains digits does not round-trip correctly: for example, encode(\"a1\") produces \"1a11\" but decoding that yields only \"a\", losing the trailing digit. The CLI in encode mode with stdin \"aaab\" writes \"3a1b\" to stdout. Decoding handles multi-digit counts (e.g. \"10a\" gives ten a's) and zero counts (e.g. \"0a\" gives the empty string). Two further claims—that decode crashes on any input starting with a non-digit, and that every string containing a digit fails to round-trip—were not fully verified by the critic and are therefore not asserted here.",
+  "unfalsifiable": []
+}

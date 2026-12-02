@@ -1,0 +1,74 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== median.c ===\n/* median: read whitespace-separated integers from stdin and print their median.\n   Build: cc -O2 -o median median.c */\n#include <stdio.h>\n#include <stdlib.h>\n\nstatic int cmp(const void *a, const void *b) {\n    int x = *(const int *)a, y = *(const int *)b;\n    return x - y;\n}\n\nint main(void) {\n    int cap = 16, n = 0, v;\n    int *xs = malloc(cap * sizeof *xs);\n    while (scanf(\"%d\", &v) == 1) {\n        if (n == cap) xs = realloc(xs, (cap *= 2) * sizeof *xs);\n        xs[n++] = v;\n    }\n    if (n == 0) {\n        fprintf(stderr, \"median: no input\\n\");\n        return 1;\n    }\n    qsort(xs, n, sizeof *xs, cmp);\n    if (n % 2) printf(\"%d\\n\", xs[n / 2]);\n    else printf(\"%d\\n\", (xs[n / 2 - 1] + xs[n / 2]) / 2);\n    free(xs);\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemini-4-carbon",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"SRC is a C command-line utility that reads whitespace-separated signed decimal integers from standard input into a dynamically resized array until EOF or the first non-integer token, sorts them using qsort with a subtraction-based comparator, and prints the middle element (or the truncated-toward-zero integer average of the two middle elements) to stdout. Because it uses unchecked 32-bit signed arithmetic for array capacity, comparison (`x - y`), and averaging (`(a + b) / 2`), and relies on `scanf(\\\"%d\\\")` without overflow validation, inputs near `INT_MIN` or `INT_MAX` or exceeding `INT_MAX` elements can trigger signed integer overflow and produce misordered results or incorrect averages.\",\n  \"claims\": [\n    {\n      \"id\": \"empty_or_non_integer_start_exits_1\",\n      \"nl\": \"If standard input is empty or begins (after optional whitespace) with a token that `scanf(\\\"%d\\\")` cannot parse as an integer, the program writes \\\"median: no input\\\\n\\\" to stderr, writes nothing to stdout, and exits with status 1.\",\n      \"fol\": \"forall s. (parsed_int_count(s) = 0 -> (exit_code(s) = 1 & stderr_of(s) = \\\"median: no input\\\\n\\\" & stdout_of(s) = \\\"\\\"))\"\n    },\n    {\n      \"id\": \"stops_at_first_non_integer_token\",\n      \"nl\": \"Reading stops at the first token that cannot be parsed by `scanf(\\\"%d\\\")`, and if at least one integer was already read, the program ignores the remainder of stdin and exits with status 0.\",\n      \"fol\": \"forall p, s. (valid_int_prefix(p) & parsed_int_count(p) >= 1 & starts_with_non_int(s) -> (stdout_of(concat(p, s)) = stdout_of(p) & exit_code(concat(p, s)) = 0))\"\n    },\n    {\n      \"id\": \"success_exit_and_empty_stderr\",\n      \"nl\": \"For any input containing a positive, bounded number of well-formed small integers, the program exits with status 0 and writes nothing to stderr.\",\n      \"fol\": \"forall s. (safe_small_int_input(s) & parsed_int_count(s) >= 1 -> (exit_code(s) = 0 & stderr_of(s) = \\\"\\\"))\"\n    },\n    {\n      \"id\": \"odd_count_small_ints_exact_median\",\n      \"nl\": \"When given an odd number of integers whose pairwise differences do not overflow signed `int` (for example, values strictly between -1000000000 and 1000000000), the program prints the middle element of the ascendingly sorted sequence followed by a newline.\",\n      \"fol\": \"forall s. (safe_small_int_input(s) & is_odd(parsed_int_count(s)) -> output_int(s) = sorted_at(s, div_trunc(parsed_int_count(s), 2)))\"\n    },\n    {\n      \"id\": \"even_count_truncates_toward_zero\",\n      \"nl\": \"When given an even number of safe-range integers whose two middle elements have an odd sum, the printed result is their sum divided by 2 using C integer division (truncated toward zero, so -1 and 0 yield 0, while -3 and 0 yield -1).\",\n      \"fol\": \"forall s. (safe_small_int_input(s) & parsed_int_count(s) >= 2 & is_even(parsed_int_count(s)) -> output_int(s) = div_trunc(sorted_at(s, div_trunc(parsed_int_count(s), 2) - 1) + sorted_at(s, div_trunc(parsed_int_count(s), 2)), 2))\"\n    },\n    {\n      \"id\": \"permutation_invariance_safe_range\",\n      \"nl\": \"For any finite list of integers in [-1000000000, 1000000000], permuting the order of the input integers does not change stdout, stderr, or the exit code.\",\n      \"fol\": \"forall s1, s2. (safe_small_int_input(s1) & is_permutation(s1, s2) -> (stdout_of(s1) = stdout_of(s2) & stderr_of(s1) = stderr_of(s2) & exit_code(s1) = exit_code(s2)))\"\n    },\n    {\n      \"id\": \"whitespace_invariance\",\n      \"nl\": \"Leading, trailing, and arbitrary runs of ASCII whitespace characters (spaces, tabs, newlines, carriage returns, form feeds, vertical tabs) between integers do not affect the program's output.\",\n      \"fol\": \"forall s1, s2. (same_whitespace_separated_tokens(s1, s2) -> (stdout_of(s1) = stdout_of(s2) & stderr_of(s1) = stderr_of(s2) & exit_code(s1) = exit_code(s2)))\"\n    },\n    {\n      \"id\": \"dynamic_growth_beyond_initial_capacity\",\n      \"nl\": \"The program dynamically doubles its initial 16-element buffer via `realloc`, accurately computing the median for inputs with more than 16 safe-range integers (such as 17 or 1000 elements).\",\n      \"fol\": \"forall s. (safe_small_int_input(s) & parsed_int_count(s) > 16 & is_odd(parsed_int_count(s)) -> (exit_code(s) = 0 & output_int(s) = sorted_at(s, div_trunc(parsed_int_count(s), 2))))\"\n    },\n    {\n      \"id\": \"single_int_identity\",\n      \"nl\": \"When stdin contains a single signed 32-bit integer within `[-2147483648, 2147483647]`, the program prints that exact integer followed by a newline and exits with status 0.\",\n      \"fol\": \"forall x. ((-2147483648 <= x & x <= 2147483647) -> (output_int(int_to_str(x)) = x & exit_code(int_to_str(x)) = 0))\"\n    },\n    {\n      \"id\": \"even_middle_sum_overflow_defect\",\n      \"nl\": \"Because even-length medians are computed as `(xs[n / 2 - 1] + xs[n / 2]) / 2` in signed `int`, two middle values whose sum exceeds `INT_MAX` or is below `INT_MIN` (such as `2000000000 2000000000`) overflow signed addition instead of producing the mathematical average.\",\n      \"fol\": \"exists s. (parsed_int_count(s) = 2 & all_in_int32(s) & output_int(s) != math_div_trunc(first_int(s) + second_int(s), 2))\"\n    },\n    {\n      \"id\": \"comparator_subtraction_overflow_defect\",\n      \"nl\": \"The `qsort` comparator computes `x - y` in signed `int`, which overflows when `x - y` falls outside `[INT_MIN, INT_MAX]` (for instance, comparing `-2000000000` and `2000000000`), reversing the comparison sign on two's-complement targets and potentially outputting a non-median element.\",\n      \"fol\": \"exists x, y. ((-2147483648 <= x & x < y & y <= 2147483647) & cmp_sign(x, y) > 0)\"\n    }\n  ]\n}",
+          "reasoning_details": [
+            {
+              "data": "AY89a18SpIUGvR6LNkULrb/DCjW5LulSfuQxe71b0+b1ZTaXJy4rnJhWtvzlYZdd/FtNwYL4loOYmXBvTrzJSf0hHmi5XjmY87Q2+EUHvgEPn4a5GFCfa2f8BiZvxsMPwGWxvejqRIVOlK+fzNOxYRjM/t0dqkicAWNXLSQ26Q+xwbE=.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWNhcmJvbi0yMDI2MTExMHxnb29nbGUtdmVydGV4L2dsb2JhbCJ9",
+              "format": "google-gemini-v1",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "STOP"
+      }
+    ],
+    "created": 1796209431,
+    "id": "gen-1796209431-gTULIXR8S3W06EF7L0Ad",
+    "model": "google/gemini-4-carbon",
+    "object": "chat.completion",
+    "provider": "Google",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1896,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.040608,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.03792,
+        "upstream_inference_cost": 0.040608,
+        "upstream_inference_prompt_cost": 0.002688
+      },
+      "is_byok": false,
+      "prompt_tokens": 672,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2568
+    }
+  }
+}

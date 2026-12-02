@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nThe program provides a greedy word-wrapping utility that splits a string into lines of at most a specified width. It collapses all internal whitespace into single spaces and does not split individual words that exceed the width limit. The utility is available as a Python module with `wrap` and `fill` functions, and as a command-line tool that reads from stdin and accepts an optional width argument.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"core_wrap\",\n    \"nl\": \"The wrap function splits text into lines such that each line is at most the specified width, unless a single word exceeds that width.\",\n    \"objection\": \"The claim is a correct description of the greedy wrapping logic.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"fill_definition\",\n    \"nl\": \"The fill function returns the wrapped lines joined by newline characters.\",\n    \"objection\": \"The claim is a direct reflection of the function's implementation.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_input\",\n    \"nl\": \"Empty input text results in an empty list of lines and an empty fill string for any positive width.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"long_word_behavior\",\n    \"nl\": \"Words longer than the width are not split and will occupy their own line, exceeding the width limit.\",\n    \"objection\": \"The FOL is weakly quantified (exists x2), making it almost trivially true.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"whitespace_collapsing\",\n    \"nl\": \"All sequences of whitespace are collapsed into single spaces in the output.\",\n    \"objection\": \"The claim is a specific instance of the behavior of text.split().\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Use x1 = 0 and x0 = \\\"\\\", which satisfies len(x0) <= x1 but causes wrap() to crash.\",\n        \"check\": \"exact_width_fit__check_exact_width_fit\",\n        \"witness\": \"width must be positive\"\n      }\n    ],\n    \"id\": \"exact_width_fit\",\n    \"nl\": \"If the total length of the text is within the width limit, it results in at most one line.\",\n    \"objection\": \"The claim does not constrain x1 >= 1, but wrap() raises ValueError for width < 1.\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"word_count_limit\",\n    \"nl\": \"The number of lines produced is always less than or equal to the number of words in the input.\",\n    \"objection\": \"The claim is a fundamental property of the greedy wrapping algorithm.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_default_width\",\n    \"nl\": \"The command-line interface defaults to a width of 70 characters if no argument is provided.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_custom_width\",\n    \"nl\": \"The command-line interface accepts a width argument to control wrapping.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_invalid_width_type\",\n    \"nl\": \"Providing a non-integer width argument causes the program to exit with a non-zero status.\",\n    \"objection\": \"The claim is correct as int() raises ValueError for non-numeric strings.\",\n    \"status\": \"inconclusive\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_invalid_width_value\",\n    \"nl\": \"Providing a width less than 1 causes the program to exit with a non-zero status.\",\n    \"objection\": \"The claim is correct as wrap() explicitly raises ValueError for width < 1.\",\n    \"status\": \"inconclusive\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"whitespace_insensitivity\",\n    \"nl\": \"The output is identical regardless of the amount of trailing whitespace in the input.\",\n    \"objection\": \"The claim is correct because text.split() ignores trailing whitespace.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"core_wrap\",\"fill_definition\",\"long_word_behavior\",\"whitespace_collapsing\",\"word_count_limit\",\"whitespace_insensitivity\"].",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"The program provides a greedy word-wrapping utility where the wrap function splits text into lines of at most a specified width, although words exceeding this width are not split and occupy their own line. The fill function returns these wrapped lines joined by newline characters. The utility collapses all internal whitespace sequences into single spaces and is insensitive to trailing whitespace in the input. The number of lines produced is always less than or equal to the number of words in the input. The claim that the program handles all inputs within the width limit was refuted because the program crashes if the width is less than 1.\",\n  \"claims\": [\n    {\n      \"id\": \"core_wrap\",\n      \"nl\": \"The wrap function splits text into lines such that each line is at most the specified width, unless a single word exceeds that width.\"\n    },\n    {\n      \"id\": \"fill_definition\",\n      \"nl\": \"The fill function returns the wrapped lines joined by newline characters.\"\n    },\n    {\n      \"id\": \"long_word_behavior\",\n      \"nl\": \"Words longer than the width are not split and will occupy their own line, exceeding the width limit.\"\n    },\n    {\n      \"id\": \"whitespace_collapsing\",\n      \"nl\": \"All sequences of whitespace are collapsed into single spaces in the output.\"\n    },\n    {\n      \"id\": \"word_count_limit\",\n      \"nl\": \"The number of lines produced is always less than or equal to the number of words in the input.\"\n    },\n    {\n      \"id\": \"whitespace_insensitivity\",\n      \"nl\": \"The output is identical regardless of the amount of trailing whitespace in the input.\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796212094,
+    "id": "gen-1796212094-QYnCaQPtVbivVfGd016h",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "NextBit",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.33.0-544879a2",
+    "usage": {
+      "completion_tokens": 1052,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 665
+      },
+      "cost": 0.00060518,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00035768,
+        "upstream_inference_cost": 0.00060518,
+        "upstream_inference_prompt_cost": 0.0002475
+      },
+      "is_byok": false,
+      "prompt_tokens": 1980,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 3032
+    }
+  }
+}

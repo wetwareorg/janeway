@@ -1,0 +1,74 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== rle.py ===\n\"\"\"Run-length encoding: \"aaab\" -> \"3a1b\".\"\"\"\n\n\ndef encode(s: str) -> str:\n    out = []\n    i = 0\n    while i < len(s):\n        j = i\n        while j < len(s) and s[j] == s[i]:\n            j += 1\n        out.append(f\"{j - i}{s[i]}\")\n        i = j\n    return \"\".join(out)\n\n\ndef decode(s: str) -> str:\n    out = []\n    n = \"\"\n    for ch in s:\n        if ch.isdigit():\n            n += ch\n        else:\n            out.append(ch * int(n))\n            n = \"\"\n    return \"\".join(out)\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    mode, text = sys.argv[1], sys.stdin.read()\n    sys.stdout.write(encode(text) if mode == \"encode\" else decode(text))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemini-4-carbon",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"rle.py implements a naive run-length encoder and decoder for strings, along with a CLI entrypoint that reads from stdin and writes to stdout. The `encode` function converts consecutive runs of identical characters into an ASCII count followed by the character (e.g., \\\"aaab\\\" -> \\\"3a1b\\\"). The `decode` function iterates through characters, accumulating characters for which `str.isdigit()` is true (including non-ASCII Unicode digits) into a count string, and multiplying the next non-digit character by `int(count)`. Because digits are unescaped, `decode(encode(s))` fails to round-trip strings containing characters where `isdigit()` is true: digit characters in encoded output merge with run counts (causing corrupted output or trailing digits to be silently dropped), and non-ASCII Unicode digits not accepted by `int()` (like superscripts) or non-digit characters without a preceding ASCII/decimal digit raise `ValueError`.\",\n  \"claims\": [\n    {\n      \"id\": \"empty_string_roundtrip\",\n      \"nl\": \"Both encode and decode map the empty string to the empty string.\",\n      \"fol\": \"encode(\\\"\\\") = \\\"\\\" & decode(\\\"\\\") = \\\"\\\"\"\n    },\n    {\n      \"id\": \"roundtrip_for_nondigits\",\n      \"nl\": \"For any string containing no characters that satisfy str.isdigit(), decoding its encoding returns the original string.\",\n      \"fol\": \"forall s. (forall c. (in_str(c, s) -> ~isdigit(c))) -> decode(encode(s)) = s\"\n    },\n    {\n      \"id\": \"encode_single_run\",\n      \"nl\": \"Encoding a non-empty string consisting of a single character repeated k times produces the decimal string of k followed by that character.\",\n      \"fol\": \"forall c, k. (len(c) = 1 & k >= 1) -> encode(repeat(c, k)) = concat(str(k), c)\"\n    },\n    {\n      \"id\": \"encode_disjoint_concat\",\n      \"nl\": \"If string a is non-empty, string b is non-empty, and the last character of a differs from the first character of b, then encode(a + b) equals encode(a) + encode(b).\",\n      \"fol\": \"forall a, b. (len(a) > 0 & len(b) > 0 & last_char(a) != first_char(b)) -> encode(concat(a, b)) = concat(encode(a), encode(b))\"\n    },\n    {\n      \"id\": \"decode_raises_without_preceding_digit\",\n      \"nl\": \"Decoding a string that starts with a non-digit character or has two consecutive non-digit characters raises a ValueError.\",\n      \"fol\": \"forall s. ((len(s) > 0 & ~isdigit(char_at(s, 0))) | (exists i. (i >= 0 & i + 1 < len(s) & ~isdigit(char_at(s, i)) & ~isdigit(char_at(s, i + 1))))) -> raises_value_error_decode(s)\"\n    },\n    {\n      \"id\": \"decode_drops_trailing_digits\",\n      \"nl\": \"Decoding a string consisting solely of digit characters silently ignores them and returns the empty string without raising an error.\",\n      \"fol\": \"forall s. (forall c. (in_str(c, s) -> isdigit(c))) -> decode(s) = \\\"\\\"\"\n    },\n    {\n      \"id\": \"roundtrip_fails_on_only_digits\",\n      \"nl\": \"Encoding any non-empty string composed exclusively of digit characters produces a string of only digits, which decodes to the empty string rather than the original string.\",\n      \"fol\": \"forall s. (len(s) > 0 & (forall c. (in_str(c, s) -> isdigit(c)))) -> decode(encode(s)) = \\\"\\\"\"\n    },\n    {\n      \"id\": \"decode_zero_count\",\n      \"nl\": \"Decoding a zero count followed by a non-digit character produces the empty string.\",\n      \"fol\": \"forall c. (len(c) = 1 & ~isdigit(c)) -> decode(concat(\\\"0\\\", c)) = \\\"\\\"\"\n    },\n    {\n      \"id\": \"unicode_superscript_digit_bug\",\n      \"nl\": \"Decoding the encoding of a non-decimal digit character (such as superscript two '²', where str.isdigit() is true but int() fails) followed by a non-digit character raises ValueError.\",\n      \"fol\": \"forall d, c. (len(d) = 1 & isdigit(d) & ~isdecimal(d) & len(c) = 1 & ~isdigit(c)) -> raises_value_error_decode(encode(concat(d, c)))\"\n    },\n    {\n      \"id\": \"encode_never_raises_on_str\",\n      \"nl\": \"For any valid Python string s, encode(s) returns a string without raising an exception, and encode(s) is empty if and only if s is empty.\",\n      \"fol\": \"forall s. is_str(s) -> (is_str(encode(s)) & (encode(s) = \\\"\\\" <-> s = \\\"\\\"))\"\n    }\n  ]\n}",
+          "reasoning_details": [
+            {
+              "data": "AY89a1/gHfnV2bIJrFwFSFYHHmmYQQQJRfM4xgN+4C9jECneuqjoDn+/i6YXRoIrZ/url19DVvRr3+jjsXUuZ8waoze63+2PyHxFWK4D0glFAAei23nGJhgC62WsjN4bHRPx0suKJ/pKwNYr9RV9CzRzw0rxXrp4XCDkP6vQ3aIsXnc=.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWNhcmJvbi0yMDI2MTExMHxnb29nbGUtdmVydGV4L2dsb2JhbCJ9",
+              "format": "google-gemini-v1",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "STOP"
+      }
+    ],
+    "created": 1796209433,
+    "id": "gen-1796209433-29Qd4tvG9w0b3p8vl6BH",
+    "model": "google/gemini-4-carbon",
+    "object": "chat.completion",
+    "provider": "Google",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1228,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.026992,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.02456,
+        "upstream_inference_cost": 0.026992,
+        "upstream_inference_prompt_cost": 0.002432
+      },
+      "is_byok": false,
+      "prompt_tokens": 608,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 1836
+    }
+  }
+}

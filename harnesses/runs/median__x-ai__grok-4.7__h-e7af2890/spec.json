@@ -1,0 +1,82 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 5,
+      "fol": "forall x0. (no_integers(x0) -> exit_status(x0) = 1)",
+      "id": "no_ints_exit",
+      "nl": "If stdin yields no integer, the process exits with status 1."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "forall x0. (no_integers(x0) -> stderr(x0) = \"median: no input\\n\")",
+      "id": "no_ints_stderr",
+      "nl": "If stdin yields no integer, stderr is exactly the line median: no input."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. (exit_status(x0) = 1 -> stdout(x0) = \"\")",
+      "id": "exit1_empty_stdout",
+      "nl": "A status-1 run writes nothing to stdout."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. (exit_status(x0) = 1 <-> stderr(x0) = \"median: no input\\n\")",
+      "id": "exit1_iff_message",
+      "nl": "Status 1 occurs exactly when stderr is the no-input message."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "stdout(\"9 1 5\") = \"5\\n\" & exit_status(\"9 1 5\") = 0",
+      "id": "odd_middle_sorted",
+      "nl": "The values 9, 1 and 5 print 5, the middle value after sorting rather than the middle input position."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "stdout(\"1 3 2\") = \"2\\n\" & exit_status(\"1 3 2\") = 0",
+      "id": "example_one_three_two",
+      "nl": "The input 1 3 2 prints 2 and exits 0."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"1 2\") = \"1\\n\"",
+      "id": "even_trunc_toward_zero",
+      "nl": "The even-count median of 1 and 2 is the truncating quotient 1, not 2 or a fraction."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"-3 -1\") = \"-2\\n\"",
+      "id": "neg_even_toward_zero",
+      "nl": "The even-count median of -3 and -1 is -2 because the sum is divided toward zero."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"1 4\") = \"2\\n\"",
+      "id": "even_not_an_element",
+      "nl": "The even-count median of 1 and 4 is 2, which is not one of the inputs."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "stdout(\"1 2 foo 3\") = \"1\\n\" & exit_status(\"1 2 foo 3\") = 0",
+      "id": "stops_at_non_integer",
+      "nl": "After scanf fails, later tokens are ignored, so 1 2 foo 3 is treated as only 1 and 2."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "stderr(\" \\t\\n\") = \"median: no input\\n\" & exit_status(\" \\t\\n\") = 1",
+      "id": "whitespace_is_no_input",
+      "nl": "Whitespace alone is no input: stderr gets the no-input line and the status is 1."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "stdout(\"1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1\") = \"1\\n\" & exit_status(\"1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1\") = 0",
+      "id": "grows_past_initial_cap",
+      "nl": "Seventeen ones still print 1, so the array grows past its initial capacity of 16."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4",
+  "summary": "All twelve claims survived with no counterexamples, so nothing was refuted. With no integer on stdin (including whitespace only) the process writes exactly the line median: no input to stderr, writes nothing to stdout, and exits 1; status 1 occurs exactly when that stderr line is produced. Otherwise it exits 0. Inputs 9 1 5 and 1 3 2 print the sorted middle values 5 and 2. Even counts print the integer quotient of the two middle values: 1 and 2 yield 1, -3 and -1 yield -2, and 1 and 4 yield 2, which is not an input. After the first non-integer token later tokens are ignored, so 1 2 foo 3 is treated as 1 and 2. Seventeen ones still print 1.",
+  "unfalsifiable": []
+}

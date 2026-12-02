@@ -69,9 +69,13 @@ canonical text, reads it with the compiled Bend model and requires the Bend prin
 same text back.
 
 ```sh
+sh bend/install.sh                              # the release in bend/bend.pin, sha256-checked
 (cd bend && bend PROOF.bend --verdict)          # needs Lean v4.34.0
-bend bend/fol.bend -o /tmp/fol.mjs && node bend/link.mjs /tmp/fol.mjs runs/*/
+bend bend/fol.bend -o /tmp/fol.mjs && node bend/link.mjs /tmp/fol.mjs runs/*/ harnesses/runs/*/
 ```
+
+CI proves with the pinned release. Each week `bend-release.yml` reads the latest release from
+bend-lang.com, proves and links under it, and opens an issue with the new pin and the result.
 
 ## Sandboxes and minds
 
@@ -81,6 +85,11 @@ bend bend/fol.bend -o /tmp/fol.mjs && node bend/link.mjs /tmp/fol.mjs runs/*/
 - `--sandbox local` runs checks on the host with no isolation. Use it only for reviewed checks.
 - Generator `~x-ai/grok-latest`, critic `~google/gemini-pro-latest` (change with `--generator`,
   `--critic`). Each is pinned by the hash of its model, parameters and charter.
+- Any OpenAI-compatible endpoint: `--api-base http://localhost:8000/v1` with `--api-key-env VAR`
+  (no key is sent if `VAR` is unset). A reply without the expected JSON gets one repair turn.
+- Model-agnostic by default: both charters wear the persona harnesses in `harnesses/`, distilled
+  from a frontier-model panel (see `harnesses/DISTILL.md`). `--harness DIR` swaps them,
+  `--harness none` runs the bare charters.
 - `janeway run runs/x/src --out OUT --minds runs/x/minds --charters runs/x --replay` reruns a
   pipeline from its frozen SRC, archived charters and stored model calls, with no model access.
   CI does this for every run in `runs/` in fresh sandboxes and requires the same `spec.json`.

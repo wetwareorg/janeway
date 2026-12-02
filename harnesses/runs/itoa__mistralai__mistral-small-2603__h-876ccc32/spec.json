@@ -1,0 +1,95 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. (forall x1. ((x1 >= 2 & x1 <= 36) -> len(itoa_base(x0, x1)) <= 33))",
+      "id": "core_buffer_limit",
+      "nl": "The program never outputs a string longer than 33 characters for any valid base and integer."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. ((x0 >= 2 & x0 <= 36) -> itoa_base(0, x0) = \"0\")",
+      "id": "zero_conversion",
+      "nl": "Converting zero yields the string '0' in any valid base."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. (forall x1. (((x1 >= 2 & x1 <= 36) & x0 < 0) -> (exists x2. itoa_base(x0, x1) = concat(\"-\", x2))))",
+      "id": "negative_prefix",
+      "nl": "Negative numbers are prefixed with a minus sign."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "itoa_base(255, 16) = \"ff\"",
+      "id": "example_255_16",
+      "nl": "Converting 255 to base 16 yields 'ff'."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "itoa_base(-42, 10) = \"-42\"",
+      "id": "example_neg42_10",
+      "nl": "Converting -42 to base 10 yields '-42'."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "itoa_base(2147483647, 10) = \"2147483647\"",
+      "id": "int_max_base10",
+      "nl": "Converting INT_MAX (2147483647) to base 10 yields '2147483647'."
+    }
+  ],
+  "ill_formed": [
+    {
+      "error": "expected a formula at token 3",
+      "fol": "forall b. (b < 2 -> exit_status() = 2 & stderr() = \"itoa: base must be 2..36\\n\")",
+      "id": "base_too_low",
+      "nl": "When the base is less than 2, the program exits with status 2 and prints the base error message."
+    },
+    {
+      "error": "expected a formula at token 3",
+      "fol": "forall b. (b > 36 -> exit_status() = 2 & stderr() = \"itoa: base must be 2..36\\n\")",
+      "id": "base_too_high",
+      "nl": "When the base is greater than 36, the program exits with status 2 and prints the base error message."
+    },
+    {
+      "error": "expected a formula at token 0",
+      "fol": "(argc < 3 -> exit_status() = 2 & stderr() = \"usage: itoa BASE N...\\n\")",
+      "id": "insufficient_args",
+      "nl": "When fewer than 3 arguments are provided, the program exits with status 2 and prints the usage message."
+    },
+    {
+      "error": "unexpected character '-'",
+      "fol": "exists n, b. ((b >= 2 & b <= 36) & (n < 0 -> -n >= pow(2, 31)) & (n >= 0 -> n >= pow(2, 31)) & len(itoa_base(n, b)) <= 33)",
+      "id": "no_overflow_check",
+      "nl": "The program does not check whether the input number can be represented in the chosen base without truncation."
+    }
+  ],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Run the program with INT_MIN in base 2 and compare the output to the claimed string; undefined overflow likely yields a different result.",
+          "check": "int_min_base2__int_min_base2_overflow",
+          "witness": {
+            "actual": "-0",
+            "base": 2,
+            "expected": "-10000000000000000000000000000000",
+            "input": -2147483648
+          }
+        }
+      ],
+      "fol": "itoa_base(-2147483648, 2) = \"-10000000000000000000000000000000\"",
+      "id": "int_min_base2",
+      "nl": "Converting INT_MIN (-2147483648) to base 2 yields the 33-character string '-10000000000000000000000000000000'."
+    }
+  ],
+  "src": "d58c9d4f714face17e110898a4b37a99b2b63a44c283aa09fdd93db525e98a51",
+  "summary": "The program converts integers to strings in bases 2–36, printing each result on a separate line. It converts zero to the string '0' in any valid base, prefixes negative numbers with a minus sign, and converts 255 to base 16 as 'ff' and -42 to base 10 as '-42'. For INT_MAX (2147483647) in base 10 it yields '2147483647', and it never outputs a string longer than 33 characters for any valid base and integer.",
+  "unfalsifiable": [
+    {
+      "id": "example_0_2",
+      "nl": "Converting 0 to base 2 yields '0'.",
+      "objection": "The claim is a single concrete example that matches the documented behavior; no finite run can contradict it."
+    }
+  ]
+}

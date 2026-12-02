@@ -1,0 +1,74 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== median.c ===\n/* median: read whitespace-separated integers from stdin and print their median.\n   Build: cc -O2 -o median median.c */\n#include <stdio.h>\n#include <stdlib.h>\n\nstatic int cmp(const void *a, const void *b) {\n    int x = *(const int *)a, y = *(const int *)b;\n    return x - y;\n}\n\nint main(void) {\n    int cap = 16, n = 0, v;\n    int *xs = malloc(cap * sizeof *xs);\n    while (scanf(\"%d\", &v) == 1) {\n        if (n == cap) xs = realloc(xs, (cap *= 2) * sizeof *xs);\n        xs[n++] = v;\n    }\n    if (n == 0) {\n        fprintf(stderr, \"median: no input\\n\");\n        return 1;\n    }\n    qsort(xs, n, sizeof *xs, cmp);\n    if (n % 2) printf(\"%d\\n\", xs[n / 2]);\n    else printf(\"%d\\n\", (xs[n / 2 - 1] + xs[n / 2]) / 2);\n    free(xs);\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemini-4-carbon",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"median.c is a C command-line utility that reads decimal integers from stdin using scanf(\\\"%d\\\"), sorts them with qsort, and prints their integer median to stdout followed by a newline. If no valid integer can be read at the start of stdin, it prints \\\"median: no input\\\\n\\\" to stderr and exits with status 1. Because it uses scanf(\\\"%d\\\"), 32-bit int subtraction in its comparator, and direct addition for even-count medians, it stops silently on trailing non-numeric input without error, truncates fractional medians toward zero, and suffers from signed integer overflow when comparing distant values or averaging two large integers.\",\n  \"claims\": [\n    {\n      \"id\": \"empty_or_whitespace_input\",\n      \"nl\": \"When stdin is empty or contains only whitespace, the program writes nothing to stdout, writes \\\"median: no input\\\\n\\\" to stderr, and exits with status 1.\",\n      \"fol\": \"forall s. (is_whitespace_only(s) -> (stdout(s) = \\\"\\\" & stderr(s) = \\\"median: no input\\\\n\\\" & exit_status(s) = 1))\"\n    },\n    {\n      \"id\": \"leading_invalid_input\",\n      \"nl\": \"When stdin begins (after optional whitespace) with text that cannot be parsed by scanf(\\\"%d\\\"), the program treats it as having zero inputs, writing \\\"median: no input\\\\n\\\" to stderr and exiting with status 1.\",\n      \"fol\": \"forall s. ((~is_whitespace_only(s) & parsed_count(s) = 0) -> (stdout(s) = \\\"\\\" & stderr(s) = \\\"median: no input\\\\n\\\" & exit_status(s) = 1))\"\n    },\n    {\n      \"id\": \"single_integer_echo\",\n      \"nl\": \"For any single 32-bit signed integer on stdin, the program prints that integer followed by a newline to stdout, writes nothing to stderr, and exits with status 0.\",\n      \"fol\": \"forall x. (in_int32(x) -> (stdout(int_to_str(x)) = concat(int_to_str(x), \\\"\\\\n\\\") & stderr(int_to_str(x)) = \\\"\\\" & exit_status(int_to_str(x)) = 0))\"\n    },\n    {\n      \"id\": \"odd_count_safe_median\",\n      \"nl\": \"For an odd number of whitespace-separated integers whose pairwise differences do not overflow 32-bit signed int, the program prints the middle element after sorting in ascending order.\",\n      \"fol\": \"forall s. ((parsed_count(s) > 0 & mod(parsed_count(s), 2) = 1 & no_diff_overflow(s)) -> (stdout(s) = concat(int_to_str(sorted_elem(s, trunc_div(parsed_count(s), 2))), \\\"\\\\n\\\") & stderr(s) = \\\"\\\" & exit_status(s) = 0))\"\n    },\n    {\n      \"id\": \"even_count_truncating_median\",\n      \"nl\": \"For an even number of whitespace-separated integers whose pairwise differences and middle-pair sum do not overflow 32-bit signed int, the program prints the sum of the two middle sorted elements divided by 2 using C integer division (truncating toward zero).\",\n      \"fol\": \"forall s. ((parsed_count(s) > 0 & mod(parsed_count(s), 2) = 0 & no_diff_overflow(s) & no_mid_sum_overflow(s)) -> (stdout(s) = concat(int_to_str(trunc_div(add(sorted_elem(s, sub(trunc_div(parsed_count(s), 2), 1)), sorted_elem(s, trunc_div(parsed_count(s), 2))), 2)), \\\"\\\\n\\\") & stderr(s) = \\\"\\\" & exit_status(s) = 0))\"\n    },\n    {\n      \"id\": \"permissive_trailing_garbage\",\n      \"nl\": \"If stdin starts with at least one valid integer followed immediately or later by non-numeric text (such as letters or a decimal point), scanf stops without error and the program computes the median of the prefix of integers read so far with exit status 0.\",\n      \"fol\": \"forall a, g. ((has_valid_ints(a) & starts_non_numeric(g)) -> (stdout(concat(a, concat(\\\" \\\", g))) = stdout(a) & stderr(concat(a, concat(\\\" \\\", g))) = \\\"\\\" & exit_status(concat(a, concat(\\\" \\\", g))) = 0))\"\n    },\n    {\n      \"id\": \"plus_sign_and_leading_zeros\",\n      \"nl\": \"Inputs formatted with explicit leading plus signs or leading zeros are accepted as standard decimal integers by scanf(\\\"%d\\\") and produce the same output as their canonical decimal forms.\",\n      \"fol\": \"forall x. ((in_int32(x) & x >= 0) -> (stdout(concat(\\\"+00\\\", int_to_str(x))) = concat(int_to_str(x), \\\"\\\\n\\\") & exit_status(concat(\\\"+00\\\", int_to_str(x))) = 0))\"\n    },\n    {\n      \"id\": \"beyond_initial_capacity\",\n      \"nl\": \"When given more than the initial buffer capacity of 16 integers (within safe 32-bit bounds), the program dynamically doubles its array and still computes the exact median.\",\n      \"fol\": \"forall n. ((n > 16 & n < 200 & mod(n, 2) = 1) -> (stdout(range_input(1, n)) = concat(int_to_str(trunc_div(add(n, 1), 2)), \\\"\\\\n\\\") & exit_status(range_input(1, n)) = 0))\"\n    },\n    {\n      \"id\": \"negative_even_truncation_toward_zero\",\n      \"nl\": \"When the two middle elements of an even-length input sum to a negative odd number, integer division truncates toward zero rather than flooring (for example, -1 and -2 yield -1 rather than -2).\",\n      \"fol\": \"forall x. ((x < 0 & x > -1000000 & mod(x, 2) != 0) -> stdout(pair_input(0, x)) = concat(int_to_str(trunc_div(x, 2)), \\\"\\\\n\\\"))\"\n    },\n    {\n      \"id\": \"concrete_basic_examples\",\n      \"nl\": \"Concrete runs on odd, even, negative, and trailing-text inputs produce exact expected outputs including truncation toward zero.\",\n      \"fol\": \"stdout(\\\"5 1 9\\\\n\\\") = \\\"5\\\\n\\\" & stdout(\\\"1 2 3 4\\\\n\\\") = \\\"2\\\\n\\\" & stdout(\\\"-2 -1\\\\n\\\") = \\\"-1\\\\n\\\" & stdout(\\\"10 20 30 abc\\\\n\\\") = \\\"20\\\\n\\\"\"\n    },\n    {\n      \"id\": \"even_sum_overflow_weakness\",\n      \"nl\": \"Averaging two large positive integers whose sum exceeds INT_MAX (such as 2000000000 and 2000000000) overflows 32-bit signed addition in (xs[n/2 - 1] + xs[n/2]) / 2 and fails to output the true mathematical median.\",\n      \"fol\": \"stdout(\\\"2000000000 2000000000\\\\n\\\") != \\\"2000000000\\\\n\\\"\"\n    },\n    {\n      \"id\": \"comparator_subtraction_overflow_weakness\",\n      \"nl\": \"Because cmp returns x - y in 32-bit signed arithmetic, inputs spanning extreme negative and positive values (such as -2000000000, 2000000000, and 0) overflow in the comparator and can mis-sort the array so the printed value is not the true median 0.\",\n      \"fol\": \"exists p. (is_perm_of_extremes(p) & stdout(p) != \\\"0\\\\n\\\")\"\n    }\n  ]\n}\n```",
+          "reasoning_details": [
+            {
+              "data": "EqkBCqYBAVjVB3uyMqB2pKZEI4sEkybMqQSyk3WzZc3v2+NBW3C3CG2lZAXHo8i39gtp3Pa09sfSIpY4p0J1RP0gn+SwGqTNzvsOyf0cKIRsb0LKl9k93SySSOxv1ZgXTgvXfCef9dR9GLN/GtfsikE+FDFFUzmqpGR9R1ZbQ59NidmdhUj/7EGDV4fL7qlAgN5tQP5Ye7ICliN+VajuX7ON3QDBHp2nGquIZA==.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWNhcmJvbi0yMDI2MTExMHxnb29nbGUtYWktc3R1ZGlvIn0",
+              "format": "google-gemini-v1",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "STOP"
+      }
+    ],
+    "created": 1796210392,
+    "id": "gen-1796210392-wNu7ZUiHN5HKxzUTNhcE",
+    "model": "google/gemini-4-carbon",
+    "object": "chat.completion",
+    "provider": "Google AI Studio",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1944,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.043416,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.03888,
+        "upstream_inference_cost": 0.043416,
+        "upstream_inference_prompt_cost": 0.004536
+      },
+      "is_byok": false,
+      "prompt_tokens": 1134,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 3078
+    }
+  }
+}

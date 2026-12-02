@@ -1,0 +1,81 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nroman.py converts integers in 1..3999 to Roman numerals with a greedy table (to_roman) and parses Roman text back to an int with a subtractive scan (from_roman), case-insensitively and without checking that the numeral is canonical or in range. As a script, each argv token is sent to to_roman if it is all ASCII digits, otherwise to from_roman, and exceptions are not caught.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"documented_values\",\n    \"nl\": \"to_roman maps the usual examples and the range endpoints to the standard greedy spellings, and from_roman reads MCMXCIV as 1994.\",\n    \"objection\": \"These are fixed literals, so the only weak spot is a greedy-table typo on a subtractive pair or an endpoint.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_and_loose_parse\",\n    \"nl\": \"from_roman of the empty string is 0, and it accepts non-canonical spellings such as IIII, MMMM and IC instead of rejecting them.\",\n    \"objection\": \"The subtractive scan accepts any later-larger pair, so IIII, MMMM and IC are the cases most likely to be rejected or mis-valued.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"roundtrip_in_range\",\n    \"nl\": \"For every integer from 1 through 3999, from_roman of to_roman returns that same integer.\",\n    \"objection\": \"Round-trip can fail on subtractive boundaries (4, 9, 40, 90, 400, 900) even if the happy path works.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"range_value_error\",\n    \"nl\": \"For every integer outside 1..3999, to_roman raises ValueError whose message is exactly roman numerals cover 1..3999.\",\n    \"objection\": \"The predicate is a single comparison, so the message can drift on 0, 4000, or huge negatives even if mid-range errors look right.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"to_roman_alphabet\",\n    \"nl\": \"For every integer from 1 through 3999, to_roman returns a non-empty string whose letters are only I, V, X, L, C, D and M.\",\n    \"objection\": \"A stray separator or empty result at 1 or 3999 would violate the alphabet claim without breaking small examples.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"from_roman_casefold\",\n    \"nl\": \"For every string of Roman letters (or empty), from_roman ignores case: the lowercased and uppercased forms yield the same integer.\",\n    \"objection\": \"Lookup uses s.upper() but the lookahead indexes the original string, so case-mapping length changes would split the two results.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Pass dotless i (U+0131), which is not a Roman letter but uppercases to I, plus ASCII junk and 200 random tainted strings.\",\n        \"check\": \"bad_char_keyerror__dotless_i_and_bad_chars\",\n        \"witness\": {\n          \"got\": 1,\n          \"s\": \"ı\"\n        }\n      }\n    ],\n    \"id\": \"bad_char_keyerror\",\n    \"nl\": \"For every string that contains a character other than I, V, X, L, C, D or M (ignoring case), from_roman raises KeyError.\",\n    \"objection\": \"from_roman looks up ch after s.upper(), so a non-letter whose uppercase is a Roman letter is accepted instead of raising KeyError.\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"roman_letters_no_keyerror\",\n    \"nl\": \"For every string whose characters are only Roman letters, ignoring case, including the empty string, from_roman does not raise KeyError.\",\n    \"objection\": \"An empty string or a long mixed-case string could still KeyError if lookup forgets to casefold one of the two indexes.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"noncanonical_not_rewritten\",\n    \"nl\": \"Some Roman-letter string is accepted and denotes an in-range value, yet to_roman of that value is a different spelling.\",\n    \"objection\": \"An existence claim over an infinite set of Roman strings cannot be contradicted by any finite run.\",\n    \"status\": \"unfalsifiable\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_ascii_digits_in_range\",\n    \"nl\": \"With one argv token of ASCII digits whose integer value is in 1..3999, the script prints exactly to_roman of that integer.\",\n    \"objection\": \"Leading zeros and the endpoints are where isdigit-plus-int can disagree with the printed spelling.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_ascii_digits_out_of_range\",\n    \"nl\": \"With one argv token of ASCII digits whose integer value is outside 1..3999, the script exits non-zero and its stderr contains roman numerals cover 1..3999.\",\n    \"objection\": \"Zero and 4000 must both die with that stderr text; a caught exception could exit zero or hide the message.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_roman_token\",\n    \"nl\": \"With one non-empty argv token that is not all ASCII digits but is only Roman letters, the script prints the decimal form of from_roman of that token.\",\n    \"objection\": \"A Roman token that isdigit() mishandles, or a loose spelling such as IIII, can make the printed decimal differ from from_roman.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"documented_values\",\"empty_and_loose_parse\",\"roundtrip_in_range\",\"range_value_error\",\"to_roman_alphabet\",\"from_roman_casefold\",\"roman_letters_no_keyerror\",\"cli_ascii_digits_in_range\",\"cli_ascii_digits_out_of_range\",\"cli_roman_token\"].",
+        "role": "user"
+      }
+    ],
+    "model": "x-ai/grok-4.7",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\"summary\": \"roman.py converts integers in 1..3999 to Roman numerals with a greedy table (to_roman) and parses Roman text back to an int with a subtractive scan (from_roman). Documented values and endpoints match the usual greedy spellings, and from_roman reads MCMXCIV as 1994. from_roman of the empty string is 0 and it accepts non-canonical spellings such as IIII, MMMM and IC. For every integer from 1 through 3999, from_roman(to_roman(n)) returns n, and to_roman returns a non-empty string using only I, V, X, L, C, D and M. Integers outside 1..3999 make to_roman raise ValueError with message exactly 'roman numerals cover 1..3999'. For strings of Roman letters (or empty), from_roman ignores case and does not raise KeyError. As a script, one argv token of ASCII digits in range prints to_roman of that integer; out of range it exits non-zero with that message on stderr; a non-digit Roman-letter token prints the decimal from from_roman. The claim that every string with a non-Roman character raises KeyError was refuted: some characters that are not Roman letters uppercase to a Roman letter and are accepted (dotless i yields 1).\", \"claims\": [{\"id\": \"documented_values\", \"nl\": \"to_roman maps the usual examples and the range endpoints to the standard greedy spellings, and from_roman reads MCMXCIV as 1994.\"}, {\"id\": \"empty_and_loose_parse\", \"nl\": \"from_roman of the empty string is 0, and it accepts non-canonical spellings such as IIII, MMMM and IC instead of rejecting them.\"}, {\"id\": \"roundtrip_in_range\", \"nl\": \"For every integer from 1 through 3999, from_roman of to_roman returns that same integer.\"}, {\"id\": \"range_value_error\", \"nl\": \"For every integer outside 1..3999, to_roman raises ValueError whose message is exactly roman numerals cover 1..3999.\"}, {\"id\": \"to_roman_alphabet\", \"nl\": \"For every integer from 1 through 3999, to_roman returns a non-empty string whose letters are only I, V, X, L, C, D and M.\"}, {\"id\": \"from_roman_casefold\", \"nl\": \"For every string of Roman letters (or empty), from_roman ignores case: the lowercased and uppercased forms yield the same integer.\"}, {\"id\": \"roman_letters_no_keyerror\", \"nl\": \"For every string whose characters are only Roman letters, ignoring case, including the empty string, from_roman does not raise KeyError.\"}, {\"id\": \"cli_ascii_digits_in_range\", \"nl\": \"With one argv token of ASCII digits whose integer value is in 1..3999, the script prints exactly to_roman of that integer.\"}, {\"id\": \"cli_ascii_digits_out_of_range\", \"nl\": \"With one argv token of ASCII digits whose integer value is outside 1..3999, the script exits non-zero and its stderr contains roman numerals cover 1..3999.\"}, {\"id\": \"cli_roman_token\", \"nl\": \"With one non-empty argv token that is not all ASCII digits but is only Roman letters, the script prints the decimal form of from_roman of that token.\"}]}",
+          "reasoning_details": [
+            {
+              "format": "xai-responses-v1",
+              "index": 0,
+              "summary": "I will rewrite the description using only the corroborated claims.",
+              "type": "reasoning.summary"
+            },
+            {
+              "data": "sD40sE3gqnroVhS6gqdGoF8nAYycEzD8qGr5DgjWHJagg/eihLjO8jsZ9U6Hb0IIuR7N/E94N/JnOj9oYMzMx9Kc7uL9/xW2UGPQyj0rp0F7eSDGzvVpSQCH2tMmJceSn2gPZWt3ShyBkWi7TBcknfDbg4Nq6KtciI4lcZFlS9memtqiZS8EPnwnva0IMucJHvQ6nsqiCskUfb00VTiDe55WjXJAbTxmLzdLqm071YBi0jD6Pk2HlWjyJffnFSCSydQERPnMTErZ007AEqwBxP0xtq9D9JCiFiAp8EP+cdAwUEcduECLECdYjVwk83zb9/SOXNfhGh9H1TLJC22VCoJqzTOQS53azkTRXNqFS2oErpj99gizRBdnxRLad52+3TpR4p8pbR/wm7veHffo41DVSANzWyQWjgCt9YwL31i5II3ByVTyEg3VOVxnEVS2pAGjs8pjPP65lZ8BRVRzOCWEnIcici04rZZ0u4VxJ54hmCiI5QSOzwubt7UPmbFHYqTJXA.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkifQ",
+              "format": "xai-responses-v1",
+              "id": "rs_8d2e3f0d-165f-986a-9aa1-8b80e9a73ba8",
+              "index": 1,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796210630,
+    "id": "gen-1796210630-RipBHGYUe1kPk98234TU",
+    "model": "x-ai/grok-4.7",
+    "object": "chat.completion",
+    "provider": "xAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 869,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 106
+      },
+      "cost": 0.010202,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.005214,
+        "upstream_inference_cost": 0.010202,
+        "upstream_inference_prompt_cost": 0.004988
+      },
+      "is_byok": false,
+      "prompt_tokens": 3550,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 1408,
+        "video_tokens": 0
+      },
+      "total_tokens": 4419
+    }
+  }
+}

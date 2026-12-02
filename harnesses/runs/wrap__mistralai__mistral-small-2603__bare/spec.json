@@ -1,0 +1,81 @@
+{
+  "corroborated": [],
+  "ill_formed": [
+    {
+      "error": "expected \".\" at token 13",
+      "fol": "forall t, w. w >= 1 -> forall l in wrap(t, w). len(l) <= w",
+      "id": "lines_bounded",
+      "nl": "Each line returned by wrap has at most width characters."
+    },
+    {
+      "error": "unexpected character '\\''",
+      "fol": "forall w. w >= 1 -> wrap('', w) = []",
+      "id": "empty_input",
+      "nl": "wrap('', width) returns an empty list for any positive width."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall word, w. w >= 1 -> wrap(word, w) = [word]",
+      "id": "single_word_alone",
+      "nl": "A single word always appears as the sole line in the output regardless of whether it fits the width."
+    },
+    {
+      "error": "unexpected character '+'",
+      "fol": "forall w1, w2, w. w >= len(w1) + 1 + len(w2) -> wrap(w1 + \" \" + w2, w) = [w1 + \" \" + w2]",
+      "id": "two_words_fit",
+      "nl": "Two words separated by a single space that fit within width appear on the same line."
+    },
+    {
+      "error": "expected \".\" at token 13",
+      "fol": "forall t, w. w >= 1 -> exists l in wrap(t, w). len(l) = w",
+      "id": "exact_fit_possible",
+      "nl": "Lines may have exactly width characters."
+    },
+    {
+      "error": "expected \".\" at token 7",
+      "fol": "forall t. forall l in wrap(t, 1). len(l) <= 1",
+      "id": "width_one_works",
+      "nl": "wrap(text, 1) returns lines where each line has at most one character."
+    },
+    {
+      "error": "expected \")\" at token 19",
+      "fol": "forall t, w. w >= 1 -> wrap(t, w) = wrap(\" \".join(t.split()), w)",
+      "id": "space_normalization",
+      "nl": "wrap(text, width) treats multiple consecutive spaces as a single space."
+    },
+    {
+      "error": "expected \")\" at token 19",
+      "fol": "forall t, w. w >= 1 -> wrap(t, w) = wrap(t.strip(), w)",
+      "id": "leading_trailing_ignored",
+      "nl": "wrap(text, width) ignores leading and trailing whitespace in the input."
+    },
+    {
+      "error": "a variable, number or string is not a formula",
+      "fol": "forall t, w. w >= 1 -> \" \".join(wrap(t, w)) = \" \".join(t.split())",
+      "id": "word_sequence_preserved",
+      "nl": "The sequence of words in the output lines, when joined with spaces, equals the sequence of words in the input text."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall w. w >= 1 -> wrap(\"   \", w) = []",
+      "id": "empty_text_stripped",
+      "nl": "Text consisting only of spaces returns an empty list from wrap."
+    },
+    {
+      "error": "trailing input at token 17",
+      "fol": "forall t, w. w >= 1 -> fill(t, w) = \"\\n\".join(wrap(t, w))",
+      "id": "fill_equals_join",
+      "nl": "fill(text, width) returns the lines from wrap(text, width) joined by newline characters."
+    }
+  ],
+  "inconclusive": [
+    {
+      "id": "invalid_width_raises",
+      "nl": "wrap(text, width) raises ValueError when width is less than 1."
+    }
+  ],
+  "refuted": [],
+  "src": "27c1f5535f5d567ce59d7505ff2c3e0e3cfc6bb139cc1c71c54605af09c2b5f2",
+  "summary": "No claims survived verification: all submitted claims were ill-formed or inconclusive. In particular, the attempt to assert that wrap(text, width) raises ValueError for non-positive width was not corroborated because wrap(None, 0) raised AttributeError instead of ValueError.",
+  "unfalsifiable": []
+}

@@ -1,0 +1,86 @@
+{
+  "corroborated": [],
+  "ill_formed": [
+    {
+      "error": "unexpected character '%'",
+      "fol": "forall n, s. (n % 2 = 1 & input_length(n) & forall i < n. input_value(i, s[i]) -> (forall i, j. (0 <= i & i < j & j < n -> s[i] <= s[j]) & stdout(0) = s[n/2]))",
+      "id": "odd_length_median",
+      "nl": "When an odd number of integers is provided, the program outputs the middle element after sorting."
+    },
+    {
+      "error": "unexpected character '%'",
+      "fol": "forall n, s. (n % 2 = 0 & input_length(n) & forall i < n. input_value(i, s[i]) -> (forall i, j. (0 <= i & i < j & j < n -> s[i] <= s[j]) & stdout(0) = trunc_div(add(s[n/2 - 1], s[n/2]), 2)))",
+      "id": "even_length_median",
+      "nl": "When an even number of integers is provided, the program outputs the integer average of the two middle elements after sorting."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall n, s. (input_length(n) & forall i < n. input_value(i, s[i]) -> forall i, j. (0 <= i & i < j & j < n -> s[i] <= s[j]))",
+      "id": "sorting_correctness",
+      "nl": "After sorting, the array is in non-decreasing order."
+    },
+    {
+      "error": "unexpected character '*'",
+      "fol": "forall k. (0 <= k & k <= 30 -> program_can_store(16 * (1 << k)))",
+      "id": "capacity_growth",
+      "nl": "The array capacity doubles each time it is exceeded, starting from 16."
+    },
+    {
+      "error": "trailing input at token 1",
+      "fol": "the program calls free(xs) before exit",
+      "id": "memory_free",
+      "nl": "The program frees the allocated array before exiting."
+    },
+    {
+      "error": "unexpected character '+'",
+      "fol": "forall k. (input_value(k, v) & input_contains_non_integer_at(k+1) -> input_length(k+1))",
+      "id": "non_integer_input_handling",
+      "nl": "When non-integer input is encountered, the program stops reading and processes only the integers read so far."
+    }
+  ],
+  "inconclusive": [
+    {
+      "id": "large_input_handling",
+      "nl": "The program can handle at least 2^20 integers without crashing."
+    },
+    {
+      "id": "integer_overflow_in_average",
+      "nl": "When the sum of the two middle integers overflows, the median may be incorrect."
+    }
+  ],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Test the cmp function directly with INT_MAX and INT_MIN to show overflow in comparison.",
+          "check": "cmp_overflow__cmp_overflow_demonstration",
+          "witness": {
+            "cmp_result": "-1"
+          }
+        }
+      ],
+      "fol": "sub(2147483647, -2147483648) > 2147483647",
+      "id": "cmp_overflow",
+      "nl": "The comparison function overflows for INT_MAX and INT_MIN."
+    }
+  ],
+  "src": "dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4",
+  "summary": "The comparison function overflows for INT_MAX and INT_MIN.",
+  "unfalsifiable": [
+    {
+      "id": "empty_input_error",
+      "nl": "When no integers are provided, the program prints 'median: no input' to stderr and exits with status 1.",
+      "objection": "The claim is a direct description of the program's documented behavior for empty input."
+    },
+    {
+      "id": "single_element_output",
+      "nl": "When exactly one integer is provided, the program outputs that integer.",
+      "objection": "The claim matches the program's behavior for single-element input (odd-length case)."
+    },
+    {
+      "id": "two_elements_average",
+      "nl": "When exactly two integers are provided, the program outputs their integer average.",
+      "objection": "The claim matches the program's behavior for two-element input (even-length case)."
+    }
+  ]
+}

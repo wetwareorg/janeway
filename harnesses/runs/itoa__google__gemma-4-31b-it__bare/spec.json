@@ -1,0 +1,53 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 5,
+      "fol": "forall x0. (x0 < 3 -> exit_code(x0) = 2)",
+      "id": "arg_count",
+      "nl": "The program returns 2 if fewer than two arguments (base and at least one number) are provided."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. (forall x1. ((x0 >= 2 & x0 <= 36) -> itoa_base(0, x0, x1) = \"0\"))",
+      "id": "zero_case",
+      "nl": "The integer 0 is converted to the string '0' for any valid base."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. (forall x1. (forall x2. (((x0 > 0 & x1 >= 2) & x1 <= 36) -> itoa_base(x0, x1, x2) = conv(x0, x1))))",
+      "id": "positive_case",
+      "nl": "Positive integers are correctly converted to the specified base."
+    },
+    {
+      "assembly_index": 14,
+      "fol": "forall x0. (forall x1. (forall x2. ((((x0 < 0 & x0 != -2147483648) & x1 >= 2) & x1 <= 36) -> itoa_base(x0, x1, x2) = conv(x0, x1))))",
+      "id": "negative_case",
+      "nl": "Negative integers, excluding the minimum 32-bit signed integer, are correctly converted to the specified base."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. (forall x1. ((x0 >= 2 & x0 <= 36) -> itoa_base(-2147483648, x0, x1) != conv(-2147483648, x0)))",
+      "id": "int_min_fail",
+      "nl": "The program fails to correctly convert the minimum 32-bit signed integer."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Provide a base that overflows a 32-bit signed integer to a value between 2 and 36.",
+          "check": "base_range__overflow_base",
+          "witness": "4294967298"
+        }
+      ],
+      "fol": "forall x0. ((x0 < 2 | x0 > 36) -> exit_code(x0) = 2)",
+      "id": "base_range",
+      "nl": "The program returns 2 if the base is not between 2 and 36."
+    }
+  ],
+  "src": "d58c9d4f714face17e110898a4b37a99b2b63a44c283aa09fdd93db525e98a51",
+  "summary": "The program converts integers to a specified base, returning 2 if fewer than two arguments are provided. It correctly converts 0, positive integers, and negative integers, except for the minimum 32-bit signed integer, which it fails to convert. The claim that the program returns 2 for any base outside the 2-36 range was refuted.",
+  "unfalsifiable": []
+}

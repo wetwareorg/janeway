@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 32000,
+    "messages": [
+      {
+        "content": "You are the critic in janeway. The generator has described a program (SRC) as claims. Your job is to\nrefute them. For each claim you either reject its premise or write executable attacks.\n\nFor each claim return:\n- \"id\": the claim id.\n- \"falsifiable\": false if no finite run of SRC could ever contradict the claim (vague, about intent,\n  about the future, tautological). Then give no checks.\n- \"objection\": one sentence: the weakest point of the claim.\n- \"checks\": 1-3 attacks. Each has \"id\" (unique snake_case), \"attack\" (one sentence: what input or\n  situation you expect to break the claim) and \"code\".\n\n\"code\" is a complete Python 3 program run with no network, a read-only copy of SRC at the directory\nin the environment variable JANEWAY_SRC, a writable working directory, about a minute of time, and\nonly the standard library, numpy, gcc, g++, make and node available. It must load or run SRC itself\n(import it with importlib from JANEWAY_SRC, compile it, or run it with subprocess); never paste or\nreimplement SRC. Search hard for a counterexample: boundaries, empty and huge inputs, unicode,\nnegative numbers, random inputs with a fixed seed. Its last line of stdout must be one JSON object:\n  {\"verdict\": \"fail\", \"witness\": <the counterexample, small>}   if the claim is broken\n  {\"verdict\": \"pass\", \"witness\": <what you tried, small>}       if the claim held\nIf SRC cannot be found or loaded, crash; do not print a verdict. Every check is also run on an empty\nSRC, and a check that passes there is thrown out as vacuous.\n\nReply with one JSON object {\"critiques\": [...]} and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Claims:\n[\n  {\n    \"fol\": \"forall x0. (x0 < 1 -> ~P(wrap(\\\"\\\", x0)))\",\n    \"id\": \"width_must_be_positive\",\n    \"nl\": \"Calling wrap with a width less than 1 raises a ValueError.\"\n  },\n  {\n    \"fol\": \"forall x0. (x0 >= 1 -> fill(\\\"a\\\\t\\\\t\\\\tb\\\", x0) = \\\"a b\\\")\",\n    \"id\": \"whitespace_collapsed\",\n    \"nl\": \"Multiple consecutive whitespace characters between words are collapsed to a single space in the output.\"\n  },\n  {\n    \"fol\": \"forall x0. (forall x1. (x1 >= 1 -> fill(x0, x1) = join(wrap(x0, x1), \\\"\\\\n\\\")))\",\n    \"id\": \"fill_joins_with_newline\",\n    \"nl\": \"fill produces the same result as joining the output of wrap with newline characters.\"\n  },\n  {\n    \"fol\": \"forall x0. (forall x1. (x1 >= 1 -> words_in_order(wrap(x0, x1)) = words_in_order(x0)))\",\n    \"id\": \"word_order_preserved\",\n    \"nl\": \"The sequence of words in the output lines, read left to right and top to bottom, matches the sequence of words in the input.\"\n  },\n  {\n    \"fol\": \"forall x0. (forall x1. ((x1 >= 1 & P(already_wrapped(x0, x1))) -> wrap(x0, x1) = lines_of(x0)))\",\n    \"id\": \"idempotent_on_already_wrapped\",\n    \"nl\": \"Wrapping text that is already wrapped at the same width (with no line exceeding width and all words fitting) produces the same lines.\"\n  }\n]\n\nSRC:\n=== wrap.py ===\n\"\"\"Greedy word wrap: wrap(text, width) splits text into lines of at most width characters.\"\"\"\n\n\ndef wrap(text: str, width: int) -> list[str]:\n    if width < 1:\n        raise ValueError(\"width must be positive\")\n    lines, line = [], \"\"\n    for word in text.split():\n        if not line:\n            line = word\n        elif len(line) + 1 + len(word) <= width:\n            line += \" \" + word\n        else:\n            lines.append(line)\n            line = word\n    if line:\n        lines.append(line)\n    return lines\n\n\ndef fill(text: str, width: int) -> str:\n    return \"\\n\".join(wrap(text, width))\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    print(fill(sys.stdin.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 70))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "\n\n```json\n{\n  \"critiques\": [\n    {\n      \"id\": \"width_must_be_positive\",\n      \"falsifiable\": true,\n      \"objection\": \"The claim appears to hold for all numeric inputs less than 1, but the type annotation says int while the code would also accept floats or other comparable types.\",\n      \"checks\": [\n        {\n          \"id\": \"test_zero_and_negative_width\",\n          \"attack\": \"Call wrap with width=0 and width=-5, verify both raise ValueError.\",\n          \"code\": \"import importlib.util, os, json\\n\\nsrc_dir = os.environ[\\\"JANEWAY_SRC\\\"]\\nspec = importlib.util.spec_from_file_location(\\\"wrap\\\", os.path.join(src_dir, \\\"wrap.py\\\"))\\nmod = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(mod)\\n\\nresults = []\\nfor w in [0, -1, -5]:\\n    try:\\n        mod.wrap(\\\"hello world\\\", w)\\n        results.append((w, \\\"no exception\\\"))\\n    except ValueError:\\n        results.append((w, \\\"ValueError\\\"))\\n    except Exception as e:\\n        results.append((w, f\\\"{type(e).__name__}: {e}\\\"))\\n\\nall_raised = all(r[1] == \\\"ValueError\\\" for r in results)\\nif all_raised:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": results}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": results}))\\n\"\n        }\n      ]\n    },\n    {\n      \"id\": \"whitespace_collapsed\",\n      \"falsifiable\": true,\n      \"objection\": \"The claim asserts fill(\\\"a\\\\t\\\\t\\\\tb\\\", x0) = \\\"a b\\\" for ALL x0 >= 1, but for small widths the words end up on separate lines, producing \\\"a\\\\nb\\\" instead of \\\"a b\\\".\",\n      \"checks\": [\n        {\n          \"id\": \"test_small_width_separates_words\",\n          \"attack\": \"Call fill with width=1 where 'a' and 'b' cannot share a line, expecting 'a b' but getting 'a\\\\nb'.\",\n          \"code\": \"import importlib.util, os, json\\n\\nsrc_dir = os.environ[\\\"JANEWAY_SRC\\\"]\\nspec = importlib.util.spec_from_file_location(\\\"wrap\\\", os.path.join(src_dir, \\\"wrap.py\\\"))\\nmod = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(mod)\\n\\nresult = mod.fill(\\\"a\\\\t\\\\t\\\\tb\\\", 1)\\nexpected = \\\"a b\\\"\\nif result == expected:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": {\\\"width\\\": 1, \\\"result\\\": result}}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": {\\\"width\\\": 1, \\\"expected\\\": expected, \\\"actual\\\": result}}))\\n\"\n        },\n        {\n          \"id\": \"test_width_2_also_fails\",\n          \"attack\": \"Call fill with width=2 where 'a b' is 3 chars and cannot fit on one line.\",\n          \"code\": \"import importlib.util, os, json\\n\\nsrc_dir = os.environ[\\\"JANEWAY_SRC\\\"]\\nspec = importlib.util.spec_from_file_location(\\\"wrap\\\", os.path.join(src_dir, \\\"wrap.py\\\"))\\nmod = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(mod)\\n\\nresult = mod.fill(\\\"a\\\\t\\\\t\\\\tb\\\", 2)\\nexpected = \\\"a b\\\"\\nif result == expected:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": {\\\"width\\\": 2, \\\"result\\\": result}}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": {\\\"width\\\": 2, \\\"expected\\\": expected, \\\"actual\\\": result}}))\\n\"\n        }\n      ]\n    },\n    {\n      \"id\": \"fill_joins_with_newline\",\n      \"falsifiable\": false,\n      \"objection\": \"This is a tautological restatement of the definition of fill; no finite run could contradict it because fill is literally defined as '\\\\n'.join(wrap(text, width)).\",\n      \"checks\": []\n    },\n    {\n      \"id\": \"word_order_preserved\",\n      \"falsifiable\": true,\n      \"objection\": \"The claim should hold since split() preserves word order and the greedy algorithm processes words sequentially, but edge cases with empty strings or unicode might be worth probing.\",\n      \"checks\": [\n        {\n          \"id\": \"test_word_order_various_inputs\",\n          \"attack\": \"Test word order preservation on various inputs including unicode, empty string, and single-word inputs.\",\n          \"code\": \"import importlib.util, os, json\\n\\nsrc_dir = os.environ[\\\"JANEWAY_SRC\\\"]\\nspec = importlib.util.spec_from_file_location(\\\"wrap\\\", os.path.join(src_dir, \\\"wrap.py\\\"))\\nmod = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(mod)\\n\\ndef words_in_order(lines):\\n    return [w for line in lines for w in line.split()]\\n\\ntest_cases = [\\n    (\\\"hello world foo bar\\\", 5),\\n    (\\\"\\\", 10),\\n    (\\\"single\\\", 3),\\n    (\\\"a b c d e f g h i j\\\", 2),\\n    (\\\"héllo wörld\\\", 5),\\n    (\\\"a  b   c\\\\t\\\\td\\\", 3),\\n]\\n\\nfailures = []\\nfor text, width in test_cases:\\n    result = mod.wrap(text, width)\\n    out_words = words_in_order(result)\\n    in_words = text.split()\\n    if out_words != in_words:\\n        failures.append({\\\"text\\\": text, \\\"width\\\": width, \\\"in\\\": in_words, \\\"out\\\": out_words})\\n\\nif failures:\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": failures[0]}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": [f\\\"{t!r} w={w}\\\" for t, w in test_cases]}))\\n\"\n        }\n      ]\n    },\n    {\n      \"id\": \"idempotent_on_already_wrapped\",\n      \"falsifiable\": true,\n      \"objection\": \"Re-wrapping already-wrapped text can merge words from a later line onto an earlier line if the greedy algorithm packs more tightly than the original wrapping.\",\n      \"checks\": [\n        {\n          \"id\": \"test_greedy_rewrap_changes_lines\",\n          \"attack\": \"Use text 'ab cd\\\\ne f' with width 7: original lines are ['ab cd', 'e f'] (both <= 7), but greedy re-wrap produces ['ab cd e', 'f'] because 'e' fits on the first line.\",\n          \"code\": \"import importlib.util, os, json\\n\\nsrc_dir = os.environ[\\\"JANEWAY_SRC\\\"]\\nspec = importlib.util.spec_from_file_location(\\\"wrap\\\", os.path.join(src_dir, \\\"wrap.py\\\"))\\nmod = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(mod)\\n\\ntext = \\\"ab cd\\\\ne f\\\"\\nwidth = 7\\noriginal_lines = text.split(\\\"\\\\n\\\")\\nresult = mod.wrap(text, width)\\n\\nif result == original_lines:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": {\\\"text\\\": text, \\\"width\\\": width, \\\"result\\\": result}}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": {\\\"text\\\": text, \\\"width\\\": width, \\\"original_lines\\\": original_lines, \\\"rewrapped_lines\\\": result}}))\\n\"\n        },\n        {\n          \"id\": \"test_another_non_idempotent_case\",\n          \"attack\": \"Use text 'abc de\\\\nf' with width 7: original lines ['abc de', 'f'] both <= 7, but re-wrap gives ['abc de f'] since 'f' fits.\",\n          \"code\": \"import importlib.util, os, json\\n\\nsrc_dir = os.environ[\\\"JANEWAY_SRC\\\"]\\nspec = importlib.util.spec_from_file_location(\\\"wrap\\\", os.path.join(src_dir, \\\"wrap.py\\\"))\\nmod = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(mod)\\n\\ntext = \\\"abc de\\\\nf\\\"\\nwidth = 7\\noriginal_lines = text.split(\\\"\\\\n\\\")\\nresult = mod.wrap(text, width)\\n\\nif result == original_lines:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": {\\\"text\\\": text, \\\"width\\\": width, \\\"result\\\": result}}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": {\\\"text\\\": text, \\\"width\\\": width, \\\"original_lines\\\": original_lines, \\\"rewrapped_lines\\\": result}}))\\n\"\n        }\n      ]\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210573,
+    "id": "gen-1796210573-HyDoK4qAXwH1BqKRQjET",
+    "model": "qwen/qwen3.8-27b",
+    "object": "chat.completion",
+    "provider": "Wafer",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 5967,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 3878
+      },
+      "cost": 0.01176012,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.01169532,
+        "upstream_inference_cost": 0.01176012,
+        "upstream_inference_prompt_cost": 0.0000648
+      },
+      "is_byok": false,
+      "prompt_tokens": 1080,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 7047
+    }
+  }
+}

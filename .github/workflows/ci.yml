@@ -21,7 +21,7 @@ jobs:
       - run: cargo test
       - run: cargo build --release
       - name: audit committed runs (Rust)
-        run: for r in runs/*/; do target/release/janeway audit "$r"; done
+        run: for r in runs/*/ harnesses/runs/*/; do target/release/janeway audit "$r"; done
       - name: replay committed runs from their frozen SRC and charters
         run: |
           for r in runs/*/; do
@@ -35,14 +35,14 @@ jobs:
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
       - name: audit committed runs (Lean)
         working-directory: lean
-        run: lake build && .lake/build/bin/janeway-audit ../runs/*/
+        run: lake build && .lake/build/bin/janeway-audit ../runs/*/ ../harnesses/runs/*/
       - name: install Bend and the BendTT toolchain
         run: |
-          curl -fsSL https://bend-lang.com/install.sh | sh
+          sh bend/install.sh
           echo "$HOME/.bend/bin" >> "$GITHUB_PATH"
           elan toolchain install leanprover/lean4:v4.34.0
       - name: prove the formula layer (Bend, BendTT kernel)
         working-directory: bend
         run: bend PROOF.bend --verdict | tee /tmp/verdict && grep -q "ALL PROOFS CHECK" /tmp/verdict
       - name: link committed runs to the Bend model
-        run: bend bend/fol.bend -o /tmp/fol.mjs && node bend/link.mjs /tmp/fol.mjs runs/*/
+        run: bend bend/fol.bend -o /tmp/fol.mjs && node bend/link.mjs /tmp/fol.mjs runs/*/ harnesses/runs/*/
