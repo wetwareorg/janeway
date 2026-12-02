@@ -244,7 +244,7 @@ fn main() -> Result<()> {
                 } else {
                     protocol2::PROFILE.to_string()
                 },
-                allow_secrets: true,
+                allow_secrets: r["allow_secrets"].as_bool().unwrap_or(true),
                 protocol,
                 skipped,
             })?;

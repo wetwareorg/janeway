@@ -8,8 +8,8 @@ in network-blocked sandboxes and not broken.
 FORMULATE MODE Critical-Skeptical <immunological_computing>( SRC ) {
   1. describe     parse SRC to a natural-language SPEC, each claim also as first-order logic
   2. falsify      a critic rejects untestable premises and writes attacks as Python programs
-  3. verify       every attack runs in a sandbox against SRC and against an empty sham
-  4. redescribe   rewrite SPEC from the survivors only
+  3. verify       every attack runs in a sandbox on SRC twice, an empty sham and named mutants of SRC
+  4. redescribe   summarise the survivors; claims are reported exactly as tested
 } Return ( SPEC* )
 ```
 
@@ -20,6 +20,7 @@ cargo build --release
 export OPENROUTER_KEY=...           # an OpenRouter inference key
 target/release/janeway run path/to/program --out runs/program
 target/release/janeway audit runs/program
+target/release/janeway replay runs/program --out /tmp/again   # offline; must reproduce the trace head
 (cd lean && lake build && .lake/build/bin/janeway-audit ../runs/program)
 ```
 
@@ -33,26 +34,49 @@ target/release/janeway audit runs/program
 | `checks/*.py` | every attack, pinned by hash in the trace |
 | `minds/*.json` | every model request and reply, named by the sha256 of the request |
 | `charter-*.md` | the generator and critic instructions, pinned by hash |
+| `profile.json` | compilers, flags, runtimes and the undefined-behaviour policy checks run under, pinned by hash |
+| `telemetry.json` | timings and the sandbox image id; not in the trace, so a replay can reproduce the trace head |
 
 `janeway fol 'forall s. decode(encode(s)) = s'` parses a formula and prints its canonical form
 (bound variables renamed by depth) and its assembly index (distinct compound sub-formulas and terms).
 
 ## The rule
 
-A check prints `{"verdict": "pass" | "fail", "witness": ...}` as its last line. Each runs against
-SRC, against an empty sham, and against SRC again if it failed.
+A check prints `{"verdict": "pass" | "fail", "witness": ...}` as its last line. Under protocol 2
+(the default) each check runs on SRC, on SRC again, on an empty sham, and on the mutants of SRC the
+critic named for it: single-operator edits (`<` → `<=`, `and` → `or`, `1` → `2`, ...) at sites janeway
+lists, which a check of the claim ought to notice.
 
-| SRC | SRC again | sham | outcome |
-|---|---|---|---|
-| fail | fail | any | refutes |
-| pass | | pass | vacuous (the check does not depend on SRC) |
-| pass | | fail or error | corroborates |
-| otherwise | | | inconclusive |
+| SRC | SRC again | sham | mutants | outcome |
+|---|---|---|---|---|
+| any | any | pass or fail | | vacuous (the check does not need SRC) |
+| fail | fail | error | | refutes |
+| pass | pass | error | at least one not pass | corroborates |
+| pass | pass | error | all pass | insensitive (the check cannot tell SRC from a broken SRC) |
+| pass or fail | the other | error | | flaky |
+| otherwise | | | | inconclusive |
 
-A claim is **corroborated** only if its formula parses, the critic accepted it as falsifiable, no
-check refutes it and at least one corroborates it. One refutation decides the claim.
+A claim is **corroborated** only if its formula parses closed, the critic accepted it as
+falsifiable, no check refutes it or is flaky, and at least one corroborates it. One refutation decides
+the claim. When the critic binds a claim's symbols to SRC in an adapter, janeway also generates a
+check that evaluates the formula itself over the adapter's sample domain, so the formula, not only
+the critic's reading of it, is tested. `--rounds N` reruns describe → verify up to N times, feeding
+each refuted claim and its counterexample back to the generator, which may restate it as a new
+claim (`refines`); the refuted one stays refuted.
+
 `lean/Janeway/Rule.lean` proves these properties and `janeway-audit` re-derives every outcome and
-status, every file hash and the whole chain with its own SHA-256, without the Rust code.
+status, every file hash, every stored model call and the whole chain with its own SHA-256, without
+the Rust code. `janeway audit` also rebuilds `spec.json` and `SPEC.md` from the trace byte for byte.
+Runs made before protocol 2 keep their own rule (`outcome`, rerun only on failure) and still audit
+and replay.
+
+## Formulas
+
+Claims are closed first-order formulas: every bare name is a quantified variable, constants are
+written `c()`, and each claim is parsed with its own signature, so one claim cannot make another
+ill-formed. `janeway fol 'forall s. decode(encode(s)) = s'` prints the canonical form (bound
+variables renamed by depth) and the assembly index (distinct compound sub-formulas and terms),
+which SPEC* reports per claim.
 
 ## Sandboxes and minds
 
@@ -62,12 +86,26 @@ status, every file hash and the whole chain with its own SHA-256, without the Ru
 - `--sandbox local` runs checks on the host with no isolation. Use it only for reviewed checks.
 - Generator `~x-ai/grok-latest`, critic `~google/gemini-pro-latest` (change with `--generator`,
   `--critic`). Each is pinned by the hash of its model, parameters and charter.
-- `janeway run runs/x/src --out OUT --minds runs/x/minds --charters runs/x --replay` reruns a
-  pipeline from its frozen SRC, archived charters and stored model calls, with no model access.
-  CI does this for every run in `runs/` in fresh sandboxes and requires the same `spec.json`.
+- Each mind event records the model and provider that actually answered. Requests retry with
+  backoff on 408/429/5xx and give up on other errors; replies are read as the first balanced JSON
+  object that has the expected field.
+- `janeway replay runs/x --out OUT` reruns a pipeline from its frozen SRC, archived charters,
+  profile and stored model calls, with no model access. CI does this for every run in `runs/` in
+  fresh sandboxes and requires the same trace head (protocol 2) or `spec.json` (protocol 1).
+
+## SRC is data
+
+SRC reaches the models between fence lines named after its hash, with an instruction that nothing
+inside is addressed to them. What the models did not see is recorded: `coverage` in `spec.json` lists
+files shown, cut, omitted, unreadable or skipped (symlinks, credentials, output directories), and
+`SPEC.md` warns when coverage is partial. janeway refuses SRC that holds what look like live
+credentials (private keys, AWS, GitHub, OpenRouter, Anthropic, Slack or Google tokens) unless
+`--allow-secrets` is given.
 
 ## Limits
 
 Corroborated means "survived these attacks", not proved. The Lean checker verifies the record and
-the rule, not SRC itself. The formulas are the generator's reading of SRC; the checks, not the
-formulas, are what touch SRC.
+the rule, not SRC itself, and it does not reparse formulas or re-render `SPEC.md` (the Rust auditor
+does). A formula check is only as faithful as its adapter and only covers its sample domain.
+Mutants are single-token edits; a check that kills one is sensitive to SRC, not necessarily to the
+claim.

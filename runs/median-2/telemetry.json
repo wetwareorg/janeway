@@ -1,0 +1,166 @@
+{
+  "image_id": "sha256:125620079d8427ee381ff08262cc67ee3a294d5bd299b8371dbe2c496fa14a82",
+  "janeway": "0.1.0",
+  "seconds": {
+    "decimal_point_stops__check_one_dot_five_nine": {
+      "mutant:m11": 0.283,
+      "mutant:m21": 0.266,
+      "mutant:m6": 0.303,
+      "sham": 0.265,
+      "src": 0.269,
+      "src-again": 0.285
+    },
+    "decimal_point_stops__formula": {
+      "mutant:m11": 0.285,
+      "mutant:m21": 0.265,
+      "mutant:m6": 0.265,
+      "sham": 0.245,
+      "src": 0.283,
+      "src-again": 0.264
+    },
+    "even_trunc_toward_zero__even_negative_and_positive_sums": {
+      "mutant:m15": 0.305,
+      "mutant:m16": 0.304,
+      "mutant:m18": 0.283,
+      "sham": 0.264,
+      "src": 0.345,
+      "src-again": 0.343
+    },
+    "even_trunc_toward_zero__formula": {
+      "mutant:m15": 0.311,
+      "mutant:m16": 0.265,
+      "mutant:m18": 0.245,
+      "sham": 0.271,
+      "src": 0.264,
+      "src-again": 0.307
+    },
+    "neg_even_example__check_neg3_neg2": {
+      "mutant:m15": 0.307,
+      "mutant:m18": 0.288,
+      "mutant:m21": 0.324,
+      "sham": 0.223,
+      "src": 0.284,
+      "src-again": 0.264
+    },
+    "neg_even_example__formula": {
+      "mutant:m15": 0.285,
+      "mutant:m18": 0.286,
+      "mutant:m21": 0.283,
+      "sham": 0.244,
+      "src": 0.325,
+      "src-again": 0.307
+    },
+    "no_int_exits_1__formula": {
+      "mutant:m10": 0.326,
+      "mutant:m11": 0.349,
+      "mutant:m12": 0.326,
+      "sham": 0.223,
+      "src": 0.344,
+      "src-again": 0.349
+    },
+    "no_int_exits_1__unconvertible_strings_and_signs": {
+      "mutant:m10": 0.364,
+      "mutant:m11": 0.307,
+      "mutant:m12": 0.284,
+      "sham": 0.306,
+      "src": 0.319,
+      "src-again": 0.366
+    },
+    "odd_prints_middle__formula": {
+      "mutant:m13": 0.284,
+      "mutant:m14": 0.284,
+      "mutant:m3": 0.305,
+      "sham": 0.287,
+      "src": 0.307,
+      "src-again": 0.304
+    },
+    "odd_prints_middle__odd_random_and_extremes": {
+      "mutant:m13": 0.338,
+      "mutant:m14": 0.325,
+      "mutant:m3": 0.345,
+      "sham": 0.265,
+      "src": 0.365,
+      "src-again": 0.366
+    },
+    "permutation_same_output__formula": {
+      "mutant:m13": 0.288,
+      "mutant:m3": 0.287,
+      "mutant:m5": 0.326,
+      "sham": 0.266,
+      "src": 0.305,
+      "src-again": 0.287
+    },
+    "permutation_same_output__shuffled_permutations": {
+      "mutant:m13": 0.386,
+      "mutant:m3": 0.325,
+      "mutant:m5": 0.324,
+      "sham": 0.225,
+      "src": 0.286,
+      "src-again": 0.324
+    },
+    "single_int_echo__formula": {
+      "mutant:m11": 0.304,
+      "mutant:m21": 0.272,
+      "mutant:m5": 0.284,
+      "sham": 0.264,
+      "src": 0.324,
+      "src-again": 0.264
+    },
+    "single_int_echo__single_ints_with_whitespace_and_formatting": {
+      "mutant:m11": 0.285,
+      "mutant:m21": 0.286,
+      "mutant:m5": 0.286,
+      "sham": 0.243,
+      "src": 0.406,
+      "src-again": 0.404
+    },
+    "stops_when_scan_fails__concat_without_whitespace_and_hex_or_sign": {
+      "mutant:m10": 0.465,
+      "mutant:m6": 2.358,
+      "mutant:m7": 0.427,
+      "sham": 0.225,
+      "src": 0.473,
+      "src-again": 0.485
+    },
+    "stops_when_scan_fails__formula": {
+      "mutant:m10": 0.363,
+      "mutant:m6": 2.343,
+      "mutant:m7": 0.306,
+      "sham": 0.226,
+      "src": 0.383,
+      "src-again": 0.394
+    },
+    "success_silent_stderr__formula": {
+      "mutant:m10": 0.283,
+      "mutant:m11": 0.367,
+      "mutant:m21": 0.308,
+      "sham": 0.245,
+      "src": 0.366,
+      "src-again": 0.327
+    },
+    "success_silent_stderr__lengths_and_realloc_boundaries": {
+      "mutant:m10": 0.285,
+      "mutant:m11": 0.286,
+      "mutant:m21": 0.326,
+      "sham": 0.245,
+      "src": 0.327,
+      "src-again": 0.369
+    },
+    "whitespace_only_fails__ascii_and_unicode_whitespace": {
+      "mutant:m10": 0.325,
+      "mutant:m12": 0.286,
+      "mutant:m5": 0.306,
+      "sham": 0.264,
+      "src": 0.304,
+      "src-again": 0.263
+    },
+    "whitespace_only_fails__formula": {
+      "mutant:m10": 0.283,
+      "mutant:m12": 0.285,
+      "mutant:m5": 0.364,
+      "sham": 0.225,
+      "src": 0.304,
+      "src-again": 0.265
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import Lean.Data.Json
+import Std.Data.HashSet
 import Janeway.Sha256
 import Janeway.Rule
 /-! Re-checks a janeway run independently of the Rust code that wrote it. -/
@@ -24,17 +25,26 @@ def Status.name : Status → String
   | .corroborated => "corroborated" | .refuted => "refuted" | .inconclusive => "inconclusive"
   | .unfalsifiable => "unfalsifiable" | .illFormed => "ill-formed" | .flaky => "flaky"
 
-/-- Splits `<hash> <prev> <payload>` and checks every link. -/
+def isHash (h : String) : Bool :=
+  h.length == 64 && h.all fun c => c.isDigit || ('a' ≤ c && c ≤ 'f')
+
+/-- Splits `<hash> <prev> <payload>` and checks every link. Every line, the last included, ends in
+a newline, and there are no blank lines. -/
 def chain (text : String) : Except String (String × Array Json) := do
   let mut head := genesis
   let mut evs := #[]
   let mut n := 0
-  for line in text.splitOn "\n" do
+  let lines := text.splitOn "\n"
+  if lines.getLast? != some "" then throw "the trace does not end in a newline"
+  for line in lines.dropLast do
     n := n + 1
-    if line.isEmpty then continue
     let h := (line.take 64).toString
+    let sp1 := ((line.drop 64).take 1).toString
     let p := ((line.drop 65).take 64).toString
+    let sp2 := ((line.drop 129).take 1).toString
     let payload := (line.drop 130).toString
+    if !isHash h || !isHash p || sp1 != " " || sp2 != " " || payload.isEmpty then
+      throw s!"line {n}: not <hash> <prev> <payload>"
     if p != head then throw s!"line {n}: prev does not match head"
     if Sha256.hashString (p ++ " " ++ payload) != h then throw s!"line {n}: hash mismatch"
     evs := evs.push (← Json.parse payload)
@@ -48,11 +58,157 @@ def fileHash (p : System.FilePath) : IO String := do
 def contained (p : String) : Bool :=
   !p.isEmpty && !p.startsWith "/" && (p.splitOn "/").all (fun s => s != "" && s != "." && s != "..")
 
+def nat (j : Json) (k : String) : Option Nat := (j.getObjValD k).getNat?.toOption
+
+def strs (j : Json) (k : String) : List String :=
+  match (j.getObjValD k).getArr? with
+  | .ok a => a.toList.filterMap (·.getStr?.toOption)
+  | .error _ => []
+
+/-- The files under `d`, relative to it and sorted; none if `d` does not exist. -/
+def filesUnder (d : System.FilePath) : IO (Array String) := do
+  if !(← d.pathExists) then return #[]
+  let pre := d.toString ++ "/"
+  let mut out := #[]
+  for p in ← d.walkDir do
+    if !(← p.isDir) then out := out.push (p.toString.drop pre.length).toString
+  return out.qsort (· < ·)
+
+def sorted (a : Array String) : Array String := a.qsort (· < ·)
+
+/-- The charters and frozen SRC match their pins and the trace lists exactly the files in src/. -/
+def checkSrc (dir : System.FilePath) (run : Json) (files : Array Json) : IO Unit := do
+  let fail {α} (m : String) : IO α := throw (IO.userError m)
+  for (role, f) in [("generator", "charter-generator.md"), ("critic", "charter-critic.md")] do
+    if str (run.getObjValD role) "charter" != (← fileHash (dir / f)) then fail s!"{role} charter does not match its pin"
+  let mut manifest := ""
+  for f in files do
+    let p := str f "path"
+    if !contained p then fail s!"path {p} leaves the run"
+    if (← fileHash (dir / "src" / p)) != str f "sha256" then fail s!"src/{p} does not match the trace"
+    manifest := manifest ++ s!"{str f "sha256"}  {p}\n"
+  if Sha256.hashString manifest != str run "src" then fail "SRC manifest does not match the trace"
+  if (← filesUnder (dir / "src")) != sorted (files.map (str · "path")) then
+    fail "src/ holds files the trace does not list"
+
+/-- The key under which an event kind may appear at most once; `none` for unknown kinds. -/
+def eventKey (e : Json) : Option String :=
+  let k := str e "e"
+  let kf (f : String) := some s!"{k} {(e.getObjValD f).compress}"
+  match k with
+  | "run" | "describe" | "redescribe" | "end" => some k
+  | "file" => kf "path" | "refine" => kf "round" | "claim" => kf "id"
+  | "critique" => kf "claim" | "mutant" => kf "id" | "check" => kf "id"
+  | "outcome" => kf "check" | "status" => kf "claim"
+  | "exec" => some s!"exec {(e.getObjValD "check").compress} {(e.getObjValD "universe").compress}"
+  | _ => none
+
+/-- Protocol 2: shape, pins, stored model calls, the rule over SRC, SRC again, the sham and the
+named mutants, every status, and the SPEC* hash. -/
+def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
+    IO (String × Nat × List (String × Nat)) := do
+  let of (e : String) := evs.filter (str · "e" == e)
+  let fail {α} (m : String) : IO α := throw (IO.userError m)
+  let some run := evs[0]? | fail "empty trace"
+  let some fin := evs.back? | fail "empty trace"
+  if str run "e" != "run" || str fin "e" != "end" then fail "the trace does not run from a run event to an end event"
+  let mut keys : Std.HashSet String := {}
+  for e in evs do
+    let some k := eventKey e | fail s!"unknown event {str e "e"}"
+    if keys.contains k then fail s!"repeated event {k}"
+    keys := keys.insert k
+  checkSrc dir run (of "file")
+  if str run "profile" != (← fileHash (dir / "profile.json")) then fail "profile.json does not match its pin"
+  -- stored model calls
+  let mut reqs : Array String := #[]
+  for e in evs do
+    let some r := (e.getObjValD "request").getStr?.toOption | continue
+    let role := if str e "e" == "critique" then "critic" else "generator"
+    if !contained r || r.contains '/' then fail s!"request {r} is not a file name"
+    if reqs.contains r then
+      if str e "e" == "critique" then continue
+      fail s!"request {r} is used twice"
+    reqs := reqs.push r
+    let stored ← IO.ofExcept (Json.parse (← IO.FS.readFile (dir / "minds" / s!"{r}.json")))
+    let body := stored.getObjValD "request"
+    if Sha256.hashString body.compress != r then fail s!"minds/{r}.json does not hash to its name"
+    if str body "model" != str (run.getObjValD role) "model" then fail s!"minds/{r}.json was not asked of the pinned {role}"
+    if str e "model" != str (stored.getObjValD "response") "model" then fail s!"{str e "e"} event misnames the model that answered {r}"
+  if (← filesUnder (dir / "minds")) != sorted (reqs.map (· ++ ".json")) then
+    fail "minds/ does not hold exactly the calls the trace makes"
+  -- checks and the rule
+  let checks := of "check"
+  if (← filesUnder (dir / "checks")) != sorted (checks.map (str · "id" ++ ".py")) then
+    fail "checks/ does not hold exactly the checks the trace lists"
+  let mutants := (of "mutant").map (str · "id")
+  let mut outs : List (String × Outcome) := []
+  let mut nexec := 0
+  for k in checks do
+    let id := str k "id"
+    if !contained id || id.contains '/' then fail s!"check id {id} is not a file name"
+    if (← fileHash (dir / "checks" / s!"{id}.py")) != str k "code_sha256" then fail s!"check {id} does not match the trace"
+    let ms := strs k "mutants"
+    for m in ms do
+      if !mutants.contains m then fail s!"check {id} names unknown mutant {m}"
+    let us := ["src", "src-again", "sham"] ++ ms.map ("mutant:" ++ ·)
+    let runs := (of "exec").filter (str · "check" == id)
+    nexec := nexec + runs.size
+    if sorted (runs.map (str · "universe")) != sorted us.toArray then
+      fail s!"check {id} was not run on exactly SRC, SRC again, the sham and its mutants"
+    let v (u : String) : Verdict :=
+      (runs.find? (str · "universe" == u)).map (fun x => verdict (str (x.getObjValD "run") "verdict")) |>.getD .error
+    let o := outcome2 (v "src") (v "src-again") (v "sham") (ms.map (v <| "mutant:" ++ ·))
+    let some rec := (of "outcome").find? (str · "check" == id) | fail s!"check {id}: no outcome"
+    if str rec "outcome" != o.name || str rec "claim" != str k "claim" then
+      fail s!"check {id}: recorded {str rec "outcome"}, rule gives {o.name}"
+    outs := outs ++ [(str k "claim", o)]
+  if nexec != (of "exec").size || (of "outcome").size != checks.size then
+    fail "the trace runs or decides checks it does not list"
+  let claims := (of "claim").map (str · "id")
+  for e in of "status" ++ of "critique" ++ checks do
+    if !claims.contains (str e "claim") then fail s!"{str e "e"} event names unknown claim {str e "claim"}"
+  if (of "status").size != claims.size then fail "some claim has no status"
+  let mut counts : List (String × Nat) := []
+  for c in of "claim" do
+    let id := str c "id"
+    let fz := ((of "critique").find? (str · "claim" == id)).map (bool · "falsifiable") |>.getD false
+    let s := status (bool c "well_formed") fz (outs.filter (·.1 == id) |>.map (·.2))
+    let some rec := (of "status").find? (str · "claim" == id) | fail s!"claim {id}: no status"
+    if str rec "status" != s.name then fail s!"claim {id}: recorded {str rec "status"}, rule gives {s.name}"
+    counts := match counts.lookup s.name with
+      | some n => (s.name, n + 1) :: counts.filter (·.1 != s.name)
+      | none => (s.name, 1) :: counts
+  let corr := counts.lookup "corroborated" |>.getD 0
+  if (← fileHash (dir / "spec.json")) != str fin "spec_sha256" then fail "spec.json does not match the trace"
+  -- SPEC* lists every claim exactly as tested, under the status the rule gave it
+  let spec ← IO.ofExcept (Json.parse (← IO.FS.readFile (dir / "spec.json")))
+  let fld (j : Json) (k : String) := (j.getObjValD k).compress
+  if str spec "src" != str run "src" || nat spec "protocol" != some 2 then fail "SPEC* names another SRC or protocol"
+  let some rd := (of "redescribe")[0]? | fail "no redescribe event"
+  if fld spec "summary" != fld rd "summary" then fail "SPEC* summary is not the redescribed one"
+  let statusOf (id : String) := ((of "status").find? (str · "claim" == id)).map (str · "status") |>.getD ""
+  for u in strs rd "uses" do
+    if statusOf u != "corroborated" then fail s!"the summary relies on {u}, which was not corroborated"
+  for (key, st) in [("corroborated", "corroborated"), ("refuted", "refuted"), ("inconclusive", "inconclusive"),
+      ("unfalsifiable", "unfalsifiable"), ("ill_formed", "ill-formed"), ("flaky", "flaky")] do
+    let want := (of "claim").filter fun c => statusOf (str c "id") == st
+    let got := match (spec.getObjValD key).getArr? with | .ok a => a | .error _ => #[]
+    if got.map (fld · "id") != want.map (fld · "id") then fail s!"SPEC* section {key} does not list exactly the {st} claims"
+    for (g, w) in got.zip want do
+      if fld g "nl" != fld w "nl" || fld g "fol" != fld w "canon" then fail s!"SPEC* changes claim {str w "id"} from what was tested"
+  if nat fin "claims" != some claims.size || nat fin "checks" != some checks.size || nat fin "corroborated" != some corr then
+    fail "the end event miscounts"
+  return (head, evs.size, counts)
+
 def audit (dir : System.FilePath) : IO (String × Nat × List (String × Nat)) := do
   let (head, evs) ← IO.ofExcept (chain (← IO.FS.readFile (dir / "trace.txt")))
   let of (e : String) := evs.filter (str · "e" == e)
   let fail {α} (m : String) : IO α := throw (IO.userError m)
   let some run := (of "run")[0]? | fail "no run event"
+  match nat run "protocol" with
+  | some 2 => return ← audit2 dir head evs
+  | none | some 1 => pure ()
+  | some p => fail s!"unknown protocol {p}"
   for (role, f) in [("generator", "charter-generator.md"), ("critic", "charter-critic.md")] do
     if str (run.getObjValD role) "charter" != (← fileHash (dir / f)) then fail s!"{role} charter does not match its pin"
   let mut manifest := ""
