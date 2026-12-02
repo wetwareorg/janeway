@@ -591,7 +591,10 @@ mod tests {
 
     #[test]
     fn tokens_and_credential_names() {
-        assert_eq!(token("k = 'AKIAABCDEFGHIJKLMNOP'"), Some("AWS access key"));
+        assert_eq!(
+            token(&format!("k = 'AKIA{}'", "ABCDEFGHIJKLMNOP")),
+            Some("AWS access key")
+        );
         assert_eq!(token("AKIA is a prefix"), None);
         assert_eq!(
             token(&format!("t=ghp_{}", "a1".repeat(18))),
@@ -638,7 +641,11 @@ mod tests {
             why,
             [".aws:credential", "link:symlink", "secrets.yaml:credential"]
         );
-        std::fs::write(d.join("in/runs/a.txt"), "AKIAABCDEFGHIJKLMNOP").unwrap();
+        std::fs::write(
+            d.join("in/runs/a.txt"),
+            format!("AKIA{}", "ABCDEFGHIJKLMNOP"),
+        )
+        .unwrap();
         std::fs::remove_dir_all(d.join("out/src")).unwrap();
         assert!(snapshot(&d.join("in"), &d.join("out/src"), &d.join("out"), false).is_err());
         assert!(snapshot(&d.join("in"), &d.join("out/src"), &d.join("out"), true).is_ok());
