@@ -229,7 +229,7 @@ def lt(t, n, rest, h, hl):
     case F.TSym{+s} 0n:
       efq({F.read(0n, F.MT{}, F.pt(F.TSym{s}, rest)) == F.RT{F.TSym{s}, rest} : F.Res}, h)
     case F.TSym{+s} 1n+(+m):
-      Equal.cong(Bool, F.Res, c => F.Rd.sym(s, rest, c, F.read(m, F.MA{}, F.Tk.tail(rest))), F.Tk.lp_head(rest), False{}, hl)
+      Equal.cong(Bool, F.Res, c => F.Rd.sym(s, rest, c, F.read(m, F.MA{}, F.Tk.gate(c, F.Tk.tail(rest)))), F.Tk.lp_head(rest), False{}, hl)
     case F.TNum{+s} 0n:
       efq({F.read(0n, F.MT{}, F.pt(F.TNum{s}, rest)) == F.RT{F.TNum{s}, rest} : F.Res}, h)
     case F.TNum{s} 1n+m:
@@ -354,8 +354,8 @@ def lf.b1(+k: Nat, +r: List<&2, F.Tk>, c: Maybe<F.Qn>) -> F.Res:
 def lf.b2(+k: Nat, +y: F.Res) -> F.Res:
   F.Rd.par(y, F.read(k, F.MF{}, F.Res.after(y)))
 
-def lf.p1(+p: String, +rest: List<&2, F.Tk>, +k: Nat, c: Bool) -> F.Res:
-  lc.c1(1n+k, F.Rd.sym(p, rest, c, F.read(k, F.MA{}, F.Tk.tail(rest))))
+def lf.p1(+p: String, +rest: List<&2, F.Tk>, +k: Nat, +c: Bool) -> F.Res:
+  lc.c1(1n+k, F.Rd.sym(p, rest, c, F.read(k, F.MA{}, F.Tk.gate(c, F.Tk.tail(rest)))))
 
 law lf:
   for  f: F.Fm

@@ -150,6 +150,15 @@ type Res is Data:
   RA{a: Args, rest: List<&2, Tk>}
   RE{}
 
+# The tokens to read a call's arguments from: none unless a "(" follows, so a
+# bare symbol never reads ahead (the JS and C backends evaluate eagerly).
+def Tk.gate(lp: Bool, ts: List<&2, Tk>) -> List<&2, Tk>:
+  match lp:
+    case True{}:
+      ts
+    case False{}:
+      []
+
 def Tk.lp_head(ts: List<&2, Tk>) -> Bool:
   match ts:
     case KLp{} <> r:
@@ -297,12 +306,16 @@ def read(n: Nat, md: Md, +ts: List<&2, Tk>) -> Res:
             case KStr{s} <> r:
               RT{TStr{s}, r}
             case KSym{s} <> +r:
-              Rd.sym(s, r, Tk.lp_head(r), read(m, MA{}, Tk.tail(r)))
+              Rd.sym(s, r, Tk.lp_head(r), read(m, MA{}, Tk.gate(Tk.lp_head(r), Tk.tail(r))))
             case _:
               RE{}
         case MA{}:
-          +x = read(m, MT{}, ts)
-          Rd.args(x, read(m, MA{}, Res.after(x)))
+          match ts:
+            case []:
+              RE{}
+            case _:
+              +x = read(m, MT{}, ts)
+              Rd.args(x, read(m, MA{}, Res.after(x)))
         case MF{}:
           match ts:
             case KTrue{} <> r:
