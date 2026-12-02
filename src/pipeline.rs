@@ -115,11 +115,11 @@ pub fn run(cfg: Config) -> Result<Value> {
     if out.join("trace.txt").exists() {
         bail!("{} already holds a run", out.display());
     }
+    if out.read_dir().is_ok_and(|mut d| d.next().is_some()) {
+        bail!("{} is not empty", out.display());
+    }
     std::fs::create_dir_all(out.join("checks"))?;
     let src_dir = out.join("src");
-    if src_dir.exists() {
-        std::fs::remove_dir_all(&src_dir)?;
-    }
     let (src_hash, files) = sandbox::snapshot(&cfg.src, &src_dir)?;
     let sham = out.join("sham");
     std::fs::create_dir_all(&sham)?;
