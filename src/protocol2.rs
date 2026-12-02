@@ -1132,7 +1132,10 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
     }
     let claims: BTreeMap<String, &Value> = of(ev, "claim").map(|c| (str_of(c, "id"), c)).collect();
     let mut on_disk = vec![];
-    list_files(&dir.join("checks"), Path::new(""), &mut on_disk)?;
+    // Git drops an empty checks/, so a run without checks may have none.
+    if dir.join("checks").exists() {
+        list_files(&dir.join("checks"), Path::new(""), &mut on_disk)?;
+    }
     on_disk.sort();
     let mut want: Vec<String> = of(ev, "check")
         .map(|k| format!("{}.py", str_of(k, "id")))

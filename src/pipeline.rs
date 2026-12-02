@@ -701,7 +701,9 @@ pub fn audit(dir: &Path) -> Result<Value> {
         }
     }
     let mut on_disk = Vec::new();
-    list_files(&dir.join("checks"), Path::new(""), &mut on_disk)?;
+    if dir.join("checks").exists() {
+        list_files(&dir.join("checks"), Path::new(""), &mut on_disk)?;
+    }
     on_disk.sort();
     let mut want: Vec<String> = get("check")
         .map(|k| format!("{}.py", k["id"].as_str().unwrap_or("")))
