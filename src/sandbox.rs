@@ -353,11 +353,18 @@ pub struct Snapshot {
 /// Copies SRC into the run directory as a frozen snapshot and returns its sha256sum-style manifest.
 /// Anything at or under `exclude` (the run directory) is skipped; copies are world-readable.
 /// Files that hold what looks like a live credential stop the snapshot unless `allow_secrets`.
-pub fn snapshot(src: &Path, dst: &Path, exclude: &Path, allow_secrets: bool) -> Result<Snapshot> {
+/// `frozen` copies a replayed run's src/ as it is: its screening happened when it was made.
+pub fn snapshot(
+    src: &Path,
+    dst: &Path,
+    exclude: &Path,
+    allow_secrets: bool,
+    frozen: bool,
+) -> Result<Snapshot> {
     let mut files = Vec::new();
     let mut skipped = Vec::new();
     // Screened before anything is written, so a credential never reaches the run directory.
-    let mut hits = (!allow_secrets).then(Vec::new);
+    let mut hits = (!allow_secrets && !frozen).then(Vec::new);
     let root = src
         .canonicalize()
         .with_context(|| format!("SRC {}", src.display()))?;
@@ -374,15 +381,19 @@ pub fn snapshot(src: &Path, dst: &Path, exclude: &Path, allow_secrets: bool) -> 
     } else {
         let exclude = exclude.canonicalize()?;
         mkdir(dst)?;
-        walk(
-            &root,
-            &root,
-            dst,
-            &exclude,
-            &mut files,
-            &mut skipped,
-            &mut hits,
-        )?;
+        if frozen {
+            copy_tree(&root, &root, dst, &mut files)?;
+        } else {
+            walk(
+                &root,
+                &root,
+                dst,
+                &exclude,
+                &mut files,
+                &mut skipped,
+                &mut hits,
+            )?;
+        }
     }
     files.sort();
     skipped.sort();
@@ -537,6 +548,23 @@ fn secret(name: &str) -> bool {
         .any(|e| lower.ends_with(e))
 }
 
+fn copy_tree(root: &Path, dir: &Path, dst: &Path, files: &mut Vec<(String, String)>) -> Result<()> {
+    for e in std::fs::read_dir(dir)? {
+        let p = e?.path();
+        let rel = p.strip_prefix(root)?.to_string_lossy().to_string();
+        if p.is_symlink() {
+            bail!("frozen SRC holds a symlink: {rel}");
+        } else if p.is_dir() {
+            mkdir(&dst.join(&rel))?;
+            copy_tree(root, &p, dst, files)?;
+        } else {
+            copy(&p, &dst.join(&rel))?;
+            files.push((rel, sha256_hex(&std::fs::read(&p)?)));
+        }
+    }
+    Ok(())
+}
+
 /// False, and the file noted in `hits`, when screening is on and it holds a credential.
 fn screen(p: &Path, rel: &str, hits: &mut Option<Vec<String>>) -> Result<bool> {
     let Some(hits) = hits else {
@@ -666,7 +694,14 @@ mod tests {
         std::fs::write(d.join("in/secrets.yaml"), "x").unwrap();
         std::os::unix::fs::symlink("/etc/passwd", d.join("in/link")).unwrap();
         std::fs::create_dir_all(d.join("out")).unwrap();
-        let s = snapshot(&d.join("in"), &d.join("out/src"), &d.join("out"), false).unwrap();
+        let s = snapshot(
+            &d.join("in"),
+            &d.join("out/src"),
+            &d.join("out"),
+            false,
+            false,
+        )
+        .unwrap();
         assert_eq!(s.files.len(), 1);
         assert_eq!(s.files[0].0, "runs/a.txt");
         let why: Vec<_> = s.skipped.iter().map(|(p, w)| format!("{p}:{w}")).collect();
@@ -680,8 +715,26 @@ mod tests {
         )
         .unwrap();
         std::fs::remove_dir_all(d.join("out/src")).unwrap();
-        assert!(snapshot(&d.join("in"), &d.join("out/src"), &d.join("out"), false).is_err());
-        assert!(snapshot(&d.join("in"), &d.join("out/src"), &d.join("out"), true).is_ok());
+        assert!(
+            snapshot(
+                &d.join("in"),
+                &d.join("out/src"),
+                &d.join("out"),
+                false,
+                false
+            )
+            .is_err()
+        );
+        assert!(
+            snapshot(
+                &d.join("in"),
+                &d.join("out/src"),
+                &d.join("out"),
+                true,
+                false
+            )
+            .is_ok()
+        );
         std::fs::remove_dir_all(&d).ok();
     }
 

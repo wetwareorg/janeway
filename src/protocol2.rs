@@ -296,7 +296,13 @@ pub fn run(cfg: Config) -> Result<Value> {
     let out = &cfg.out;
     prepare(out)?;
     let src_dir = out.join("src");
-    let snap = sandbox::snapshot(&cfg.src, &src_dir, out, cfg.allow_secrets)?;
+    let snap = sandbox::snapshot(
+        &cfg.src,
+        &src_dir,
+        out,
+        cfg.allow_secrets,
+        cfg.generator.replay,
+    )?;
     let files = snap.files;
     let skipped: Vec<Value> = match &cfg.skipped {
         Some(s) => s

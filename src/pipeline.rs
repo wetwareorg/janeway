@@ -162,7 +162,7 @@ fn run_v1(cfg: Config) -> Result<Value> {
     sandbox::chmod(&out.join("checks"), 0o755)?;
     let src_dir = out.join("src");
     let (src_hash, files) = {
-        let s = sandbox::snapshot(&cfg.src, &src_dir, out, false)?;
+        let s = sandbox::snapshot(&cfg.src, &src_dir, out, false, cfg.generator.replay)?;
         (s.hash, s.files)
     };
     let sham = out.join("sham");
