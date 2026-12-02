@@ -262,7 +262,12 @@ impl Sandbox for Local {
 }
 
 /// Copies SRC into the run directory as a frozen snapshot and returns its sha256sum-style manifest.
-pub fn snapshot(src: &Path, dst: &Path) -> Result<(String, Vec<(String, String)>)> {
+/// Anything at or under `exclude` (the run directory) is skipped; copies are world-readable.
+pub fn snapshot(
+    src: &Path,
+    dst: &Path,
+    exclude: &Path,
+) -> Result<(String, Vec<(String, String)>)> {
     let mut files = Vec::new();
     let root = src
         .canonicalize()
@@ -270,10 +275,11 @@ pub fn snapshot(src: &Path, dst: &Path) -> Result<(String, Vec<(String, String)>
     if root.is_file() {
         let name = root.file_name().unwrap().to_string_lossy().to_string();
         std::fs::create_dir_all(dst)?;
-        std::fs::copy(&root, dst.join(&name))?;
+        copy(&root, &dst.join(&name))?;
         files.push((name, sha256_hex(&std::fs::read(&root)?)));
     } else {
-        walk(&root, &root, dst, &mut files)?;
+        let exclude = exclude.canonicalize()?;
+        walk(&root, &root, dst, &exclude, &mut files)?;
     }
     files.sort();
     let manifest: String = files.iter().map(|(p, h)| format!("{h}  {p}\n")).collect();
@@ -291,23 +297,40 @@ const SKIP: [&str; 8] = [
     ".pytest_cache",
 ];
 
-fn walk(root: &Path, dir: &Path, dst: &Path, files: &mut Vec<(String, String)>) -> Result<()> {
+fn copy(from: &Path, to: &Path) -> Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::copy(from, to)?;
+    let exec = std::fs::metadata(from)?.permissions().mode() & 0o111 != 0;
+    std::fs::set_permissions(
+        to,
+        std::fs::Permissions::from_mode(if exec { 0o755 } else { 0o644 }),
+    )?;
+    Ok(())
+}
+
+fn walk(
+    root: &Path,
+    dir: &Path,
+    dst: &Path,
+    exclude: &Path,
+    files: &mut Vec<(String, String)>,
+) -> Result<()> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .collect();
     entries.sort();
     for p in entries {
         let name = p.file_name().unwrap().to_string_lossy().to_string();
-        if SKIP.contains(&name.as_str()) || p.is_symlink() {
+        if SKIP.contains(&name.as_str()) || p.is_symlink() || p.starts_with(exclude) {
             continue;
         }
         if p.is_dir() {
-            walk(root, &p, dst, files)?;
+            walk(root, &p, dst, exclude, files)?;
         } else {
             let rel = p.strip_prefix(root)?.to_string_lossy().to_string();
             let to = dst.join(&rel);
             std::fs::create_dir_all(to.parent().unwrap())?;
-            std::fs::copy(&p, &to)?;
+            copy(&p, &to)?;
             files.push((rel, sha256_hex(&std::fs::read(&p)?)));
         }
     }

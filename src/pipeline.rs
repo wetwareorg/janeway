@@ -120,7 +120,7 @@ pub fn run(cfg: Config) -> Result<Value> {
     }
     std::fs::create_dir_all(out.join("checks"))?;
     let src_dir = out.join("src");
-    let (src_hash, files) = sandbox::snapshot(&cfg.src, &src_dir)?;
+    let (src_hash, files) = sandbox::snapshot(&cfg.src, &src_dir, out)?;
     let sham = out.join("sham");
     std::fs::create_dir_all(&sham)?;
     std::fs::write(out.join("charter-generator.md"), &cfg.generator.charter)?;
