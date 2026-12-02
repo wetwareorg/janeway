@@ -194,7 +194,11 @@ pub fn extract_object(s: &str, list: &str) -> Option<Value> {
                 _ => {}
             }
         }
-        let Some(e) = end else { return None };
+        // An unmatched `{` (e.g. in prose before the reply) is not the object; try the next one.
+        let Some(e) = end else {
+            start = a + 1;
+            continue;
+        };
         if let Ok(v) = serde_json::from_str::<Value>(&s[a..=e])
             && v[list].is_array()
         {
@@ -229,5 +233,9 @@ mod tests {
         let r = "use {\"x\": 1} first\n```json\n{\"checks\": []}\n```";
         assert_eq!(extract_object(r, "checks").unwrap(), json!({"checks": []}));
         assert!(extract_object("{\"checks\": 1}", "checks").is_none());
+        assert_eq!(
+            extract_object("set { then {\"checks\": []}", "checks").unwrap(),
+            json!({"checks": []})
+        );
     }
 }
