@@ -160,7 +160,8 @@ fn lex(s: &str) -> Result<Vec<Tok>, String> {
                             i += 4;
                             ch
                         }
-                        x => x,
+                        x @ ('\\' | '"' | '/') => x,
+                        x => return Err(format!("unsupported escape \\{x}")),
                     });
                 } else {
                     v.push(c[i]);
