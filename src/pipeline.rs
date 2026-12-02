@@ -113,7 +113,8 @@ pub struct Config {
     pub allow_secrets: bool,
     /// Protocol 2 replay: what the original snapshot left out, since the frozen copy cannot say.
     pub skipped: Option<Vec<(String, String)>>,
-    /// Replay: the bundle's checks/; every regenerated check must equal its file before it runs.
+    /// Bundle replay: the bundle's checks/; every regenerated check must equal its file before it
+    /// runs, and `src` is the bundle's frozen SRC. `run --replay` on a live checkout leaves it unset.
     pub reviewed: Option<PathBuf>,
 }
 
@@ -164,7 +165,7 @@ fn run_v1(cfg: Config) -> Result<Value> {
     sandbox::chmod(&out.join("checks"), 0o755)?;
     let src_dir = out.join("src");
     let (src_hash, files) = {
-        let s = sandbox::snapshot(&cfg.src, &src_dir, out, false, cfg.generator.replay)?;
+        let s = sandbox::snapshot(&cfg.src, &src_dir, out, false, cfg.reviewed.is_some())?;
         (s.hash, s.files)
     };
     let sham = out.join("sham");

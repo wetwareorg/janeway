@@ -301,7 +301,7 @@ pub fn run(cfg: Config) -> Result<Value> {
         &src_dir,
         out,
         cfg.allow_secrets,
-        cfg.generator.replay,
+        cfg.reviewed.is_some(),
     )?;
     let files = snap.files;
     let skipped: Vec<Value> = match &cfg.skipped {
