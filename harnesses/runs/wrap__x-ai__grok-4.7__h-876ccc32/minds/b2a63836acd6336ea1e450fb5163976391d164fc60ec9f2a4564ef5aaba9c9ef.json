@@ -1,0 +1,81 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nwrap.py greedily packs whitespace-separated words into lines of at most width characters, without breaking overlong words, and fill joins those lines with newlines. Non-positive widths raise ValueError; blank input yields no lines; the CLI reads stdin and prints fill at argv width or 70.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"nonpositive_int_width_errors\",\n    \"nl\": \"For any string and any integer width less than 1, wrap raises ValueError with the message width must be positive.\",\n    \"objection\": \"The guard is only `width < 1`, so the exact message is untested for bool-as-int and extreme negatives unless those values are actually passed.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"positive_int_width_accepts_str\",\n    \"nl\": \"For any ordinary string and any integer width of at least 1, wrap does not raise.\",\n    \"objection\": \"wrap never checks the type of text, so a str-like object whose split or len raises would contradict a universal no-raise claim.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"blank_input_empty_list\",\n    \"nl\": \"Empty text or text that is only whitespace produces an empty line list whenever width is a positive integer.\",\n    \"objection\": \"Blankness depends on str.split dropping every unicode whitespace character, including nbsp and line separators.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"words_never_split\",\n    \"nl\": \"A single whitespace-free word is always returned as one line, even when that line is longer than width.\",\n    \"objection\": \"A token is preserved only if it contains no character that str.split treats as whitespace.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"whitespace_collapsed_not_hard_breaks\",\n    \"nl\": \"Runs of spaces, tabs, and newlines are collapsed to single spaces, so an original newline is not kept as a line break when the joined words fit.\",\n    \"objection\": \"The two sample strings only force a single line once width is at least the joined length 5.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"fill_joins_without_trailing_newline\",\n    \"nl\": \"For a positive integer width, fill is exactly the wrap lines joined by newlines and never ends with a newline.\",\n    \"objection\": \"fill could still end with a newline if the last wrapped line itself ended with one.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"blank_fill_is_empty_string\",\n    \"nl\": \"Filling blank text at a positive integer width returns the empty string, not a newline.\",\n    \"objection\": \"fill of blank text is empty only if wrap returns no lines rather than a single empty string.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_empty_lines\",\n    \"nl\": \"Every line wrap returns for a positive integer width is non-empty, because empty split tokens are discarded and a line is appended only when it holds a word.\",\n    \"objection\": \"Empty lines stay out only because split discards empty tokens and a line is appended only after a word is stored.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_preserves_single_word\",\n    \"nl\": \"With no width argument, a stdin string that is one whitespace-free word is printed as that word plus the newline added by print, regardless of the default width 70.\",\n    \"objection\": \"Stdout is fill plus print's newline, so a word longer than the default 70 is the case most likely to be rebroken.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"greedy_fit_examples\",\n    \"nl\": \"Packing is greedy and exact at the width boundary: hello world fits on one line at width 11 but not 10, aa bb fits at 5 but not 4, a b c becomes three lines at width 1, and a bb ccc at width 6 stays left-greedy as a bb then ccc.\",\n    \"objection\": \"The six literals only pin the boundary where the next space-separated length equals width, not nearby widths.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"non_int_widths_compared_directly\",\n    \"nl\": \"Width is not required to be an int: 0.5 raises the same ValueError, while 2.5 is accepted and splits a b because the space-separated length 3 exceeds 2.5.\",\n    \"objection\": \"Accepting 2.5 depends on mixed int/float comparison of a space-separated length, which is exact only for this small value.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"nonpositive_int_width_errors\",\"positive_int_width_accepts_str\",\"blank_input_empty_list\",\"words_never_split\",\"whitespace_collapsed_not_hard_breaks\",\"fill_joins_without_trailing_newline\",\"blank_fill_is_empty_string\",\"no_empty_lines\",\"cli_preserves_single_word\",\"greedy_fit_examples\",\"non_int_widths_compared_directly\"].",
+        "role": "user"
+      }
+    ],
+    "model": "x-ai/grok-4.7",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\"summary\": \"wrap.py greedily packs whitespace-separated words into lines of at most the given width without breaking overlong words, and fill joins those lines with newlines and no trailing newline. Non-positive widths (including 0.5) raise ValueError with message width must be positive; positive integer widths accept ordinary strings; blank or whitespace-only input yields no lines and fill returns the empty string; every returned line is non-empty; a single whitespace-free word is kept intact even past width; runs of spaces, tabs, and newlines collapse to single spaces so an original newline is not a hard break when the joined words fit. The CLI with no width argument prints a single whitespace-free stdin word plus print's newline under the default width 70. Exact greedy boundaries hold for the tested literals (hello world fits at 11 not 10; aa bb at 5 not 4; a b c is three lines at width 1; a bb ccc at width 6 is a bb then ccc), and width 2.5 is accepted and splits a b because length 3 exceeds 2.5. Nothing was refuted.\", \"claims\": [{\"id\": \"nonpositive_int_width_errors\", \"nl\": \"For any string and any integer width less than 1, wrap raises ValueError with the message width must be positive.\"}, {\"id\": \"positive_int_width_accepts_str\", \"nl\": \"For any ordinary string and any integer width of at least 1, wrap does not raise.\"}, {\"id\": \"blank_input_empty_list\", \"nl\": \"Empty text or text that is only whitespace produces an empty line list whenever width is a positive integer.\"}, {\"id\": \"words_never_split\", \"nl\": \"A single whitespace-free word is always returned as one line, even when that line is longer than width.\"}, {\"id\": \"whitespace_collapsed_not_hard_breaks\", \"nl\": \"Runs of spaces, tabs, and newlines are collapsed to single spaces, so an original newline is not kept as a line break when the joined words fit.\"}, {\"id\": \"fill_joins_without_trailing_newline\", \"nl\": \"For a positive integer width, fill is exactly the wrap lines joined by newlines and never ends with a newline.\"}, {\"id\": \"blank_fill_is_empty_string\", \"nl\": \"Filling blank text at a positive integer width returns the empty string, not a newline.\"}, {\"id\": \"no_empty_lines\", \"nl\": \"Every line wrap returns for a positive integer width is non-empty, because empty split tokens are discarded and a line is appended only when it holds a word.\"}, {\"id\": \"cli_preserves_single_word\", \"nl\": \"With no width argument, a stdin string that is one whitespace-free word is printed as that word plus the newline added by print, regardless of the default width 70.\"}, {\"id\": \"greedy_fit_examples\", \"nl\": \"Packing is greedy and exact at the width boundary: hello world fits on one line at width 11 but not 10, aa bb fits at 5 but not 4, a b c becomes three lines at width 1, and a bb ccc at width 6 stays left-greedy as a bb then ccc.\"}, {\"id\": \"non_int_widths_compared_directly\", \"nl\": \"Width is not required to be an int: 0.5 raises the same ValueError, while 2.5 is accepted and splits a b because the space-separated length 3 exceeds 2.5.\"}]}",
+          "reasoning_details": [
+            {
+              "format": "xai-responses-v1",
+              "index": 0,
+              "summary": "I need to rewrite the SRC description based on the corroborated claims.\n\nAll 11 claims were corroborated with empty counterexamples. I will output a JSON summary and claims list using exactly those IDs, stating plainly that nothing was refuted.",
+              "type": "reasoning.summary"
+            },
+            {
+              "data": "u7mRHbqwRcwUqZ98TsuxAwrBdqVitHTk4JfbgjZ7M2VpiMN5/9MdqFERncsS701hfWAP4vZ9jMzIUccPNirKkdJ3zJ5P1NdHcUpSpK5isz22fu0WHkxGLGfa1WJ1oENHUE2jxaH0uegwpWZd69KRh3++YQxeYu31wxJe/1mpeeZlRmj7rvEUaB0FjuAKQ7LCxeY0qseYGvdepNJahLT2fL4hcHgFVzeSEP1zh1hVsbVXXBuIHdQ4ZnnMEVjd0kn6Ob0Pq+eXuVAV/XreMCWg0xHNJNJW89vcVaaDurs8DRI/N+SC1/xUirlB6Ad23nZXduhCpb5ldxxrMW3xNsdFUhY0iwgRPrGGoDKgHGEwK/quLdkmU3ZzF6FN1iyfpgczuFXZrmz5CjfimumsinhXWNv0kE4720glmSr27C/N7skkXKU21W9YpAHzJS1N0/kR3ayEZoxx18AH+DV+4bxVFy0SHQ83J7rJam045lVaxnhGFqjl5okKpGMnbEFnNIZBW0FKyMTO3KZKn/cp1EDIFGflQ/ZBKRqpyAIQa87q9CXUbnICfzGTgS6HNPw4VRPh7D/jRxBfNSiOJUd5uSSqp9lYs2Zcz975cAi6CvOCe0dzaCbaGqC27ra9ej8IOSS+FeeIN+3gAAspLSraKuY4BCk5F2lUuBFh8xZT9hkxULNSE8fMWKf5Cy+kpmbN6jy8y5Lwi4d2yPwHpLJ73IlEyPXLTQA/bMNGQLBfYU0d1bSLzu7A1AhMpXvDk7bEInGlOt4pyG6ukmTc4YmjQNr8qwHlWGtDTVgQKZbjgELyWMUOJBabOeBTAO6LWbK9n582vzwE2EndBfef3w4ooibLGIEqNeUli4ZdDLRYj0b8lrhxkcxlMJ6Ydmi4IeXVCe/ZQluEsHBgfRKF2I5RPK/hO1YmN695/ylbxDi5RjBaXEz/4Xi9qM4YYL6EkxXV1iaucF3vy/eZuCaIBkT43AQbJHz/pSulHW9cQBxL2NxM7D2zCK+mU6HpRRc9S/OMI59qTEfsp1UKspAbpuyiuL+s6sQXFmiYq9FIeME6Xa8C/FWF/8vILobe/9oM0rpzJWvbf6mg1x1w61ZaU0ELb6GPkHGQfhOrLuN2abrn5Lrk7G6fo0HRD88i7pi3rlO0bE1gQ3WkdpYTpN8bP9MydH52BG+2FlbIb/AJQ2C7L/3hbheoI8n2Bg2/LzXukQSTeEg0pX1Fil9ouAiSxPxCNpliT2Uxc0KZoxqmGTS7G3pjsXE3Q4Pc4Q4ztcpf5VVyAh9DSJP6LStYjFcSEEcYTb37ERVfwDNL1HyoKG5AhZSi6zWSwbfzIRcinbC4cBQsZD9kB0+Ees9VPPp1N3f2uL8tx/JVzmR3T9JITRUJSQIr3aEKmDNzN170zPXGAjIhHDlBIVWjpO4ftp/bxXaGKLDKu0BYzwA/9xC3EgS/72c9AHooh8fLmgSlMvDIZLeJciySfnV+JnXXVjoOn/fz49Q3LUl852340clYXneKGbI2aEOF1NxtgUJRdswBZtd087IUQC/4jvzLQ8vjghesC6T+tBEL5btmzmbU7TGgxydrfs/JCZHWcf9V84eB6IunLM+SF4drrW3KvFEN+Y6AonagntJJuysAdlRYEwH/cXViPMpHwgF8K2J8pHr0wP1HgKs3Yo8QOdhUNRDys7hdyQjU7H5+s3vny1WdtRuNhMbwc3nfuwScwNUqrJnvvFClkAZ8A3UgV2ejcwSbIzB+eRE4aFZdJXENjHz6kIQg3rwjf/o0kBgGHvx0U7eVOWShnQ5DKv12KPs09RQEZypm9GM.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkifQ",
+              "format": "xai-responses-v1",
+              "id": "rs_fc8cb46c-7a14-4042-a353-a0f22bb7714c",
+              "index": 1,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796211709,
+    "id": "gen-1796211709-pl2cnzxHAJZ7FKaRdXpN",
+    "model": "x-ai/grok-4.7",
+    "object": "chat.completion",
+    "provider": "xAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1032,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 263
+      },
+      "cost": 0.009944,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.006192,
+        "upstream_inference_cost": 0.009944,
+        "upstream_inference_prompt_cost": 0.003752
+      },
+      "is_byok": false,
+      "prompt_tokens": 3316,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 1920,
+        "video_tokens": 0
+      },
+      "total_tokens": 4348
+    }
+  }
+}

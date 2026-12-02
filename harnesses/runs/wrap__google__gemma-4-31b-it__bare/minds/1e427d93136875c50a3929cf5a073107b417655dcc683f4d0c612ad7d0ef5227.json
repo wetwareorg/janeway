@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nThe SRC provides a greedy word-wrap utility. The `wrap` function splits a string into a list of lines, each containing as many words as possible without exceeding a specified `width`, separating words with a single space. If a single word exceeds the `width`, it is placed on its own line. The `fill` function wraps the text and joins the resulting lines with newline characters.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"width_error\",\n    \"nl\": \"If width is less than 1, wrap raises a ValueError.\",\n    \"objection\": \"The claim assumes that any value less than 1 will trigger the ValueError without first raising a TypeError.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"fill_definition\",\n    \"nl\": \"The fill function returns the lines from wrap joined by newline characters.\",\n    \"objection\": \"The claim is a tautology based on the implementation of the fill function.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_input\",\n    \"nl\": \"An empty string or a string consisting only of whitespace results in an empty list of lines.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"line_width_limit\",\n    \"nl\": \"Each line is at most width characters long, unless a single word in the input exceeds that width.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"word_preservation\",\n    \"nl\": \"All words from the original text (as defined by whitespace splitting) are present in the output lines.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"word_order\",\n    \"nl\": \"The words in the output lines appear in the same order as they did in the input text.\",\n    \"objection\": \"The claim relies on the fact that split() without arguments ignores all whitespace, including the newlines added by fill.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_space_sep\",\n    \"nl\": \"Words within each line are separated by exactly one space, with no leading or trailing whitespace.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"width_error\",\"fill_definition\",\"word_order\"].",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"The wrap function raises a ValueError if the width is less than 1. The fill function returns the lines produced by wrap joined by newline characters. The words in the resulting output lines maintain the same order as they appeared in the original input text. Claims regarding empty input handling, specific line width limits, word preservation, and the exact nature of space separation were not corroborated.\",\n  \"claims\": [\n    {\n      \"id\": \"width_error\",\n      \"nl\": \"If width is less than 1, wrap raises a ValueError.\"\n    },\n    {\n      \"id\": \"fill_definition\",\n      \"nl\": \"The fill function returns the lines from wrap joined by newline characters.\"\n    },\n    {\n      \"id\": \"word_order\",\n      \"nl\": \"The words in the output lines appear in the same order as they did in the input text.\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210690,
+    "id": "gen-1796210690-rCQ2wpwaPvRHG2piteHN",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "NextBit",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.33.0-544879a2",
+    "usage": {
+      "completion_tokens": 897,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 686
+      },
+      "cost": 0.000415955,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00030498,
+        "upstream_inference_cost": 0.000415955,
+        "upstream_inference_prompt_cost": 0.000110975
+      },
+      "is_byok": false,
+      "prompt_tokens": 1003,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 288,
+        "video_tokens": 0
+      },
+      "total_tokens": 1900
+    }
+  }
+}

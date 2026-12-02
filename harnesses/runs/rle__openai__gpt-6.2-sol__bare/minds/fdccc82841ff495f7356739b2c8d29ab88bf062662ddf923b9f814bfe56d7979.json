@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== rle.py ===\n\"\"\"Run-length encoding: \"aaab\" -> \"3a1b\".\"\"\"\n\n\ndef encode(s: str) -> str:\n    out = []\n    i = 0\n    while i < len(s):\n        j = i\n        while j < len(s) and s[j] == s[i]:\n            j += 1\n        out.append(f\"{j - i}{s[i]}\")\n        i = j\n    return \"\".join(out)\n\n\ndef decode(s: str) -> str:\n    out = []\n    n = \"\"\n    for ch in s:\n        if ch.isdigit():\n            n += ch\n        else:\n            out.append(ch * int(n))\n            n = \"\"\n    return \"\".join(out)\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    mode, text = sys.argv[1], sys.stdin.read()\n    sys.stdout.write(encode(text) if mode == \"encode\" else decode(text))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"This Python module encodes a string by writing each maximal run as a decimal count followed by the repeated character. Its decoder collects characters that Python classifies as digits and parses them as a count when it reaches a non-digit. The decoder silently ignores trailing digits and can raise ValueError when a count is missing or cannot be parsed, so the format does not reliably round-trip strings containing digit characters. When run as a script, it reads all of standard input and encodes only if the first argument is exactly \\\"encode\\\"; any other first argument selects decoding.\",\n  \"claims\": [\n    {\n      \"id\": \"maximal_runs\",\n      \"nl\": \"For every string, encoding concatenates its maximal runs in order, writing each run as its length in ASCII decimal followed by one copy of its character.\",\n      \"fol\": \"forall s. IsString(s) -> encode(s) = render_runs(maximal_runs(s))\"\n    },\n    {\n      \"id\": \"empty_encoding\",\n      \"nl\": \"Encoding an empty string returns an empty string.\",\n      \"fol\": \"encode(\\\"\\\") = \\\"\\\"\"\n    },\n    {\n      \"id\": \"empty_decoding\",\n      \"nl\": \"Decoding an empty string returns an empty string.\",\n      \"fol\": \"decode(\\\"\\\") = \\\"\\\"\"\n    },\n    {\n      \"id\": \"nondigit_roundtrip\",\n      \"nl\": \"Decoding the encoding of a string with no characters classified as digits by Python's str.isdigit returns the original string.\",\n      \"fol\": \"forall s. (IsString(s) & ~ContainsIsdigitCharacter(s)) -> decode(encode(s)) = s\"\n    },\n    {\n      \"id\": \"digit_only_input\",\n      \"nl\": \"Decoding a string consisting entirely of characters classified as digits by str.isdigit returns an empty string.\",\n      \"fol\": \"forall s. (IsString(s) & AllCharactersIsdigit(s)) -> decode(s) = \\\"\\\"\"\n    },\n    {\n      \"id\": \"trailing_digits\",\n      \"nl\": \"Appending a digit-only suffix to a string that decodes successfully does not change the decoded result.\",\n      \"fol\": \"forall s, d. (IsString(s) & IsString(d) & DecodeReturns(s) & AllCharactersIsdigit(d)) -> decode(concat(s, d)) = decode(s)\"\n    },\n    {\n      \"id\": \"missing_initial_count\",\n      \"nl\": \"Decoding a string whose first character is not classified as a digit raises ValueError.\",\n      \"fol\": \"forall s. (IsString(s) & StartsWithNonIsdigitCharacter(s)) -> DecodeRaisesValueError(s)\"\n    },\n    {\n      \"id\": \"missing_later_count\",\n      \"nl\": \"Decoding \\\"1ab\\\" raises ValueError because there is no count before the b.\",\n      \"fol\": \"DecodeRaisesValueError(\\\"1ab\\\")\"\n    },\n    {\n      \"id\": \"unparseable_digit\",\n      \"nl\": \"Decoding \\\"²a\\\" raises ValueError because str.isdigit accepts the superscript two but int does not.\",\n      \"fol\": \"DecodeRaisesValueError(\\\"²a\\\")\"\n    },\n    {\n      \"id\": \"zero_count\",\n      \"nl\": \"A zero count contributes no copies of the following non-digit character.\",\n      \"fol\": \"forall c. (IsCharacter(c) & ~Isdigit(c)) -> decode(concat(\\\"0\\\", c)) = \\\"\\\"\"\n    },\n    {\n      \"id\": \"digit_roundtrip_failure\",\n      \"nl\": \"Encoding the string \\\"7\\\" and then decoding the result produces an empty string.\",\n      \"fol\": \"decode(encode(\\\"7\\\")) = \\\"\\\"\"\n    },\n    {\n      \"id\": \"cli_mode\",\n      \"nl\": \"After obtaining the first command-line argument and reading standard input, the script selects encoding exactly when that argument is \\\"encode\\\" and decoding otherwise.\",\n      \"fol\": \"forall m. IsString(m) -> (CliSelectsEncoding(m) <-> m = \\\"encode\\\")\"\n    }\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796209516,
+    "id": "gen-1796209516-1Q3PuTRbG1YSEWflO0Pg",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 861,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.009666,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00861,
+        "upstream_inference_cost": 0.009666,
+        "upstream_inference_prompt_cost": 0.001056
+      },
+      "is_byok": false,
+      "prompt_tokens": 528,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 1389
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. (IsString(x0) -> encode(x0) = render_runs(maximal_runs(x0)))",
+      "id": "maximal_runs",
+      "nl": "Encoding a string writes its maximal runs in order, each as its length in ASCII decimal followed by one copy of its character."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "encode(\"\") = \"\"",
+      "id": "empty_encoding",
+      "nl": "Encoding an empty string returns an empty string."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"\") = \"\"",
+      "id": "empty_decoding",
+      "nl": "Decoding an empty string returns an empty string."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. ((IsString(x0) & ~ContainsIsdigitCharacter(x0)) -> decode(encode(x0)) = x0)",
+      "id": "nondigit_roundtrip",
+      "nl": "Decoding the encoding of a string with no characters accepted by str.isdigit returns the original string."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. ((IsString(x0) & AllCharactersIsdigit(x0)) -> decode(x0) = \"\")",
+      "id": "digit_only_input",
+      "nl": "Decoding a string made entirely of characters accepted by str.isdigit returns an empty string."
+    },
+    {
+      "assembly_index": 14,
+      "fol": "forall x0. (forall x1. ((((IsString(x0) & IsString(x1)) & DecodeReturns(x0)) & AllCharactersIsdigit(x1)) -> decode(concat(x0, x1)) = decode(x0)))",
+      "id": "trailing_digits",
+      "nl": "Appending a digit-only suffix to a string that decodes successfully leaves the decoded result unchanged."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. ((IsString(x0) & StartsWithNonIsdigitCharacter(x0)) -> DecodeRaisesValueError(x0))",
+      "id": "missing_initial_count",
+      "nl": "Decoding a string that starts with a character not accepted by str.isdigit raises ValueError."
+    },
+    {
+      "assembly_index": 1,
+      "fol": "DecodeRaisesValueError(\"1ab\")",
+      "id": "missing_later_count",
+      "nl": "Decoding \"1ab\" raises ValueError because there is no count before the b."
+    },
+    {
+      "assembly_index": 1,
+      "fol": "DecodeRaisesValueError(\"²a\")",
+      "id": "unparseable_digit",
+      "nl": "Decoding \"²a\" raises ValueError because str.isdigit accepts \"²\" but int cannot parse it."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. ((IsCharacter(x0) & ~Isdigit(x0)) -> decode(concat(\"0\", x0)) = \"\")",
+      "id": "zero_count",
+      "nl": "A zero count contributes no copies of the following non-digit character."
+    },
+    {
+      "assembly_index": 3,
+      "fol": "decode(encode(\"7\")) = \"\"",
+      "id": "digit_roundtrip_failure",
+      "nl": "Encoding \"7\" and then decoding the result produces an empty string."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. (IsString(x0) -> (CliSelectsEncoding(x0) <-> x0 = \"encode\"))",
+      "id": "cli_mode",
+      "nl": "After obtaining the first command-line argument and reading standard input, the script selects encoding if that argument is exactly \"encode\" and decoding otherwise."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
+  "summary": "The encoder writes each maximal run in order as its length in ASCII decimal followed by one copy of its character. Both encoding and decoding return an empty string for empty input. Strings with no characters accepted by Python’s str.isdigit round-trip, but not all strings do: encoding and then decoding \"7\" returns an empty string. The decoder returns an empty string for digit-only input, and appending only digits to an input that decodes successfully leaves its result unchanged. A zero count contributes no copies of the following non-digit character. The decoder raises ValueError if the input starts with a non-digit, and also for \"1ab\" and \"²a\". After obtaining the first command-line argument and reading standard input, the script encodes if that argument is exactly \"encode\" and decodes otherwise. None of the tested claims were refuted.",
+  "unfalsifiable": []
+}

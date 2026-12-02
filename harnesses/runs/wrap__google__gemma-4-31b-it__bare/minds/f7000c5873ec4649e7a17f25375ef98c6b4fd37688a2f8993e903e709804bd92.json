@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 32000,
+    "messages": [
+      {
+        "content": "You are the critic in janeway. The generator has described a program (SRC) as claims. Your job is to\nrefute them. For each claim you either reject its premise or write executable attacks.\n\nFor each claim return:\n- \"id\": the claim id.\n- \"falsifiable\": false if no finite run of SRC could ever contradict the claim (vague, about intent,\n  about the future, tautological). Then give no checks.\n- \"objection\": one sentence: the weakest point of the claim.\n- \"checks\": 1-3 attacks. Each has \"id\" (unique snake_case), \"attack\" (one sentence: what input or\n  situation you expect to break the claim) and \"code\".\n\n\"code\" is a complete Python 3 program run with no network, a read-only copy of SRC at the directory\nin the environment variable JANEWAY_SRC, a writable working directory, about a minute of time, and\nonly the standard library, numpy, gcc, g++, make and node available. It must load or run SRC itself\n(import it with importlib from JANEWAY_SRC, compile it, or run it with subprocess); never paste or\nreimplement SRC. Search hard for a counterexample: boundaries, empty and huge inputs, unicode,\nnegative numbers, random inputs with a fixed seed. Its last line of stdout must be one JSON object:\n  {\"verdict\": \"fail\", \"witness\": <the counterexample, small>}   if the claim is broken\n  {\"verdict\": \"pass\", \"witness\": <what you tried, small>}       if the claim held\nIf SRC cannot be found or loaded, crash; do not print a verdict. Every check is also run on an empty\nSRC, and a check that passes there is thrown out as vacuous.\n\nReply with one JSON object {\"critiques\": [...]} and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Claims:\n[\n  {\n    \"fol\": \"forall x0. (forall x1. (x1 < 1 -> raises_value_error(wrap(x0, x1))))\",\n    \"id\": \"width_error\",\n    \"nl\": \"If width is less than 1, wrap raises a ValueError.\"\n  },\n  {\n    \"fol\": \"forall x0. (forall x1. (x1 >= 1 -> fill(x0, x1) = join(\\\"\\\\n\\\", wrap(x0, x1))))\",\n    \"id\": \"fill_definition\",\n    \"nl\": \"The fill function returns the lines from wrap joined by newline characters.\"\n  },\n  {\n    \"fol\": \"forall x0. (forall x1. (x1 >= 1 -> join(\\\" \\\", split(fill(x0, x1))) = join(\\\" \\\", split(x0))))\",\n    \"id\": \"word_order\",\n    \"nl\": \"The words in the output lines appear in the same order as they did in the input text.\"\n  }\n]\n\nSRC:\n=== wrap.py ===\n\"\"\"Greedy word wrap: wrap(text, width) splits text into lines of at most width characters.\"\"\"\n\n\ndef wrap(text: str, width: int) -> list[str]:\n    if width < 1:\n        raise ValueError(\"width must be positive\")\n    lines, line = [], \"\"\n    for word in text.split():\n        if not line:\n            line = word\n        elif len(line) + 1 + len(word) <= width:\n            line += \" \" + word\n        else:\n            lines.append(line)\n            line = word\n    if line:\n        lines.append(line)\n    return lines\n\n\ndef fill(text: str, width: int) -> str:\n    return \"\\n\".join(wrap(text, width))\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    print(fill(sys.stdin.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 70))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"critiques\": [\n    {\n      \"id\": \"width_error\",\n      \"falsifiable\": true,\n      \"objection\": \"The claim assumes that any value less than 1 will trigger the ValueError without first raising a TypeError.\",\n      \"checks\": [\n        {\n          \"id\": \"width_zero\",\n          \"attack\": \"Test with width=0 to verify ValueError is raised.\",\n          \"code\": \"import importlib.util\\nimport os\\nimport json\\n\\nsrc_path = os.environ.get('JANEWAY_SRC', '.')\\nspec = importlib.util.spec_from_file_location('wrap', os.path.join(src_path, 'wrap.py'))\\nwrap_mod = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(wrap_mod)\\n\\ntry:\\n    wrap_mod.wrap('test', 0)\\n    print(json.dumps({'verdict': 'fail', 'witness': 0}))\\nexcept ValueError:\\n    print(json.dumps({'verdict': 'pass', 'witness': 0}))\\nexcept Exception as e:\\n    print(json.dumps({'verdict': 'fail', 'witness': str(e)}))\"\n        }\n      ]\n    },\n    {\n      \"id\": \"fill_definition\",\n      \"falsifiable\": true,\n      \"objection\": \"The claim is a tautology based on the implementation of the fill function.\",\n      \"checks\": [\n        {\n          \"id\": \"fill_basic\",\n          \"attack\": \"Test with a simple string and width to verify the definition.\",\n          \"code\": \"import importlib.util\\nimport os\\nimport json\\n\\nsrc_path = os.environ.get('JANEWAY_SRC', '.')\\nspec = importlib.util.spec_from_file_location('wrap', os.path.join(src_path, 'wrap.py'))\\nwrap_mod = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(wrap_mod)\\n\\nx0, x1 = 'hello world', 10\\nres_fill = wrap_mod.fill(x0, x1)\\nres_wrap = '\\\\n'.join(wrap_mod.wrap(x0, x1))\\nif res_fill == res_wrap:\\n    print(json.dumps({'verdict': 'pass', 'witness': (x0, x1)}))\\nelse:\\n    print(json.dumps({'verdict': 'fail', 'witness': (x0, x1)}))\"\n        }\n      ]\n    },\n    {\n      \"id\": \"word_order\",\n      \"falsifiable\": true,\n      \"objection\": \"The claim relies on the fact that split() without arguments ignores all whitespace, including the newlines added by fill.\",\n      \"checks\": [\n        {\n          \"id\": \"word_order_whitespace\",\n          \"attack\": \"Test with irregular whitespace to verify word order is preserved.\",\n          \"code\": \"import importlib.util\\nimport os\\nimport json\\n\\nsrc_path = os.environ.get('JANEWAY_SRC', '.')\\nspec = importlib.util.spec_from_file_location('wrap', os.path.join(src_path, 'wrap.py'))\\nwrap_mod = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(wrap_mod)\\n\\nx0, x1 = '  hello   world\\\\n  test  ', 5\\nleft = ' '.join(wrap_mod.fill(x0, x1).split())\\nright = ' '.join(x0.split())\\nif left == right:\\n    print(json.dumps({'verdict': 'pass', 'witness': (x0, x1)}))\\nelse:\\n    print(json.dumps({'verdict': 'fail', 'witness': (x0, x1)}))\"\n        }\n      ]\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210630,
+    "id": "gen-1796210630-42DrxUiOAcv1elHDQb4b",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "NextBit",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.33.0-544879a2",
+    "usage": {
+      "completion_tokens": 10809,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 9858
+      },
+      "cost": 0.003788185,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00367506,
+        "upstream_inference_cost": 0.003788185,
+        "upstream_inference_prompt_cost": 0.000113125
+      },
+      "is_byok": false,
+      "prompt_tokens": 905,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 11714
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. ((Int(x0) & (x0 <= 0 | x0 >= 4000)) -> raises_value_error(to_roman(x0)))",
+      "id": "range_error",
+      "nl": "to_roman raises ValueError for every integer outside 1..3999."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. (((Int(x0) & x0 > 0) & x0 < 4000) -> is_str(to_roman(x0)))",
+      "id": "in_range_ok",
+      "nl": "to_roman returns a string for every integer from 1 through 3999."
+    },
+    {
+      "assembly_index": 10,
+      "fol": "forall x0. (((Int(x0) & x0 > 0) & x0 < 4000) -> from_roman(to_roman(x0)) = x0)",
+      "id": "roundtrip",
+      "nl": "Parsing the numeral produced by to_roman recovers the original integer for every integer from 1 through 3999."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "to_roman(1994) = \"MCMXCIV\" & from_roman(\"MCMXCIV\") = 1994",
+      "id": "example_1994",
+      "nl": "to_roman(1994) is MCMXCIV and from_roman of that string is 1994."
+    },
+    {
+      "assembly_index": 23,
+      "fol": "((((((to_roman(1) = \"I\" & to_roman(4) = \"IV\") & to_roman(9) = \"IX\") & to_roman(40) = \"XL\") & to_roman(90) = \"XC\") & to_roman(400) = \"CD\") & to_roman(900) = \"CM\") & to_roman(3999) = \"MMMCMXCIX\"",
+      "id": "bounds_examples",
+      "nl": "The endpoints are I and MMMCMXCIX, and the subtractive fours and nines used by the table include IV, IX, XL, XC, CD, and CM."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. (roman_letter_string(x0) -> from_roman(x0) = from_roman(upper(x0)))",
+      "id": "casefold",
+      "nl": "from_roman treats ASCII letter case as insignificant on strings whose letters are Roman digits."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"\") = 0",
+      "id": "empty_zero",
+      "nl": "from_roman of the empty string is 0."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "(from_roman(\"IIII\") = 4 & from_roman(\"IC\") = 99) & to_roman(4) != \"IIII\"",
+      "id": "permissive_parse",
+      "nl": "from_roman accepts non-canonical spellings such as IIII and IC rather than requiring the form to_roman would emit."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "raises_key_error(from_roman(\"A\")) & raises_key_error(from_roman(\"M1\"))",
+      "id": "unknown_char",
+      "nl": "from_roman raises KeyError when a character is not one of I, V, X, L, C, D, or M."
+    },
+    {
+      "assembly_index": 11,
+      "fol": "((from_roman(\"IV\") = 4 & from_roman(\"VI\") = 6) & from_roman(\"IX\") = 9) & from_roman(\"XI\") = 11",
+      "id": "next_greater_subtracts",
+      "nl": "from_roman subtracts a symbol exactly when the immediately following symbol has a larger value, as in IV equaling 4."
+    },
+    {
+      "assembly_index": 11,
+      "fol": "forall x0. ((isdigit(x0) -> cli_prints(x0, to_roman(int(x0)))) & (~isdigit(x0) -> cli_prints(x0, from_roman(x0))))",
+      "id": "cli_digit_vs_letters",
+      "nl": "On the command line, an all-digit argument is converted with to_roman after int(), and any other argument is passed to from_roman."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "roman.py converts integers in 1..3999 to Roman numerals with a greedy subtractive table (to_roman) and parses letter strings back to ints (from_roman) by adding each symbol unless the next symbol is strictly larger, in which case it subtracts. to_roman raises ValueError outside 1..3999 and returns a string on every integer in that range; from_roman(to_roman(n)) recovers n for each such n. Endpoints are I and MMMCMXCIX, and the table’s subtractive forms include IV, IX, XL, XC, CD, and CM; to_roman(1994) is MCMXCIV and from_roman of that string is 1994. from_roman is case-insensitive on Roman-letter strings, returns 0 on the empty string, accepts non-canonical spellings such as IIII and IC, subtracts exactly when the next symbol is larger (IV is 4), and raises KeyError on characters other than I, V, X, L, C, D, or M. A small CLI uses to_roman after int() for all-digit args and from_roman otherwise. The claim that from_roman is not inverted by to_roman on every accepted string was not corroborated (unfalsifiable), so it is dropped rather than asserted.",
+  "unfalsifiable": [
+    {
+      "id": "no_canonical_inverse",
+      "nl": "from_roman is not inverted by to_roman on every string it accepts.",
+      "objection": "An existential over infinitely many Roman-letter strings cannot be contradicted by any finite run, which can at best exhibit a witness or fail to find one."
+    }
+  ]
+}

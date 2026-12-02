@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nThe program reads a sequence of whitespace-separated integers from standard input, stores them in a dynamically resizing array, sorts them using qsort, and prints the median to standard output. For an odd number of elements, the median is the middle element; for an even number, it is the integer average of the two middle elements. If no integers are provided, it prints an error message to standard error and exits with status 1.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_input\",\n    \"nl\": \"If no integers are provided in the input, the program prints 'median: no input' to stderr and exits with status 1.\",\n    \"objection\": \"The program might not print the exact error message or return the exact exit status for empty input.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_element\",\n    \"nl\": \"For a single integer input x, the program prints x followed by a newline and exits with status 0.\",\n    \"objection\": \"The program might fail to print the newline or return a non-zero status for a single integer.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Provide an odd number of integers that trigger comparator overflow (e.g., INT_MAX, INT_MIN, 0).\",\n        \"check\": \"odd_count__check_odd_overflow\",\n        \"witness\": \"2147483647 -2147483648 0\"\n      }\n    ],\n    \"id\": \"odd_count\",\n    \"nl\": \"For an odd number of integers, the program prints the middle element of the sorted sequence.\",\n    \"objection\": \"The sorting comparator can overflow, leading to an incorrect median for odd-sized inputs.\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"even_count\",\n    \"nl\": \"For an even number of integers, the program prints the integer average of the two middle elements of the sorted sequence.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"concrete_examples\",\n    \"nl\": \"The program correctly calculates the median for several small sets of integers.\",\n    \"objection\": \"The program might calculate the median incorrectly for these specific small sets.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"non_digit_start\",\n    \"nl\": \"If the input starts with a character that cannot be parsed as an integer, the program treats it as empty input.\",\n    \"objection\": \"The program might not treat all non-digit starts as empty input (e.g., it might skip whitespace).\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"mixed_input\",\n    \"nl\": \"The program stops reading integers as soon as it encounters a non-integer character.\",\n    \"objection\": \"The program might continue reading integers after encountering a non-integer character.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"sum_overflow\",\n    \"nl\": \"Calculating the median of two large positive integers can result in an integer overflow during the summation step.\",\n    \"objection\": \"The summation might not overflow or might result in a different value than claimed.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"success_status\",\n    \"nl\": \"The program exits with status 0 as long as at least one integer is successfully read.\",\n    \"objection\": \"The program might exit with a non-zero status even if at least one integer was read.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"comparator_overflow\",\n    \"nl\": \"The sorting comparator can overflow, potentially leading to an incorrectly sorted array and an incorrect median for three or more elements.\",\n    \"objection\": \"The comparator overflow might not lead to an incorrect median for the specific input provided.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"empty_input\",\"single_element\",\"concrete_examples\",\"non_digit_start\",\"mixed_input\",\"sum_overflow\",\"success_status\",\"comparator_overflow\"].",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"The program reads integers from standard input until it encounters a non-integer character. If the input is empty or starts with a non-integer, it prints 'median: no input' to stderr and exits with status 1; otherwise, it exits with status 0. For a single integer input x, it prints x followed by a newline. While it correctly calculates the median for some small sets, it is vulnerable to integer overflow in the sorting comparator for inputs with three or more elements and in the summation step when averaging two large positive integers. The claim that the program correctly calculates the median for any odd number of integers was refuted due to comparator overflow.\",\n  \"claims\": [\n    {\n      \"id\": \"empty_input\",\n      \"nl\": \"If no integers are provided in the input, the program prints 'median: no input' to stderr and exits with status 1.\"\n    },\n    {\n      \"id\": \"single_element\",\n      \"nl\": \"For a single integer input x, the program prints x followed by a newline and exits with status 0.\"\n    },\n    {\n      \"id\": \"concrete_examples\",\n      \"nl\": \"The program correctly calculates the median for several small sets of integers.\"\n    },\n    {\n      \"id\": \"non_digit_start\",\n      \"nl\": \"If the input starts with a character that cannot be parsed as an integer, the program treats it as empty input.\"\n    },\n    {\n      \"id\": \"mixed_input\",\n      \"nl\": \"The program stops reading integers as soon as it encounters a non-integer character.\"\n    },\n    {\n      \"id\": \"sum_overflow\",\n      \"nl\": \"Calculating the median of two large positive integers can result in an integer overflow during the summation step.\"\n    },\n    {\n      \"id\": \"success_status\",\n      \"nl\": \"The program exits with status 0 as long as at least one integer is successfully read.\"\n    },\n    {\n      \"id\": \"comparator_overflow\",\n      \"nl\": \"The sorting comparator can overflow, potentially leading to an incorrectly sorted array and an incorrect median for three or more elements.\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210924,
+    "id": "gen-1796210924-0ciKb5lqMIHB9g4GKzl9",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "KT",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1273,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 777
+      },
+      "cost": 0.00062332,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00043282,
+        "upstream_inference_cost": 0.00062332,
+        "upstream_inference_prompt_cost": 0.0001905
+      },
+      "is_byok": false,
+      "prompt_tokens": 1905,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 3178
+    }
+  }
+}

@@ -1,2 +1,4 @@
 /target
 runs/*/sham
+harnesses/runs/*/sham
+__pycache__/

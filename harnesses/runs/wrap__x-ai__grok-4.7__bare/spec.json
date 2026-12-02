@@ -1,0 +1,70 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 17,
+      "fol": "forall x0. (forall x1. ((is_str(x0) & is_int(x1)) -> ((x1 < 1 -> (raises_wrap(x0, x1) & raises_fill(x0, x1))) & (x1 >= 1 -> (~raises_wrap(x0, x1) & ~raises_fill(x0, x1))))))",
+      "id": "width_must_be_positive",
+      "nl": "For a string and an int width, wrap and fill raise ValueError exactly when width is less than 1."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (forall x1. (((is_str(x0) & is_int(x1)) & x1 < 1) -> (wrap_error(x0, x1) = \"width must be positive\" & fill_error(x0, x1) = \"width must be positive\")))",
+      "id": "error_message",
+      "nl": "The ValueError raised for a non-positive int width says that width must be positive."
+    },
+    {
+      "assembly_index": 16,
+      "fol": "forall x0. (forall x1. ((((is_str(x0) & is_int(x1)) & x1 >= 1) & n_tokens(x0) = 0) -> (wrap(x0, x1) = empty & fill(x0, x1) = \"\")))",
+      "id": "blank_input_empty",
+      "nl": "If the string has no whitespace-separated words, wrap returns an empty list and fill returns the empty string."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (forall x1. (((is_str(x0) & is_int(x1)) & x1 >= 1) -> space_join(wrap(x0, x1)) = space_join(split(x0))))",
+      "id": "tokens_preserved",
+      "nl": "For a positive int width, joining the wrapped lines with single spaces yields exactly the input words joined by single spaces, so words are kept, not reordered, and original whitespace is collapsed."
+    },
+    {
+      "assembly_index": 15,
+      "fol": "forall x0. (forall x1. ((((is_str(x0) & is_int(x1)) & x1 >= 1) & n_tokens(x0) = 1) -> wrap(x0, x1) = singleton(only_token(x0))))",
+      "id": "single_token_intact",
+      "nl": "A string that splits to one word is returned as that word alone, even when the word is longer than width."
+    },
+    {
+      "assembly_index": 16,
+      "fol": "forall x0. (forall x1. (forall x2. (((((is_str(x0) & is_int(x1)) & x1 >= 1) & member(x2, wrap(x0, x1))) & contains_space(x2)) -> len(x2) <= x1)))",
+      "id": "spaced_lines_fit",
+      "nl": "Any wrapped line that contains a space has length at most width."
+    },
+    {
+      "assembly_index": 17,
+      "fol": "forall x0. (forall x1. (forall x2. (((((is_str(x0) & is_int(x1)) & x1 >= 1) & member(x2, wrap(x0, x1))) & len(x2) > x1) -> ~contains_space(x2))))",
+      "id": "overlong_line_unbroken",
+      "nl": "A wrapped line longer than width contains no space, so it is a single unbroken word."
+    },
+    {
+      "assembly_index": 16,
+      "fol": "forall x0. (forall x1. (forall x2. ((((is_str(x0) & is_int(x1)) & x1 >= 1) & member(x2, wrap(x0, x1))) -> (x2 != \"\" & ~edge_ws(x2)))))",
+      "id": "no_empty_or_edge_space",
+      "nl": "No wrapped line is empty or has leading or trailing whitespace."
+    },
+    {
+      "assembly_index": 24,
+      "fol": "forall x0. (forall x1. (forall x2. (((((is_str(x0) & is_int(x1)) & x1 >= 1) & x2 >= 0) & plus(x2, 1) < length(wrap(x0, x1))) -> plus(plus(len(line_at(wrap(x0, x1), x2)), 1), len(first_word(line_at(wrap(x0, x1), plus(x2, 1))))) > x1)))",
+      "id": "greedy_break",
+      "nl": "A new line starts only when the first word of the next line would not fit on the previous line, including the separating space."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. (forall x1. (((is_str(x0) & is_int(x1)) & x1 >= 1) -> fill(x0, x1) = nl_join(wrap(x0, x1))))",
+      "id": "fill_is_newline_join",
+      "nl": "fill is the wrapped lines joined by newlines, with no extra trailing newline."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "27c1f5535f5d567ce59d7505ff2c3e0e3cfc6bb139cc1c71c54605af09c2b5f2",
+  "summary": "Nothing in the tested claims was refuted. wrap and fill raise ValueError exactly when width is less than 1, and that error says width must be positive. A string with no whitespace-separated words yields an empty wrap list and an empty fill string. For a positive width, joining wrapped lines with single spaces recovers the input words in order with whitespace collapsed; a one-word string is that word alone even if longer than width. Lines with a space are at most width long, a line longer than width has no space, and no line is empty or has leading or trailing whitespace. A new line starts only when the next line’s first word would not fit on the previous line including the separating space. fill is those lines joined by newlines with no trailing newline.",
+  "unfalsifiable": []
+}

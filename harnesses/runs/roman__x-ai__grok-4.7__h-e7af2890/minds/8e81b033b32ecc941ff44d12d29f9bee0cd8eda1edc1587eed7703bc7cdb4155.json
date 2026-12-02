@@ -1,0 +1,81 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. Most of my claims are quantified (forall/exists) over inputs; I add one or two concrete\n   example claims such as f(\"aaab\") = \"3a1b\".\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nroman.py converts integers in 1..3999 to Roman numerals with a greedy subtractive table (to_roman) and parses Roman strings back to ints with a one-character lookahead that subtracts when the next value is strictly larger (from_roman). Out-of-range ints raise ValueError; parsing is case-insensitive and does not enforce canonical form. As a script, each argv token is sent to to_roman if it is all digits, otherwise to from_roman, and the result is printed.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"doc_example_to\",\n    \"nl\": \"to_roman turns 1994 into the string MCMXCIV.\",\n    \"objection\": \"The greedy pair table could emit a different spelling than MCMXCIV for 1994.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"doc_example_from\",\n    \"nl\": \"from_roman turns MCMXCIV into 1994.\",\n    \"objection\": \"Subtractive lookahead may mis-sum MCMXCIV if the next symbol is read incorrectly.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"roundtrip_in_range\",\n    \"nl\": \"Every integer from 1 through 3999 survives a to_roman then from_roman round trip.\",\n    \"objection\": \"A missing subtractive pair would make from_roman(to_roman(n)) differ from n inside 1..3999.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"bounds_error\",\n    \"nl\": \"to_roman raises ValueError with message roman numerals cover 1..3999 for every integer outside 1..3999.\",\n    \"objection\": \"The guard or the ValueError text may not match every integer outside 1..3999, especially 0 and 4000.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"smallest\",\n    \"nl\": \"The smallest accepted integer 1 becomes I.\",\n    \"objection\": \"The open lower bound may reject 1 or emit something other than I.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"largest\",\n    \"nl\": \"The largest accepted integer 3999 becomes MMMCMXCIX.\",\n    \"objection\": \"3999 may be rejected or spelled without the CM/XC/IX subtractive groups.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"four_is_subtractive\",\n    \"nl\": \"4 is encoded with the subtractive pair IV, not four I characters.\",\n    \"objection\": \"4 may be emitted as IIII if the IV pair is missing or ordered after I.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_parses_zero\",\n    \"nl\": \"from_roman of the empty string returns 0 and does not raise.\",\n    \"objection\": \"An empty string may raise KeyError or ValueError instead of returning 0.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"case_insensitive\",\n    \"nl\": \"from_roman accepts lowercase letters and still yields 1994 for mcmxciv.\",\n    \"objection\": \"Only the current character is uppercased in the loop variable, so the next-symbol lookup can miss lowercase.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"permissive_repeats\",\n    \"nl\": \"from_roman accepts the non-canonical string IIII and values it as 4, which to_roman would not emit.\",\n    \"objection\": \"IIII may be rejected, valued as something other than 4, or be what to_roman emits.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"permissive_pair\",\n    \"nl\": \"from_roman subtracts on any strictly larger next symbol, so the illegal pair IC is accepted as 99.\",\n    \"objection\": \"Illegal IC may be rejected or added as 101 instead of subtracted to 99.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_digit_vs_error\",\n    \"nl\": \"On the command line a digit argument 1994 prints MCMXCIV and exits 0, while 4000 exits non-zero.\",\n    \"objection\": \"isdigit routing or an uncaught ValueError may not yield MCMXCIV with exit 0 versus a non-zero exit for 4000.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"doc_example_to\",\"doc_example_from\",\"roundtrip_in_range\",\"bounds_error\",\"smallest\",\"largest\",\"four_is_subtractive\",\"empty_parses_zero\",\"case_insensitive\",\"permissive_repeats\",\"permissive_pair\",\"cli_digit_vs_error\"].",
+        "role": "user"
+      }
+    ],
+    "model": "x-ai/grok-4.7",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\"summary\": \"roman.py converts integers in 1..3999 to Roman numerals with a greedy subtractive table (to_roman) and parses Roman strings back to ints with a one-character lookahead that subtracts when the next value is strictly larger (from_roman). Documented examples hold: to_roman(1994) is MCMXCIV and from_roman of that string is 1994; every integer from 1 through 3999 round-trips; 1 becomes I, 4 becomes IV, and 3999 becomes MMMCMXCIX. Integers outside 1..3999 raise ValueError with message roman numerals cover 1..3999. from_roman of the empty string returns 0; parsing is case-insensitive (mcmxciv is 1994) and does not enforce canonical form (IIII is 4; illegal IC is 99). As a script, a digit argument 1994 prints MCMXCIV and exits 0, while 4000 exits non-zero. No corroborated claim was refuted.\", \"claims\": [{\"id\": \"doc_example_to\", \"nl\": \"to_roman turns 1994 into the string MCMXCIV.\"}, {\"id\": \"doc_example_from\", \"nl\": \"from_roman turns MCMXCIV into 1994.\"}, {\"id\": \"roundtrip_in_range\", \"nl\": \"Every integer from 1 through 3999 survives a to_roman then from_roman round trip.\"}, {\"id\": \"bounds_error\", \"nl\": \"to_roman raises ValueError with message roman numerals cover 1..3999 for every integer outside 1..3999.\"}, {\"id\": \"smallest\", \"nl\": \"The smallest accepted integer 1 becomes I.\"}, {\"id\": \"largest\", \"nl\": \"The largest accepted integer 3999 becomes MMMCMXCIX.\"}, {\"id\": \"four_is_subtractive\", \"nl\": \"4 is encoded with the subtractive pair IV, not four I characters.\"}, {\"id\": \"empty_parses_zero\", \"nl\": \"from_roman of the empty string returns 0 and does not raise.\"}, {\"id\": \"case_insensitive\", \"nl\": \"from_roman accepts lowercase letters and still yields 1994 for mcmxciv.\"}, {\"id\": \"permissive_repeats\", \"nl\": \"from_roman accepts the non-canonical string IIII and values it as 4, which to_roman would not emit.\"}, {\"id\": \"permissive_pair\", \"nl\": \"from_roman subtracts on any strictly larger next symbol, so the illegal pair IC is accepted as 99.\"}, {\"id\": \"cli_digit_vs_error\", \"nl\": \"On the command line a digit argument 1994 prints MCMXCIV and exits 0, while 4000 exits non-zero.\"}]}",
+          "reasoning_details": [
+            {
+              "format": "xai-responses-v1",
+              "index": 0,
+              "summary": "I will rewrite the description using only the claims that survived testing.",
+              "type": "reasoning.summary"
+            },
+            {
+              "data": "8NG1oPQQFtXv/qoVNb2797Tz4iFut1FtNrFtTLFSmEqp+KH5kHWwj/Bh/UTJXu0e2XQ8cQNUNJbp8jDtpZtAqbehgsVoBhVDym5CurX72JPtCy8/cO5k6JYpMcxp9fKoSBIvjF7ky0EuzHJy0TRHLpiaXYKvVxuKELq0khIcadJ4NKq1Ei6GB6HOUr0173dP22MipboqyBLbhuSs5x4yStQG36ALmJ095RzW4WCGqdbNJmb0bomZ/tlObWc0n+K5pqBB/pLnXGKdIzKTcsSNRDo27xMZLuw21kaxbfbIAQOhNZpLUC/i0ehSxhBMaSLTeg17aj2GDRKTPpm+81ybUTW8zbr3mam8ML7Bkz77XS5RUE7EbHWilq31cBLD+KOT/t0DXjLMXuAnSbSP3/KkUInZ6nSbZECgRyGQTLXEhT2dwzNy3T4herZMT5tECFXNkYj0m/I0ogDzyy0ecBunsGwmHUwIENtN8yax0LgvpQ8wK62h0sLTrGeqP1AFYSZyVL9GbDAq5JJj4wwV5ESai+ziqo3mAoaeCxzVRug42ECOsRT+naZWdDHOlQGApKy8FNVmZJ1/ZdEhnVC7OWvUMoNdSj84HDw3h79/M4ZXywPJY1DaD+N+AD6XUZFtbq9iV9ieCzyKj+F6bBWCyjMyf7C+MVKVoXfzi8Fmmg2epd11r6BbXJYfMgTV7q8QMxuP2Z3jOOsL6fBpBkdPdykDxS4MyUa6CnG6hoqWmliBFy0meabHYHzVJUZkK+swZVJzxOTZ8RDyx64.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkifQ",
+              "format": "xai-responses-v1",
+              "id": "rs_5e098edb-6c81-456f-b606-273c4bce15f2",
+              "index": 1,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796210216,
+    "id": "gen-1796210216-bmmDpaQPMonHc3QesD2e",
+    "model": "x-ai/grok-4.7",
+    "object": "chat.completion",
+    "provider": "xAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 724,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 107
+      },
+      "cost": 0.008986,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.004344,
+        "upstream_inference_cost": 0.008986,
+        "upstream_inference_prompt_cost": 0.004642
+      },
+      "is_byok": false,
+      "prompt_tokens": 3185,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 1152,
+        "video_tokens": 0
+      },
+      "total_tokens": 3909
+    }
+  }
+}

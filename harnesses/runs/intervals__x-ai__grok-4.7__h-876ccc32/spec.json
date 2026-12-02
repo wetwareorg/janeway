@@ -1,0 +1,104 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 11,
+      "fol": "((stdout(\"[[1,3],[2,6],[8,10]]\") = \"[[1,6],[8,10]]\" & stdout(\"[[8,10],[1,3]]\") = \"[[1,3],[8,10]]\") & stdout(\"[]\") = \"[]\") & stdout(\"\") = \"[]\"",
+      "id": "doc_sort_empty_examples",
+      "nl": "The CLI prints [[1,6],[8,10]] for the documented sample, sorts [[8,10],[1,3]] to [[1,3],[8,10]], and prints [] for [] or a falsy argument."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "contains(stderr(\"[\"), \"Unexpected end of JSON input\") & exit_status(\"[\") = 1",
+      "id": "bad_json_syntax_error",
+      "nl": "A truncated JSON argument prints a SyntaxError mentioning Unexpected end of JSON input and exits 1."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. (json_array_of_number_pairs(x0) -> stdout(x0) = json_stringify(merge(json_parse(x0))))",
+      "id": "cli_delegates_to_merge",
+      "nl": "For JSON arrays of number pairs, CLI stdout is exactly JSON.stringify of merge of the parsed value."
+    },
+    {
+      "assembly_index": 21,
+      "fol": "forall x0. (forall x1. (forall x2. (forall x3. ((((((small_int(x0) & small_int(x1)) & small_int(x2)) & small_int(x3)) & x0 <= x2) & x2 < x1) -> stdout(ivpair(x0, x1, x2, x3)) = one_iv(x0, max(x1, x3))))))",
+      "id": "merges_only_strict_overlap",
+      "nl": "For small integers a<=c<b and any small integer d, merge of [[a,b],[c,d]] is the single interval [[a,max(b,d)]] in canonical JSON."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. (forall x1. (((small_int(x0) & small_int(x1)) & x0 <= x1) -> stdout(ivpair(x0, x1, x1, add(x1, 1))) = ivpair(x0, x1, x1, add(x1, 1))))",
+      "id": "shared_endpoint_not_merged",
+      "nl": "Closed intervals that only meet at an endpoint are not merged: for small integers a<=b, [[a,b],[b,b+1]] is unchanged."
+    },
+    {
+      "assembly_index": 16,
+      "fol": "forall x0. (forall x1. (((small_int(x0) & small_int(x1)) & x0 < x1) -> (stdout(ivpair(x0, x0, x0, x1)) = ivpair(x0, x0, x0, x1) & stdout(ivpair(x0, x1, x0, x0)) = one_iv(x0, x1))))",
+      "id": "equal_start_order_dependent",
+      "nl": "With equal starts, a point interval placed first is not absorbed, but the same point placed second is absorbed into a longer interval."
+    },
+    {
+      "assembly_index": 14,
+      "fol": "forall x0. (forall x1. (((small_int(x0) & small_int(x1)) & x0 <= x1) -> total(json_parse(one_iv(x0, x1))) = add(sub(x1, x0), 1)))",
+      "id": "total_inclusive_length",
+      "nl": "total of a single non-inverted small interval [a,b] is the inclusive integer count b-a+1."
+    },
+    {
+      "assembly_index": 22,
+      "fol": "forall x0. (forall x1. (forall x2. (((((small_int(x0) & small_int(x1)) & small_int(x2)) & x0 < x1) & x1 < x2) -> total(json_parse(ivpair(x0, x1, x1, x2))) = add(add(sub(x1, x0), 1), add(sub(x2, x1), 1)))))",
+      "id": "total_double_counts_touch",
+      "nl": "total double-counts a shared endpoint because those intervals are not merged: [[a,b],[b,c]] with a<b<c sums both inclusive lengths."
+    },
+    {
+      "assembly_index": 17,
+      "fol": "forall x0. (forall x1. (((small_int(x0) & small_int(x1)) & x1 < x0) -> (stdout(one_iv(x0, x1)) = one_iv(x0, x1) & total(json_parse(one_iv(x0, x1))) = add(sub(x1, x0), 1))))",
+      "id": "inverted_intervals_accepted",
+      "nl": "An inverted pair [a,b] with b<a is kept as-is and total returns the negative inclusive length b-a+1."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "forall x0. (json_non_array(x0) -> exit_status(x0) = 1)",
+      "id": "non_array_json_exits",
+      "nl": "Valid JSON that is not an array, such as null or a number, makes the CLI throw and exit 1."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "After merge([[a,b],[c,d]]) with a<=c<b<d, the original first end must stay b, not become d.",
+          "check": "mutates_caller_end__caller_end_not_rewritten",
+          "witness": {
+            "a": -2147483648,
+            "b": -2147483645,
+            "c": -2147483647,
+            "d": 2147483647,
+            "end": -2147483645
+          }
+        }
+      ],
+      "fol": "forall x0. (forall x1. (forall x2. (forall x3. (((((((small_int(x0) & small_int(x1)) & small_int(x2)) & small_int(x3)) & x0 <= x2) & x2 < x1) & x1 < x3) -> first_end_after(x0, x1, x2, x3) = x3))))",
+      "id": "mutates_caller_end",
+      "nl": "merge reuses the caller's inner arrays, so for small integers a<=c<b<d, after merge([[a,b],[c,d]]) the first input pair's end is d."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "CLI-print one-interval arrays with a third number, including 0 and extremes, and expect them unchanged.",
+          "check": "trailing_elements_preserved__third_element_dropped",
+          "witness": {
+            "arg": "[[-2147483648,-2147483648,0]]",
+            "stdout": "[[-2147483648,-2147483648]]"
+          }
+        }
+      ],
+      "fol": "forall x0. (forall x1. (forall x2. (((small_int(x0) & small_int(x1)) & small_int(x2)) -> stdout(triple_json(x0, x1, x2)) = triple_json(x0, x1, x2))))",
+      "id": "trailing_elements_preserved",
+      "nl": "A one-interval list whose inner array has a third element is printed unchanged, not normalized to a pair."
+    }
+  ],
+  "src": "98bb16f9a63fc4b87c701f689f5e15cd79624a108d00e34df7662b3ef1f93f67",
+  "summary": "intervals.js exports merge and total. merge sorts by start and extends the previous interval only when the next start is strictly less than the previous end, emitting a fresh pair rather than rewriting the caller's inner arrays. Shared endpoints stay split, so total's inclusive length b-a+1 double-counts a touch; equal starts are order-dependent under a stable sort; inverted ranges are kept and total can return a negative length. As a CLI it JSON-parses argv[2] (falsy becomes []) and prints JSON.stringify(merge(...)), exiting 1 on parse or non-array JSON. Refuted: merge does not mutate the caller's first end to the absorbed end, and a third trailing element is dropped rather than preserved.",
+  "unfalsifiable": []
+}

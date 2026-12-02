@@ -1,0 +1,111 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. (~has_int(x0) -> ((exit_status(x0) = 1 & stderr(x0) = \"median: no input\\n\") & stdout(x0) = \"\"))",
+      "id": "empty_input_error",
+      "nl": "If stdin yields no integers, the program writes exactly \"median: no input\\n\" to stderr, writes nothing to stdout, and exits with status 1."
+    },
+    {
+      "assembly_index": 4,
+      "fol": "forall x0. used_count(x0) = int_prefix_count(x0)",
+      "id": "reads_scanf_ints",
+      "nl": "Only a leading prefix of scanf %d integers is used; the first non-integer token ends input and is ignored."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. (forall x1. (same_int_sequence(x0, x1) -> printed_int(x0) = printed_int(x1)))",
+      "id": "whitespace_irrelevant",
+      "nl": "Any scanf whitespace, including newlines, may separate integers without changing the median of the same sequence."
+    },
+    {
+      "assembly_index": 10,
+      "fol": "forall x0. (count(x0) = 1 -> (printed_int(x0) = only_value(x0) & exit_status(x0) = 0))",
+      "id": "single_value_is_median",
+      "nl": "A single successfully read integer is printed unchanged, followed by a newline, with exit status 0."
+    },
+    {
+      "assembly_index": 11,
+      "fol": "forall x0. ((count(x0) > 0 & alloc_ok(x0)) -> (exit_status(x0) = 0 & one_int_line(stdout(x0))))",
+      "id": "success_one_line",
+      "nl": "On success the program prints exactly one decimal integer and a newline and exits with status 0."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. (forall x1. ((permutation(x0, x1) & diffs_fit(x0)) -> printed_int(x0) = printed_int(x1)))",
+      "id": "order_independent_when_safe",
+      "nl": "Permuting an input whose values sort safely does not change the printed median."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "exists x0. ((has_negative(x0) & printed_int(x0) < 0) & exit_status(x0) = 0)",
+      "id": "negatives_accepted",
+      "nl": "Negative integers are read and can be the printed median."
+    }
+  ],
+  "ill_formed": [
+    {
+      "error": "unexpected character '/'",
+      "fol": "forall i. ((odd_count(i) & diffs_fit(i)) -> printed_int(i) = sorted_at(i, count(i) / 2))",
+      "id": "odd_middle",
+      "nl": "For an odd count of integers whose pairwise differences fit in int, the printed value is the middle element after nondecreasing sort."
+    },
+    {
+      "error": "unexpected character '+'",
+      "fol": "forall a, b. ((pair_sum_fits(a, b)) -> pair_median(a, b) = trunc_div(a + b, 2))",
+      "id": "no_rounding",
+      "nl": "The even-case result is not rounded to nearest; a pair such as 1 and 2 prints 1, and a pair such as -3 and -2 prints -2."
+    }
+  ],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Search even-length mixes of INT_MIN/INT_MAX with small ints whose true middle sum fits, and compare the printout to toward-zero half of that sum.",
+          "check": "even_trunc_avg__overflow_cmp_wrong_middles",
+          "witness": {
+            "code": 0,
+            "expected": 0,
+            "input": [
+              2147483647,
+              -2147483648,
+              0,
+              1
+            ],
+            "stdout": "-1073741824\n"
+          }
+        }
+      ],
+      "fol": "forall x0. (((even_count(x0) & count(x0) > 0) & middles_sum_fits(x0)) -> printed_int(x0) = trunc_div(two_middle_sum(x0), 2))",
+      "id": "even_trunc_avg",
+      "nl": "For a positive even count, if the two central sorted values and their sum fit in int, the printed value is their sum divided by 2 toward zero."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Shrink RLIMIT_AS in the child and grow the array until malloc/realloc fails; a clean no-input exit would refute the claim, and a missing NULL test in the compiled source supports it.",
+          "check": "alloc_unchecked__rlimit_and_no_null_check",
+          "witness": {
+            "code": 0,
+            "null_check": true,
+            "stderr": "",
+            "stdout": "1\n"
+          }
+        }
+      ],
+      "fol": "forall x0. (alloc_fails(x0) -> ~handled_as_no_input(x0))",
+      "id": "alloc_unchecked",
+      "nl": "malloc and realloc results are not checked, so an allocation failure is not reported as the no-input error and need not exit 1 cleanly."
+    }
+  ],
+  "src": "dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4",
+  "summary": "median.c reads a leading prefix of scanf %d decimal integers from stdin; the first non-integer token ends input and is ignored, while any scanf whitespace (including newlines) may separate those integers without changing the median of the same sequence. Negative integers are accepted and can be the printed median. A single successfully read integer is printed unchanged, followed by a newline, with exit status 0. On success the program prints exactly one decimal integer and a newline and exits 0, and permuting an input whose values sort safely does not change that printed median. If stdin yields no integers, it writes exactly \"median: no input\\n\" to stderr, writes nothing to stdout, and exits 1. The even-count toward-zero average of the two mathematical middle values was refuted: a wrapping comparator can select the wrong pair (2147483647, -2147483648, 0, 1 printed -1073741824 instead of 0). The claim that malloc/realloc results are unchecked was also refuted.",
+  "unfalsifiable": [
+    {
+      "id": "cmp_overflow_unsafe",
+      "nl": "The comparator subtracts ints, so inputs where a difference overflows signed int are not guaranteed to sort or to yield the mathematical median.",
+      "objection": "Not guaranteed is a claim about every execution of signed-overflow undefined behavior, so one finite run cannot contradict it."
+    }
+  ]
+}

@@ -49,6 +49,16 @@ enum Cmd {
         /// Directory holding charter-generator.md and charter-critic.md (e.g. a past run); defaults to charters/.
         #[arg(long)]
         charters: Option<PathBuf>,
+        /// Persona harness worn by both minds: a directory with generator.md and critic.md, or
+        /// "none"; defaults to the built-in harnesses/ distilled from frontier models.
+        #[arg(long)]
+        harness: Option<String>,
+        /// OpenAI-compatible chat completions base URL (OpenRouter, vLLM, llama.cpp, Ollama, ...).
+        #[arg(long, default_value = mind::OPENROUTER)]
+        api_base: String,
+        /// Environment variable holding the API key for --api-base.
+        #[arg(long, default_value = "OPENROUTER_KEY")]
+        api_key_env: String,
         #[arg(long, default_value_t = 4)]
         jobs: usize,
         #[arg(long, default_value_t = 60)]
@@ -115,6 +125,8 @@ struct Setup {
     protocol: u8,
     skipped: Option<Vec<(String, String)>>,
     reviewed: Option<PathBuf>,
+    api_base: String,
+    key_env: String,
 }
 
 fn go(s: Setup) -> Result<serde_json::Value> {
@@ -129,6 +141,8 @@ fn go(s: Setup) -> Result<serde_json::Value> {
         max_tokens,
         protocol: s.protocol,
         timeout: Duration::from_secs(s.model_timeout),
+        api_base: s.api_base.clone(),
+        key_env: s.key_env.clone(),
     };
     let t = Duration::from_secs(s.timeout);
     let sandbox: Box<dyn sandbox::Sandbox> = match s.sandbox.as_str() {
@@ -165,6 +179,9 @@ fn main() -> Result<()> {
             minds,
             replay,
             charters,
+            harness,
+            api_base,
+            api_key_env,
             jobs,
             timeout,
             max_claims,
@@ -174,11 +191,23 @@ fn main() -> Result<()> {
             allow_secrets,
             protocol,
         } => {
-            let charter = |role: &str, built_in: &str| -> Result<String> {
-                Ok(match &charters {
-                    Some(d) => std::fs::read_to_string(d.join(format!("charter-{role}.md")))?,
-                    None => built_in.to_string(),
-                })
+            if charters.is_some() && harness.is_some() {
+                anyhow::bail!("--charters already holds the harness the run wore; drop --harness");
+            }
+            let charter = |role: &str, built_in: &str, persona: &str| -> Result<String> {
+                if let Some(d) = &charters {
+                    return Ok(std::fs::read_to_string(
+                        d.join(format!("charter-{role}.md")),
+                    )?);
+                }
+                let persona = match harness.as_deref() {
+                    None => persona.to_string(),
+                    Some("none") => return Ok(built_in.to_string()),
+                    Some(d) => {
+                        std::fs::read_to_string(PathBuf::from(d).join(format!("{role}.md")))?
+                    }
+                };
+                Ok(pipeline::wear(built_in, &persona))
             };
             let profile = match profile {
                 Some(p) => std::fs::read_to_string(p)?,
@@ -190,8 +219,12 @@ fn main() -> Result<()> {
                 out: out.clone(),
                 generator,
                 critic,
-                gen_charter: charter("generator", pipeline::GENERATOR)?,
-                critic_charter: charter("critic", pipeline::CRITIC)?,
+                gen_charter: charter(
+                    "generator",
+                    pipeline::GENERATOR,
+                    pipeline::GENERATOR_HARNESS,
+                )?,
+                critic_charter: charter("critic", pipeline::CRITIC, pipeline::CRITIC_HARNESS)?,
                 sandbox,
                 dockerfile,
                 replay,
@@ -205,6 +238,8 @@ fn main() -> Result<()> {
                 protocol,
                 skipped: None,
                 reviewed: None,
+                api_base,
+                key_env: api_key_env,
             })?;
             let md = std::fs::read_to_string(out.join("SPEC.md"))?;
             let shown: String = md
@@ -263,6 +298,9 @@ fn main() -> Result<()> {
                 dockerfile,
                 replay: true,
                 reviewed: Some(run.join("checks")),
+                // Replay is offline; the endpoint only enters the mind pin, which OpenRouter leaves out.
+                api_base: mind::OPENROUTER.into(),
+                key_env: "OPENROUTER_KEY".into(),
                 jobs,
                 timeout: r["sandbox"]["timeout"].as_u64().unwrap_or(60),
                 max_claims: r["max_claims"]

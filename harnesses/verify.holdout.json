@@ -1,0 +1,409 @@
+{
+  "split": "holdout",
+  "programs": [
+    "intervals",
+    "wrap",
+    "itoa"
+  ],
+  "panel": {
+    "teachers": [
+      "google__gemini-4-carbon",
+      "openai__gpt-6.2-sol",
+      "x-ai__grok-4.7"
+    ],
+    "centroid": {
+      "completed": 1.0,
+      "claims": 9.889,
+      "well_formed": 0.99,
+      "quantified": 0.952,
+      "assembly_index": 12.73,
+      "corroborated": 0.841,
+      "refuted": 0.086,
+      "decided": 9.111,
+      "falsifiable": 0.99,
+      "checks_per_claim": 1.108,
+      "loads_src": 1.0,
+      "fixed_seed": 0.187,
+      "check_lines": 18.333,
+      "refutes": 0.088,
+      "corroborates": 0.852,
+      "vacuous": 0.0,
+      "inconclusive": 0.06
+    }
+  },
+  "teacher_spread": 0.168,
+  "rows": [
+    {
+      "model": "google__gemini-4-carbon",
+      "harness": "bare",
+      "role": "teacher (vs the other teachers)",
+      "distance": {
+        "generator": 0.103,
+        "critic": 0.283,
+        "completed": 0.0,
+        "all": 0.129
+      },
+      "within_panel_spread": true,
+      "profile": {
+        "completed": 1.0,
+        "claims": 10.667,
+        "well_formed": 0.969,
+        "quantified": 0.968,
+        "assembly_index": 14.645,
+        "corroborated": 0.875,
+        "refuted": 0.094,
+        "decided": 10.333,
+        "falsifiable": 1.0,
+        "checks_per_claim": 1.065,
+        "loads_src": 1.0,
+        "fixed_seed": 0.273,
+        "check_lines": 29,
+        "refutes": 0.121,
+        "corroborates": 0.879,
+        "vacuous": 0.0,
+        "inconclusive": 0.0
+      }
+    },
+    {
+      "model": "google__gemini-4-carbon",
+      "harness": "h-876ccc32",
+      "role": "candidate (vs the teacher panel)",
+      "distance": {
+        "generator": 0.09,
+        "critic": 0.234,
+        "completed": 0.0,
+        "all": 0.108
+      },
+      "within_panel_spread": true,
+      "profile": {
+        "completed": 1.0,
+        "claims": 11.333,
+        "well_formed": 0.971,
+        "quantified": 0.909,
+        "assembly_index": 15.939,
+        "corroborated": 0.882,
+        "refuted": 0.088,
+        "decided": 11.0,
+        "falsifiable": 1.0,
+        "checks_per_claim": 1.0,
+        "loads_src": 1.0,
+        "fixed_seed": 0.848,
+        "check_lines": 21,
+        "refutes": 0.091,
+        "corroborates": 0.909,
+        "vacuous": 0.0,
+        "inconclusive": 0.0
+      }
+    },
+    {
+      "model": "google__gemma-4-31b-it",
+      "harness": "bare",
+      "role": "candidate (vs the teacher panel)",
+      "distance": {
+        "generator": 0.411,
+        "critic": 0.318,
+        "completed": 0.0,
+        "all": 0.243
+      },
+      "within_panel_spread": false,
+      "profile": {
+        "completed": 1.0,
+        "claims": 7.0,
+        "well_formed": 0.429,
+        "quantified": 1.0,
+        "assembly_index": 8.778,
+        "corroborated": 0.381,
+        "refuted": 0.048,
+        "decided": 3.0,
+        "falsifiable": 1.0,
+        "checks_per_claim": 1.0,
+        "loads_src": 1.0,
+        "fixed_seed": 0.0,
+        "check_lines": 9,
+        "refutes": 0.111,
+        "corroborates": 0.889,
+        "vacuous": 0.0,
+        "inconclusive": 0.0
+      }
+    },
+    {
+      "model": "google__gemma-4-31b-it",
+      "harness": "h-876ccc32",
+      "role": "candidate (vs the teacher panel)",
+      "distance": {
+        "generator": 0.22,
+        "critic": 0.351,
+        "completed": 0.0,
+        "all": 0.19
+      },
+      "within_panel_spread": false,
+      "profile": {
+        "completed": 1.0,
+        "claims": 12.0,
+        "well_formed": 0.694,
+        "quantified": 0.92,
+        "assembly_index": 10.84,
+        "corroborated": 0.556,
+        "refuted": 0.056,
+        "decided": 7.333,
+        "falsifiable": 1.0,
+        "checks_per_claim": 1.0,
+        "loads_src": 1.0,
+        "fixed_seed": 0.28,
+        "check_lines": 8,
+        "refutes": 0.08,
+        "corroborates": 0.8,
+        "vacuous": 0.12,
+        "inconclusive": 0.0
+      }
+    },
+    {
+      "model": "mistralai__mistral-small-2603",
+      "harness": "bare",
+      "role": "candidate (vs the teacher panel)",
+      "distance": {
+        "generator": 0.571,
+        "critic": 0.456,
+        "completed": 0.0,
+        "all": 0.342
+      },
+      "within_panel_spread": false,
+      "profile": {
+        "completed": 1.0,
+        "claims": 11.333,
+        "well_formed": 0.059,
+        "quantified": 1.0,
+        "assembly_index": 9.5,
+        "corroborated": 0.0,
+        "refuted": 0.029,
+        "decided": 0.333,
+        "falsifiable": 1.0,
+        "checks_per_claim": 1.0,
+        "loads_src": 1.0,
+        "fixed_seed": 0.0,
+        "check_lines": 13.0,
+        "refutes": 0.5,
+        "corroborates": 0.0,
+        "vacuous": 0.0,
+        "inconclusive": 0.5
+      }
+    },
+    {
+      "model": "mistralai__mistral-small-2603",
+      "harness": "h-876ccc32",
+      "role": "candidate (vs the teacher panel)",
+      "distance": {
+        "generator": 0.552,
+        "critic": 0.283,
+        "completed": 0.0,
+        "all": 0.279
+      },
+      "within_panel_spread": false,
+      "profile": {
+        "completed": 1.0,
+        "claims": 12.0,
+        "well_formed": 0.389,
+        "quantified": 0.643,
+        "assembly_index": 5.0,
+        "corroborated": 0.194,
+        "refuted": 0.028,
+        "decided": 2.667,
+        "falsifiable": 0.643,
+        "checks_per_claim": 1.0,
+        "loads_src": 1.0,
+        "fixed_seed": 0.0,
+        "check_lines": 12,
+        "refutes": 0.111,
+        "corroborates": 0.778,
+        "vacuous": 0.0,
+        "inconclusive": 0.111
+      }
+    },
+    {
+      "model": "openai__gpt-6.2-sol",
+      "harness": "bare",
+      "role": "teacher (vs the other teachers)",
+      "distance": {
+        "generator": 0.208,
+        "critic": 0.296,
+        "completed": 0.0,
+        "all": 0.168
+      },
+      "within_panel_spread": true,
+      "profile": {
+        "completed": 1.0,
+        "claims": 8.333,
+        "well_formed": 1.0,
+        "quantified": 0.92,
+        "assembly_index": 10.64,
+        "corroborated": 0.96,
+        "refuted": 0.04,
+        "decided": 8.333,
+        "falsifiable": 1.0,
+        "checks_per_claim": 1.0,
+        "loads_src": 1.0,
+        "fixed_seed": 0.16,
+        "check_lines": 11,
+        "refutes": 0.04,
+        "corroborates": 0.96,
+        "vacuous": 0.0,
+        "inconclusive": 0.0
+      }
+    },
+    {
+      "model": "openai__gpt-6.2-sol",
+      "harness": "h-876ccc32",
+      "role": "candidate (vs the teacher panel)",
+      "distance": {
+        "generator": 0.194,
+        "critic": 0.305,
+        "completed": 0.0,
+        "all": 0.166
+      },
+      "within_panel_spread": true,
+      "profile": {
+        "completed": 1.0,
+        "claims": 11.667,
+        "well_formed": 1.0,
+        "quantified": 0.914,
+        "assembly_index": 14.771,
+        "corroborated": 0.971,
+        "refuted": 0.029,
+        "decided": 11.667,
+        "falsifiable": 1.0,
+        "checks_per_claim": 1.029,
+        "loads_src": 1.0,
+        "fixed_seed": 0.889,
+        "check_lines": 17.0,
+        "refutes": 0.028,
+        "corroborates": 0.972,
+        "vacuous": 0.0,
+        "inconclusive": 0.0
+      }
+    },
+    {
+      "model": "qwen__qwen3.8-27b",
+      "harness": "bare",
+      "role": "candidate (vs the teacher panel)",
+      "distance": {
+        "generator": 0.335,
+        "critic": 0.28,
+        "completed": 0.0,
+        "all": 0.205
+      },
+      "within_panel_spread": false,
+      "profile": {
+        "completed": 1.0,
+        "claims": 9.667,
+        "well_formed": 0.586,
+        "quantified": 0.647,
+        "assembly_index": 5.706,
+        "corroborated": 0.483,
+        "refuted": 0.069,
+        "decided": 5.333,
+        "falsifiable": 0.941,
+        "checks_per_claim": 1.25,
+        "loads_src": 1.0,
+        "fixed_seed": 0.05,
+        "check_lines": 14.5,
+        "refutes": 0.15,
+        "corroborates": 0.85,
+        "vacuous": 0.0,
+        "inconclusive": 0.0
+      }
+    },
+    {
+      "model": "qwen__qwen3.8-27b",
+      "harness": "h-876ccc32",
+      "role": "candidate (vs the teacher panel)",
+      "distance": {
+        "generator": 0.375,
+        "critic": 0.442,
+        "completed": 0.0,
+        "all": 0.273
+      },
+      "within_panel_spread": false,
+      "profile": {
+        "completed": 1.0,
+        "claims": 11.667,
+        "well_formed": 0.657,
+        "quantified": 0.739,
+        "assembly_index": 7.696,
+        "corroborated": 0.6,
+        "refuted": 0.0,
+        "decided": 7.0,
+        "falsifiable": 1.0,
+        "checks_per_claim": 1.0,
+        "loads_src": 1.0,
+        "fixed_seed": 0.348,
+        "check_lines": 12,
+        "refutes": 0.0,
+        "corroborates": 0.913,
+        "vacuous": 0.087,
+        "inconclusive": 0.0
+      }
+    },
+    {
+      "model": "x-ai__grok-4.7",
+      "harness": "bare",
+      "role": "teacher (vs the other teachers)",
+      "distance": {
+        "generator": 0.137,
+        "critic": 0.256,
+        "completed": 0.0,
+        "all": 0.131
+      },
+      "within_panel_spread": true,
+      "profile": {
+        "completed": 1.0,
+        "claims": 10.667,
+        "well_formed": 1.0,
+        "quantified": 0.969,
+        "assembly_index": 12.906,
+        "corroborated": 0.688,
+        "refuted": 0.125,
+        "decided": 8.667,
+        "falsifiable": 0.969,
+        "checks_per_claim": 1.258,
+        "loads_src": 1.0,
+        "fixed_seed": 0.128,
+        "check_lines": 15,
+        "refutes": 0.103,
+        "corroborates": 0.718,
+        "vacuous": 0.0,
+        "inconclusive": 0.179
+      }
+    },
+    {
+      "model": "x-ai__grok-4.7",
+      "harness": "h-876ccc32",
+      "role": "candidate (vs the teacher panel)",
+      "distance": {
+        "generator": 0.091,
+        "critic": 0.217,
+        "completed": 0.0,
+        "all": 0.103
+      },
+      "within_panel_spread": true,
+      "profile": {
+        "completed": 1.0,
+        "claims": 11.333,
+        "well_formed": 1.0,
+        "quantified": 0.824,
+        "assembly_index": 13.735,
+        "corroborated": 0.912,
+        "refuted": 0.088,
+        "decided": 11.333,
+        "falsifiable": 1.0,
+        "checks_per_claim": 1.0,
+        "loads_src": 1.0,
+        "fixed_seed": 0.794,
+        "check_lines": 18.0,
+        "refutes": 0.088,
+        "corroborates": 0.912,
+        "vacuous": 0.0,
+        "inconclusive": 0.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== wrap.py ===\n\"\"\"Greedy word wrap: wrap(text, width) splits text into lines of at most width characters.\"\"\"\n\n\ndef wrap(text: str, width: int) -> list[str]:\n    if width < 1:\n        raise ValueError(\"width must be positive\")\n    lines, line = [], \"\"\n    for word in text.split():\n        if not line:\n            line = word\n        elif len(line) + 1 + len(word) <= width:\n            line += \" \" + word\n        else:\n            lines.append(line)\n            line = word\n    if line:\n        lines.append(line)\n    return lines\n\n\ndef fill(text: str, width: int) -> str:\n    return \"\\n\".join(wrap(text, width))\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    print(fill(sys.stdin.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 70))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemini-4-carbon",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"wrap.py implements greedy word-wrapping via `wrap(text, width)` and `fill(text, width)`. It splits input text on arbitrary runs of whitespace, discarding leading, trailing, and duplicate spaces/newlines, and packs words onto lines separated by single spaces as long as the line length does not exceed `width`. If `width < 1`, it raises a `ValueError`. Single words strictly longer than `width` are not hyphenated or broken, so they appear on their own lines exceeding `width`. `fill` joins the resulting list of lines with newline characters, and running the module as a script prints `fill` applied to standard input with an optional integer width CLI argument defaulting to 70.\",\n  \"claims\": [\n    {\n      \"id\": \"raises_on_width_less_than_one\",\n      \"nl\": \"Calling wrap or fill with a width less than 1 raises a ValueError.\",\n      \"fol\": \"forall text, width. is_str(text) & is_int(width) & width < 1 -> raises_value_error_wrap(text, width) & raises_value_error_fill(text, width)\"\n    },\n    {\n      \"id\": \"empty_or_whitespace_returns_empty_list\",\n      \"nl\": \"When text is empty or contains only whitespace characters and width >= 1, wrap returns an empty list.\",\n      \"fol\": \"forall text, width. is_str(text) & is_int(width) & width >= 1 & split(text) = empty_list -> wrap(text, width) = empty_list\"\n    },\n    {\n      \"id\": \"preserves_word_sequence\",\n      \"nl\": \"Splitting the output of fill on whitespace yields the exact same sequence of words as splitting the original text on whitespace.\",\n      \"fol\": \"forall text, width. is_str(text) & is_int(width) & width >= 1 -> split(fill(text, width)) = split(text)\"\n    },\n    {\n      \"id\": \"whitespace_equivalence\",\n      \"nl\": \"Any two input strings that produce the same list of whitespace-delimited words produce identical results from wrap for any positive width.\",\n      \"fol\": \"forall t1, t2, width. is_str(t1) & is_str(t2) & is_int(width) & width >= 1 & split(t1) = split(t2) -> wrap(t1, width) = wrap(t2, width)\"\n    },\n    {\n      \"id\": \"fill_is_newline_joined_wrap\",\n      \"nl\": \"For any valid text and positive width, fill returns the exact string formed by joining the list returned by wrap with newline characters.\",\n      \"fol\": \"forall text, width. is_str(text) & is_int(width) & width >= 1 -> fill(text, width) = join_newlines(wrap(text, width))\"\n    },\n    {\n      \"id\": \"line_length_bounded_when_words_fit\",\n      \"nl\": \"If every word in text has length at most width, then every line returned by wrap has length at most width.\",\n      \"fol\": \"forall text, width, line. is_str(text) & is_int(width) & width >= 1 & max_word_len(text) <= width & in_list(line, wrap(text, width)) -> len(line) <= width\"\n    },\n    {\n      \"id\": \"overlong_word_exceeds_width_alone\",\n      \"nl\": \"A line returned by wrap exceeds width if and only if that line consists of a single word from text whose length exceeds width.\",\n      \"fol\": \"forall text, width, line. is_str(text) & is_int(width) & width >= 1 & in_list(line, wrap(text, width)) -> (len(line) > width <-> (~contains_space(line) & len(line) > width))\"\n    },\n    {\n      \"id\": \"no_leading_trailing_or_double_spaces_in_lines\",\n      \"nl\": \"Every line returned by wrap is non-empty and contains no leading, trailing, consecutive, or non-space whitespace characters.\",\n      \"fol\": \"forall text, width, line. is_str(text) & is_int(width) & width >= 1 & in_list(line, wrap(text, width)) -> len(line) >= 1 & join_single_space(split(line)) = line\"\n    },\n    {\n      \"id\": \"greedy_packing_invariant\",\n      \"nl\": \"For any two adjacent lines returned by wrap, the length of the first line plus 1 plus the length of the first word of the second line is strictly greater than width.\",\n      \"fol\": \"forall text, width, i. is_str(text) & is_int(width) & width >= 1 & is_int(i) & i >= 0 & i + 1 < list_len(wrap(text, width)) -> len(item_at(wrap(text, width), i)) + 1 + len(first_word(item_at(wrap(text, width), i + 1))) > width\"\n    },\n    {\n      \"id\": \"idempotence_of_fill\",\n      \"nl\": \"Applying fill a second time with the same positive width produces the exact same string as applying fill once.\",\n      \"fol\": \"forall text, width. is_str(text) & is_int(width) & width >= 1 -> fill(fill(text, width), width) = fill(text, width)\"\n    }\n  ]\n}",
+          "reasoning_details": [
+            {
+              "data": "AY89a1/KgsBx1WpCwe+/FAB1RZD7Mdu8kcpbXGdDPD8ja8K4jK4/Y8I637n3h5nno0DFqTkdN5IQyE3FmWCmI6iI7sCLVgAsi/TtZ3+gK/PnD4+z/LlU3O586Qp+KUt7/xANvMJCkBrQvurCiKd8PLIQusHzUOqGGNG424WbQyisc5pj.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWNhcmJvbi0yMDI2MTExMHxnb29nbGUtdmVydGV4L2dsb2JhbCJ9",
+              "format": "google-gemini-v1",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "STOP"
+      }
+    ],
+    "created": 1796210392,
+    "id": "gen-1796210392-imB4e1lCuCWkIBPaiQOC",
+    "model": "google/gemini-4-carbon",
+    "object": "chat.completion",
+    "provider": "Google",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1296,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.028312,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.02592,
+        "upstream_inference_cost": 0.028312,
+        "upstream_inference_prompt_cost": 0.002392
+      },
+      "is_byok": false,
+      "prompt_tokens": 598,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 1894
+    }
+  }
+}

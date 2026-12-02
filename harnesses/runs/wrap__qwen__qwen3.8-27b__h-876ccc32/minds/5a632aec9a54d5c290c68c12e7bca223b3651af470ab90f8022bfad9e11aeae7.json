@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nwrap.py implements a greedy word-wrap: wrap(text, width) splits text on whitespace, then packs tokens onto lines separated by single spaces, starting a new line whenever the next word would exceed the width. fill(text, width) joins the resulting lines with newlines. A __main__ block reads stdin, uses argv[1] as width (default 70), and prints the filled text. Words longer than the width are not split—they simply overflow on their own line.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"all_lines_fit_when_words_fit\",\n    \"nl\": \"When every whitespace-delimited word in the text is at most width characters long, every output line is at most width characters long.\",\n    \"objection\": \"The claim seems correct by inspection of the greedy algorithm, but needs verification against edge cases like single-character width and single-character words.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_result_iff_no_tokens\",\n    \"nl\": \"The result is an empty list if and only if the text contains no non-whitespace tokens.\",\n    \"objection\": \"The claim has two directions; the forward direction (no tokens -> empty) is trivially true, but the reverse (empty -> no tokens) needs checking for edge cases like text that is only whitespace.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"width_must_be_positive\",\n    \"nl\": \"A width less than 1 raises a ValueError with the message 'width must be positive'.\",\n    \"objection\": \"The claim specifies the exact error message 'width must be positive'; need to verify both the exception type and message for width=0 and negative widths.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"fill_joins_with_newline\",\n    \"nl\": \"fill produces the same content as wrap but as a single string with lines joined by newline characters.\",\n    \"objection\": \"The claim is straightforward but needs verification that fill(text, w) equals '\\\\n'.join(wrap(text, w)) for various inputs including empty text.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"overlong_word_overflows\",\n    \"nl\": \"A single word longer than the width is placed on its own line, exceeding the width limit rather than being split or rejected.\",\n    \"objection\": \"The claim asserts existence of a case where a single overlong word produces a line longer than width; this is an existence claim so one counterexample suffices to confirm it.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_word_within_width\",\n    \"nl\": \"A single word that fits within the width produces exactly one line containing just that word.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"output_depends_only_on_tokens\",\n    \"nl\": \"The output depends only on the sequence of whitespace-delimited tokens, not on the specific whitespace characters or their counts between them.\",\n    \"objection\": \"The claim says output depends only on the token sequence; since the code uses text.split() which normalizes all whitespace, this should hold, but needs verification with varied whitespace.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_nonint_arg_crashes\",\n    \"nl\": \"A non-integer width argument causes the CLI to crash with a non-zero exit status.\",\n    \"objection\": \"The claim says a non-integer width argument causes a non-zero exit; need to verify with actual CLI invocation using a non-integer string.\",\n    \"status\": \"inconclusive\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"whitespace_collapse_examples\",\n    \"nl\": \"Tabs, newlines, and multiple spaces are all collapsed to a single space; leading and trailing whitespace is stripped.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"greedy_packing_examples\",\n    \"nl\": \"Words are greedily packed: a word is appended to the current line if it fits with a single space, otherwise a new line begins.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_output_and_default\",\n    \"nl\": \"The CLI prints the wrapped text followed by a trailing newline; with no width argument it defaults to 70.\",\n    \"objection\": \"The claim has two parts: (1) CLI prints wrapped text with trailing newline, (2) default width is 70. The trailing newline comes from print() which adds \\\\n, so output should be fill_result + \\\\n.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"all_lines_fit_when_words_fit\",\"empty_result_iff_no_tokens\",\"width_must_be_positive\",\"fill_joins_with_newline\",\"overlong_word_overflows\",\"output_depends_only_on_tokens\",\"cli_output_and_default\"].",
+        "role": "user"
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "\n\n{\"summary\":\"wrap.py implements a greedy word-wrap: wrap(text, width) splits text on whitespace, then packs tokens onto lines separated by single spaces, starting a new line whenever the next word would exceed the width. When every word fits within the width, every output line is at most width characters long. The result is an empty list if and only if the text contains no non-whitespace tokens. A width less than 1 raises a ValueError with the message 'width must be positive'. fill(text, width) produces the same content as wrap but as a single string with lines joined by newline characters. A single word longer than the width is placed on its own line, exceeding the width limit rather than being split or rejected. The output depends only on the sequence of whitespace-delimited tokens, not on the specific whitespace characters or their counts between them. The CLI prints the wrapped text followed by a trailing newline; with no width argument it defaults to 70. The behavior of the CLI with a non-integer width argument was inconclusive and is not asserted here.\",\"claims\":[{\"id\":\"all_lines_fit_when_words_fit\",\"nl\":\"When every whitespace-delimited word in the text is at most width characters long, every output line is at most width characters long.\"},{\"id\":\"empty_result_iff_no_tokens\",\"nl\":\"The result is an empty list if and only if the text contains no non-whitespace tokens.\"},{\"id\":\"width_must_be_positive\",\"nl\":\"A width less than 1 raises a ValueError with the message 'width must be positive'.\"},{\"id\":\"fill_joins_with_newline\",\"nl\":\"fill produces the same content as wrap but as a single string with lines joined by newline characters.\"},{\"id\":\"overlong_word_overflows\",\"nl\":\"A single word longer than the width is placed on its own line, exceeding the width limit rather than being split or rejected.\"},{\"id\":\"output_depends_only_on_tokens\",\"nl\":\"The output depends only on the sequence of whitespace-delimited tokens, not on the specific whitespace characters or their counts between them.\"},{\"id\":\"cli_output_and_default\",\"nl\":\"The CLI prints the wrapped text followed by a trailing newline; with no width argument it defaults to 70.\"}]}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796211805,
+    "id": "gen-1796211805-I0HS59lvN8NJMj13oh2C",
+    "model": "qwen/qwen3.8-27b",
+    "object": "chat.completion",
+    "provider": "Near AI",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.33.0-6aef0147",
+    "usage": {
+      "completion_tokens": 696,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 239
+      },
+      "cost": 0.00102196,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0009396,
+        "upstream_inference_cost": 0.00102196,
+        "upstream_inference_prompt_cost": 0.00008236
+      },
+      "is_byok": false,
+      "prompt_tokens": 2059,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2755
+    }
+  }
+}

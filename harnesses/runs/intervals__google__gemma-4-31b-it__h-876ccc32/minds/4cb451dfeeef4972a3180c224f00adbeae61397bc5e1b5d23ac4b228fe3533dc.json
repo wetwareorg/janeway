@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nThe program provides two functions, `merge` and `total`, to handle collections of closed integer intervals. `merge` sorts intervals by their start value and merges those that strictly overlap (where the start of the next interval is strictly less than the end of the previous one), but it does not merge intervals that only touch at the boundary. `total` calculates the sum of the lengths of these merged intervals. The program also includes a command-line interface that accepts a JSON array of intervals and prints the result of the `merge` function.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"merge_empty\",\n    \"nl\": \"Merging an empty list of intervals returns an empty list.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"total_empty\",\n    \"nl\": \"The total length of an empty list of intervals is 0.\",\n    \"objection\": \"The total length of an empty list should be 0, which depends on the reduce initial value.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"merge_single\",\n    \"nl\": \"Merging a single interval returns the interval itself.\",\n    \"objection\": \"A single interval should be returned as-is, regardless of its bounds.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"merge_overlap\",\n    \"nl\": \"Intervals that strictly overlap are merged into one.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"merge_touching_weakness\",\n    \"nl\": \"Intervals that touch at the boundary are not merged, which is a weakness relative to the union of closed intervals.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"merge_nested\",\n    \"nl\": \"Nested intervals are merged into the larger encompassing interval.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"merge_unsorted\",\n    \"nl\": \"Intervals are sorted by their start value before merging.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"total_touching_weakness\",\n    \"nl\": \"The total length of touching intervals is calculated as the sum of their individual lengths because they are not merged.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"total_overlap\",\n    \"nl\": \"The total length of overlapping intervals is calculated after they are merged.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_success\",\n    \"nl\": \"The command-line interface correctly merges and prints the provided JSON intervals.\",\n    \"objection\": \"The CLI must correctly parse the JSON input, merge the intervals, and print the result.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_error\",\n    \"nl\": \"Providing invalid JSON to the command-line interface results in an exit status of 1.\",\n    \"objection\": \"Invalid JSON input should cause JSON.parse to throw, leading to a non-zero exit status.\",\n    \"status\": \"inconclusive\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"merge_malformed_weakness\",\n    \"nl\": \"The merge function accepts intervals that are not pairs, resulting in undefined values in the output.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"total_empty\",\"merge_single\",\"cli_success\"].",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"The program provides a command-line interface that merges and prints JSON intervals, a merge function that returns a single interval as-is, and a total function that returns 0 for an empty list of intervals. Claims regarding the specific merging logic for overlapping, nested, or touching intervals, the sorting behavior, the handling of invalid JSON, and the behavior of merge on empty or malformed lists were not corroborated.\",\n  \"claims\": [\n    {\n      \"id\": \"total_empty\",\n      \"nl\": \"The total length of an empty list of intervals is 0.\"\n    },\n    {\n      \"id\": \"merge_single\",\n      \"nl\": \"Merging a single interval returns the interval itself.\"\n    },\n    {\n      \"id\": \"cli_success\",\n      \"nl\": \"The command-line interface correctly merges and prints the provided JSON intervals.\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796211921,
+    "id": "gen-1796211921-Gz8FT9jiNQojrJSf0589",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "KT",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 818,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 610
+      },
+      "cost": 0.00045822,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00027812,
+        "upstream_inference_cost": 0.00045822,
+        "upstream_inference_prompt_cost": 0.0001801
+      },
+      "is_byok": false,
+      "prompt_tokens": 1801,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2619
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. ((1 <= x0 & x0 <= 3999) -> from_roman(to_roman(x0)) = x0)",
+      "id": "round_trip_1_to_3999",
+      "nl": "For every integer n between 1 and 3999 inclusive, from_roman(to_roman(n)) equals n."
+    },
+    {
+      "assembly_index": 24,
+      "fol": "forall x0. ((x0 != \"\" & ~isdigit(x0)) & (forall x1. ((contains(x0, x1) -> ((((((x1 = \"I\" | x1 = \"V\") | x1 = \"X\") | x1 = \"L\") | x1 = \"C\") | x1 = \"D\") | x1 = \"M\")) -> exit_status(0))))",
+      "id": "main_non_digit_valid_chars",
+      "nl": "When the script is run with a non-empty non-digit string containing only valid Roman numeral characters, the script exits with status 0."
+    },
+    {
+      "assembly_index": 24,
+      "fol": "forall x0. ((x0 != \"\" & ~isdigit(x0)) & (exists x1. ((((((((contains(x0, x1) & x1 != \"I\") & x1 != \"V\") & x1 != \"X\") & x1 != \"L\") & x1 != \"C\") & x1 != \"D\") & x1 != \"M\") -> exit_status(1))))",
+      "id": "main_non_digit_invalid_chars",
+      "nl": "When the script is run with a non-empty non-digit string containing any invalid character, the script exits with status 1."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [
+    {
+      "id": "main_digit_in_range",
+      "nl": "When the script is run with a non-empty digit string representing a number between 1 and 3999, stdout(0) contains the Roman numeral for that number."
+    }
+  ],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Run the script with a number outside 1..3999 and check that stderr contains exactly the message 'roman numerals cover 1..3999' without a traceback.",
+          "check": "main_digit_out_of_range__main_out_of_range_stderr",
+          "witness": "Traceback (most recent call last):\n  File \"/src/roman.py\", line 37, in <module>\n    print(to_roman(int(arg)) if arg.isdigit() else from_roman(arg))\n          ^^^^^^^^^^^^^^^^^^\n  File \"/src/roman.py\", line 13, in to_roman\n    raise ValueError(\"roman numerals cover 1..3999\")\nValueError: roman numerals cover 1..3999\n"
+        }
+      ],
+      "fol": "forall x0. (((x0 != \"\" & isdigit(x0)) & (1 > int(x0) | int(x0) > 3999)) -> (exit_status(1) & contains(stderr(1), \"roman numerals cover 1..3999\")))",
+      "id": "main_digit_out_of_range",
+      "nl": "When the script is run with a non-empty digit string representing a number less than 1 or greater than 3999, the script exits with status 1 and stderr(1) contains the exact message 'roman numerals cover 1..3999'."
+    }
+  ],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "roman.py converts integers in the range 1–3999 to Roman numerals and back, preserving values through the round-trip. When invoked from the command line, it exits with status 0 for valid Roman numeral strings and with status 1 for invalid ones.",
+  "unfalsifiable": [
+    {
+      "id": "to_roman_1994",
+      "nl": "to_roman(1994) returns the string 'MCMXCIV'.",
+      "objection": "The claim is a specific example that matches the documented behavior of to_roman."
+    },
+    {
+      "id": "to_roman_1",
+      "nl": "to_roman(1) returns the string 'I'.",
+      "objection": "The claim is a specific example that matches the documented behavior of to_roman."
+    },
+    {
+      "id": "to_roman_3999",
+      "nl": "to_roman(3999) returns the string 'MMMCMXCIX'.",
+      "objection": "The claim is a specific example that matches the documented behavior of to_roman."
+    },
+    {
+      "id": "from_roman_mcmxciv",
+      "nl": "from_roman('MCMXCIV') returns 1994.",
+      "objection": "The claim is a specific example that matches the documented behavior of from_roman."
+    },
+    {
+      "id": "from_roman_i",
+      "nl": "from_roman('I') returns 1.",
+      "objection": "The claim is a specific example that matches the documented behavior of from_roman."
+    },
+    {
+      "id": "from_roman_empty_string",
+      "nl": "from_roman('') returns 0.",
+      "objection": "The empty string naturally produces 0 as the loop does not execute and total remains 0."
+    },
+    {
+      "id": "from_roman_case_insensitive",
+      "nl": "from_roman(upper(s)) equals from_roman(s) for any string s.",
+      "objection": "The from_roman function uppercases the input string internally, making it inherently case-insensitive."
+    }
+  ]
+}

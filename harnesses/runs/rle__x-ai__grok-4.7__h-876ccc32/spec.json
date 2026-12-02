@@ -1,0 +1,94 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 8,
+      "fol": "(encode(\"aaab\") = \"3a1b\" & encode(\"a\") = \"1a\") & encode(\"\") = \"\"",
+      "id": "encode_examples",
+      "nl": "encode(\"aaab\") is \"3a1b\", encode(\"a\") is \"1a\", and encode(\"\") is \"\"."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "(decode(\"3a1b\") = \"aaab\" & decode(\"10a\") = \"aaaaaaaaaa\") & decode(\"0a\") = \"\"",
+      "id": "decode_examples",
+      "nl": "decode(\"3a1b\") is \"aaab\", decode(\"10a\") is ten a's, and decode(\"0a\") is the empty string."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "(decode(\"01a\") = \"a\" & decode(\"3a12\") = \"aaa\") & decode(\"12\") = \"\"",
+      "id": "permissive_decode",
+      "nl": "decode accepts leading zeros, drops a trailing digit run, and treats a digit-only string as empty."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. (~contains_digit(x0) -> decode(encode(x0)) = x0)",
+      "id": "roundtrip_without_digits",
+      "nl": "For every string that contains no character for which str.isdigit() is true, decode(encode(s)) equals s."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "forall x0. (all_digits(x0) -> decode(x0) = \"\")",
+      "id": "digit_only_decodes_empty",
+      "nl": "A string that is empty or made only of str.isdigit() characters decodes to the empty string, with no error."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. ((len(x0) = 1 & ~contains_digit(x0)) -> ~decode_ok(x0))",
+      "id": "empty_count_raises",
+      "nl": "Decoding a one-character string that is not a digit raises ValueError: invalid literal for int() with base 10: ''."
+    },
+    {
+      "assembly_index": 11,
+      "fol": "forall x0. ((len(x0) = 0 -> encode(x0) = \"\") & (len(x0) > 0 -> len(encode(x0)) >= 2))",
+      "id": "encode_length_bounds",
+      "nl": "encode of the empty string is empty, and encode of every non-empty string is at least two characters."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. (len(x0) = 1 -> encode(x0) = concat(\"1\", x0))",
+      "id": "single_char_encode",
+      "nl": "Every one-character string encodes as the digit 1 followed by that character."
+    },
+    {
+      "assembly_index": 10,
+      "fol": "forall x0. (forall x1. (x0 = \"encode\" -> (stdout(x0, x1) = encode(x1) & exit_status(x0, x1) = 0)))",
+      "id": "cli_encode_mode",
+      "nl": "When argv[1] is exactly \"encode\", the program writes encode of stdin and exits 0."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. (forall x1. ((x0 != \"encode\" & decode_ok(x1)) -> stdout(x0, x1) = decode(x1)))",
+      "id": "cli_other_mode_decodes",
+      "nl": "Any argv[1] other than exactly \"encode\" is treated as decode and, when decode succeeds, that result is written to stdout."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. (forall x1. ((x0 != \"encode\" & ~decode_ok(x1)) -> exit_status(x0, x1) = 1))",
+      "id": "cli_decode_failure_exit",
+      "nl": "If argv[1] is not \"encode\" and decode raises, the process exits with status 1."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Encode a superscript digit followed by a letter so the count passed to int() is not a base-10 literal.",
+          "check": "digits_break_roundtrip__unicode_digit_then_letter",
+          "witness": {
+            "enc": "1²1a",
+            "err": "ValueError",
+            "msg": "invalid literal for int() with base 10: '1²1'",
+            "s": "²a"
+          }
+        }
+      ],
+      "fol": "forall x0. (contains_digit(x0) -> decode(encode(x0)) != x0)",
+      "id": "digits_break_roundtrip",
+      "nl": "If s contains any str.isdigit() character, decode(encode(s)) is not s, because decode never emits a digit character."
+    }
+  ],
+  "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
+  "summary": "rle.py run-length encodes by emitting each run of equal characters as a decimal count immediately followed by that character: encode(\"aaab\") is \"3a1b\", encode(\"a\") is \"1a\", encode(\"\") is \"\", every one-character string encodes as \"1\" plus that character, and every non-empty encoding is at least two characters. decode(\"3a1b\") is \"aaab\", decode(\"10a\") is ten a's, and decode(\"0a\") is empty; leading zeros are accepted, a trailing digit run and a digit-only or empty string decode to empty with no error, and a one-character non-digit raises ValueError: invalid literal for int() with base 10: ''. Strings with no str.isdigit() character round-trip under decode(encode(s)). The CLI encodes stdin and exits 0 only when argv[1] is exactly \"encode\"; any other argv[1] decodes stdin and writes the result when decode succeeds, or exits 1 when decode raises. The claim that any string containing a str.isdigit() character fails to round-trip because decode never emits a digit was refuted: a superscript digit makes decode(encode(s)) raise ValueError instead of returning a different string.",
+  "unfalsifiable": []
+}

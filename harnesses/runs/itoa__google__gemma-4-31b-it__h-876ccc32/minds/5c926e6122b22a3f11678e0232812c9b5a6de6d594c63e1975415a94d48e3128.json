@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== itoa.c ===\n/* itoa: print each integer argument in a base from 2 to 36.\n   Build: cc -O2 -o itoa itoa.c     Use: ./itoa BASE N...   e.g. ./itoa 16 255 -> ff */\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic const char DIGITS[] = \"0123456789abcdefghijklmnopqrstuvwxyz\";\n\n/* Writes n in the given base into buf (at least 34 bytes) and returns buf. */\nchar *itoa_base(int n, int base, char *buf) {\n    char tmp[34];\n    int i = 0, neg = n < 0;\n    if (neg) n = -n;\n    do {\n        tmp[i++] = DIGITS[n % base];\n        n /= base;\n    } while (n > 0);\n    int j = 0;\n    if (neg) buf[j++] = '-';\n    while (i > 0) buf[j++] = tmp[--i];\n    buf[j] = '\\0';\n    return buf;\n}\n\nint main(int argc, char **argv) {\n    if (argc < 3) {\n        fprintf(stderr, \"usage: itoa BASE N...\\n\");\n        return 2;\n    }\n    int base = atoi(argv[1]);\n    if (base < 2 || base > 36) {\n        fprintf(stderr, \"itoa: base must be 2..36\\n\");\n        return 2;\n    }\n    char buf[34];\n    for (int k = 2; k < argc; k++) puts(itoa_base(atoi(argv[k]), base, buf));\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"The program is a command-line utility that converts one or more integers provided as arguments into a specified base (between 2 and 36). It validates that the base is within the allowed range and that at least one integer is provided; otherwise, it prints an error message to stderr and exits with status 2. For each valid integer, it computes the base-n representation using a custom itoa_base function and prints the result to stdout.\",\n  \"claims\": [\n    {\n      \"id\": \"usage_error\",\n      \"nl\": \"If fewer than three arguments are provided, the program prints a usage message to stderr and exits with status 2.\",\n      \"fol\": \"forall i. (len(i) < 3 -> (stderr(i) = \\\"usage: itoa BASE N...\\\\n\\\" & exit_status(i) = 2))\"\n    },\n    {\n      \"id\": \"base_range_error\",\n      \"nl\": \"If the base argument is outside the range 2 to 36, the program prints an error message to stderr and exits with status 2.\",\n      \"fol\": \"forall i. (len(i) >= 3 & (atoi(get_arg(i, 1)) < 2 | atoi(get_arg(i, 1)) > 36) -> (stderr(i) = \\\"itoa: base must be 2..36\\\\n\\\" & exit_status(i) = 2))\"\n    },\n    {\n      \"id\": \"zero_conversion\",\n      \"nl\": \"Converting the integer 0 in base 10 results in the output '0'.\",\n      \"fol\": \"forall i. (len(i) >= 3 & atoi(get_arg(i, 1)) = 10 & get_arg(i, 2) = \\\"0\\\" -> stdout(i) = \\\"0\\\\n\\\")\"\n    },\n    {\n      \"id\": \"hex_conversion\",\n      \"nl\": \"Converting the integer 255 in base 16 results in the output 'ff'.\",\n      \"fol\": \"forall i. (len(i) >= 3 & atoi(get_arg(i, 1)) = 16 & get_arg(i, 2) = \\\"255\\\" -> stdout(i) = \\\"ff\\\\n\\\")\"\n    },\n    {\n      \"id\": \"negative_conversion\",\n      \"nl\": \"Converting the integer -123 in base 10 results in the output '-123'.\",\n      \"fol\": \"forall i. (len(i) >= 3 & atoi(get_arg(i, 1)) = 10 & get_arg(i, 2) = \\\"-123\\\" -> stdout(i) = \\\"-123\\\\n\\\")\"\n    },\n    {\n      \"id\": \"binary_conversion\",\n      \"nl\": \"Converting the integer 5 in base 2 results in the output '101'.\",\n      \"fol\": \"forall i. (len(i) >= 3 & atoi(get_arg(i, 1)) = 2 & get_arg(i, 2) = \\\"5\\\" -> stdout(i) = \\\"101\\\\n\\\")\"\n    },\n    {\n      \"id\": \"base36_conversion\",\n      \"nl\": \"Converting the integer 35 in base 36 results in the output 'z'.\",\n      \"fol\": \"forall i. (len(i) >= 3 & atoi(get_arg(i, 1)) = 36 & get_arg(i, 2) = \\\"35\\\" -> stdout(i) = \\\"z\\\\n\\\")\"\n    },\n    {\n      \"id\": \"multiple_inputs\",\n      \"nl\": \"Providing multiple integers results in each being converted and printed on a new line.\",\n      \"fol\": \"forall i. (len(i) = 4 & atoi(get_arg(i, 1)) = 10 & get_arg(i, 2) = \\\"1\\\" & get_arg(i, 3) = \\\"2\\\" -> stdout(i) = \\\"1\\\\n2\\\\n\\\")\"\n    },\n    {\n      \"id\": \"permissive_parsing\",\n      \"nl\": \"If an input argument is not a valid number, atoi returns 0, and the program prints '0'.\",\n      \"fol\": \"forall i. (len(i) >= 3 & atoi(get_arg(i, 1)) = 10 & get_arg(i, 2) = \\\"abc\\\" -> stdout(i) = \\\"0\\\\n\\\")\"\n    },\n    {\n      \"id\": \"int_min_overflow\",\n      \"nl\": \"Providing the minimum 32-bit integer -2147483648 causes an overflow and incorrect output or a crash.\",\n      \"fol\": \"exists i. (len(i) >= 3 & atoi(get_arg(i, 1)) = 10 & atoi(get_arg(i, 2)) = -2147483648 & stdout(i) != \\\"-2147483648\\\\n\\\")\"\n    },\n    {\n      \"id\": \"success_exit\",\n      \"nl\": \"The program exits with status 0 if the base is valid and the argument count is sufficient.\",\n      \"fol\": \"forall i. (len(i) >= 3 & (atoi(get_arg(i, 1)) >= 2 & atoi(get_arg(i, 1)) <= 36) -> exit_status(i) = 0)\"\n    },\n    {\n      \"id\": \"max_int_conversion\",\n      \"nl\": \"Converting the maximum 32-bit integer 2147483647 in base 10 results in the output '2147483647'.\",\n      \"fol\": \"forall i. (len(i) >= 3 & atoi(get_arg(i, 1)) = 10 & get_arg(i, 2) = \\\"2147483647\\\" -> stdout(i) = \\\"2147483647\\\\n\\\")\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796211809,
+    "id": "gen-1796211809-1tEgxByhFJnnzlLQ8BMd",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "NextBit",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.33.0-544879a2",
+    "usage": {
+      "completion_tokens": 8487,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 7029
+      },
+      "cost": 0.003041705,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00288558,
+        "upstream_inference_cost": 0.003041705,
+        "upstream_inference_prompt_cost": 0.000156125
+      },
+      "is_byok": false,
+      "prompt_tokens": 1249,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 9736
+    }
+  }
+}

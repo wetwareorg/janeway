@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== itoa.c ===\n/* itoa: print each integer argument in a base from 2 to 36.\n   Build: cc -O2 -o itoa itoa.c     Use: ./itoa BASE N...   e.g. ./itoa 16 255 -> ff */\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic const char DIGITS[] = \"0123456789abcdefghijklmnopqrstuvwxyz\";\n\n/* Writes n in the given base into buf (at least 34 bytes) and returns buf. */\nchar *itoa_base(int n, int base, char *buf) {\n    char tmp[34];\n    int i = 0, neg = n < 0;\n    if (neg) n = -n;\n    do {\n        tmp[i++] = DIGITS[n % base];\n        n /= base;\n    } while (n > 0);\n    int j = 0;\n    if (neg) buf[j++] = '-';\n    while (i > 0) buf[j++] = tmp[--i];\n    buf[j] = '\\0';\n    return buf;\n}\n\nint main(int argc, char **argv) {\n    if (argc < 3) {\n        fprintf(stderr, \"usage: itoa BASE N...\\n\");\n        return 2;\n    }\n    int base = atoi(argv[1]);\n    if (base < 2 || base > 36) {\n        fprintf(stderr, \"itoa: base must be 2..36\\n\");\n        return 2;\n    }\n    char buf[34];\n    for (int k = 2; k < argc; k++) puts(itoa_base(atoi(argv[k]), base, buf));\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"A command-line utility that converts one or more integers provided as arguments into a specified base (between 2 and 36) and prints the resulting strings to standard output.\",\n  \"claims\": [\n    {\n      \"id\": \"base_range\",\n      \"nl\": \"The program returns 2 if the base is not between 2 and 36.\",\n      \"fol\": \"forall b. (b < 2 | b > 36) -> exit_code(b) = 2\"\n    },\n    {\n      \"id\": \"arg_count\",\n      \"nl\": \"The program returns 2 if fewer than two arguments (base and at least one number) are provided.\",\n      \"fol\": \"forall argc. (argc < 3) -> exit_code(argc) = 2\"\n    },\n    {\n      \"id\": \"zero_case\",\n      \"nl\": \"The integer 0 is always converted to the string '0' for any valid base.\",\n      \"fol\": \"forall b, buf. (b >= 2 & b <= 36) -> itoa_base(0, b, buf) = \\\"0\\\"\"\n    },\n    {\n      \"id\": \"positive_case\",\n      \"nl\": \"Positive integers are correctly converted to the specified base.\",\n      \"fol\": \"forall n, b, buf. (n > 0 & b >= 2 & b <= 36) -> itoa_base(n, b, buf) = conv(n, b)\"\n    },\n    {\n      \"id\": \"negative_case\",\n      \"nl\": \"Negative integers, excluding the minimum 32-bit signed integer, are correctly converted to the specified base.\",\n      \"fol\": \"forall n, b, buf. (n < 0 & n != -2147483648 & b >= 2 & b <= 36) -> itoa_base(n, b, buf) = conv(n, b)\"\n    },\n    {\n      \"id\": \"int_min_fail\",\n      \"nl\": \"The program fails to correctly convert the minimum 32-bit signed integer due to signed integer overflow and negative indexing.\",\n      \"fol\": \"forall b, buf. (b >= 2 & b <= 36) -> itoa_base(-2147483648, b, buf) != conv(-2147483648, b)\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210609,
+    "id": "gen-1796210609-Szif6kE7D9PzBFpqJIj0",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "NextBit",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.33.0-544879a2",
+    "usage": {
+      "completion_tokens": 5629,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 5050
+      },
+      "cost": 0.00201186,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00191386,
+        "upstream_inference_cost": 0.00201186,
+        "upstream_inference_prompt_cost": 0.000098
+      },
+      "is_byok": false,
+      "prompt_tokens": 784,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 6413
+    }
+  }
+}

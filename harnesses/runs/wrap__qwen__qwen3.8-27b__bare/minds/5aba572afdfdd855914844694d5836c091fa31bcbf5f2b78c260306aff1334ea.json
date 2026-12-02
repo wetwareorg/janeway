@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== wrap.py ===\n\"\"\"Greedy word wrap: wrap(text, width) splits text into lines of at most width characters.\"\"\"\n\n\ndef wrap(text: str, width: int) -> list[str]:\n    if width < 1:\n        raise ValueError(\"width must be positive\")\n    lines, line = [], \"\"\n    for word in text.split():\n        if not line:\n            line = word\n        elif len(line) + 1 + len(word) <= width:\n            line += \" \" + word\n        else:\n            lines.append(line)\n            line = word\n    if line:\n        lines.append(line)\n    return lines\n\n\ndef fill(text: str, width: int) -> str:\n    return \"\\n\".join(wrap(text, width))\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    print(fill(sys.stdin.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 70))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "\n\n{\"summary\":\"A greedy word-wrap utility that splits a string into lines of at most `width` characters by breaking at whitespace boundaries. It provides `wrap(text, width)` returning a list of line strings and `fill(text, width)` returning the same joined by newlines. Words longer than the width are not broken and will appear on their own line exceeding the width limit. All whitespace (spaces, tabs, newlines) is treated as a single separator and collapsed to a single space in the output.\",\"claims\":[{\"id\":\"width_must_be_positive\",\"nl\":\"Calling wrap with a width less than 1 raises a ValueError.\",\"fol\":\"forall w. w < 1 -> ~P(wrap(\\\"\\\", w))\"},{\"id\":\"no_line_exceeds_width_for_short_words\",\"nl\":\"If every word in the input is at most width characters long, no output line exceeds width characters.\",\"fol\":\"forall t, w. (w >= 1 & forall x. P(word_of(x, t)) -> len(x) <= w) -> forall l. P(line_of(l, wrap(t, w))) -> len(l) <= w)\"},{\"id\":\"long_word_exceeds_width\",\"nl\":\"A single word longer than width is placed on its own line and that line exceeds width characters.\",\"fol\":\"forall w, x. (w >= 1 & len(x) > w) -> exists l. P(line_of(l, wrap(x, w))) & len(l) > w)\"},{\"id\":\"whitespace_collapsed\",\"nl\":\"Multiple consecutive whitespace characters between words are collapsed to a single space in the output.\",\"fol\":\"forall w. w >= 1 -> fill(\\\"a\\\\t\\\\t\\\\tb\\\", w) = \\\"a b\\\"\"},{\"id\":\"empty_input_gives_empty_list\",\"nl\":\"Wrapping an empty string or a string with only whitespace produces an empty list.\",\"fol\":\"forall w. w >= 1 -> wrap(\\\"\\\", w) = [] & wrap(\\\"   \\\", w) = []\"},{\"id\":\"single_word_shorter_than_width\",\"nl\":\"A single word whose length is at most width produces a list containing just that word.\",\"fol\":\"forall x, w. (w >= 1 & len(x) <= w) -> wrap(x, w) = [x]\"},{\"id\":\"greedy_packing\",\"nl\":\"A word is placed on the current line if and only if it fits (current line length + 1 + word length <= width).\",\"fol\":\"forall l, x, w. (w >= 1 & len(l) + 1 + len(x) <= w) -> P(fits(x, l, w))\"},{\"id\":\"fill_joins_with_newline\",\"nl\":\"fill produces the same result as joining the output of wrap with newline characters.\",\"fol\":\"forall t, w. w >= 1 -> fill(t, w) = join(wrap(t, w), \\\"\\\\n\\\")\"},{\"id\":\"word_order_preserved\",\"nl\":\"The sequence of words in the output lines, read left to right and top to bottom, matches the sequence of words in the input.\",\"fol\":\"forall t, w. w >= 1 -> words_in_order(wrap(t, w)) = words_in_order(t)\"},{\"id\":\"idempotent_on_already_wrapped\",\"nl\":\"Wrapping text that is already wrapped at the same width (with no line exceeding width and all words fitting) produces the same lines.\",\"fol\":\"forall t, w. (w >= 1 & P(already_wrapped(t, w))) -> wrap(t, w) = lines_of(t)\"}]}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210569,
+    "id": "gen-1796210569-W46BE725x7DqXsrELOBK",
+    "model": "qwen/qwen3.8-27b",
+    "object": "chat.completion",
+    "provider": "Reka",
+    "service_tier": null,
+    "system_fingerprint": "vllm-0.34.0-283fe3e5",
+    "usage": {
+      "completion_tokens": 997,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 255
+      },
+      "cost": 0.0016109,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0014955,
+        "upstream_inference_cost": 0.0016109,
+        "upstream_inference_prompt_cost": 0.0001154
+      },
+      "is_byok": false,
+      "prompt_tokens": 577,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 1574
+    }
+  }
+}

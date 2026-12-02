@@ -1,0 +1,74 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== rle.py ===\n\"\"\"Run-length encoding: \"aaab\" -> \"3a1b\".\"\"\"\n\n\ndef encode(s: str) -> str:\n    out = []\n    i = 0\n    while i < len(s):\n        j = i\n        while j < len(s) and s[j] == s[i]:\n            j += 1\n        out.append(f\"{j - i}{s[i]}\")\n        i = j\n    return \"\".join(out)\n\n\ndef decode(s: str) -> str:\n    out = []\n    n = \"\"\n    for ch in s:\n        if ch.isdigit():\n            n += ch\n        else:\n            out.append(ch * int(n))\n            n = \"\"\n    return \"\".join(out)\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    mode, text = sys.argv[1], sys.stdin.read()\n    sys.stdout.write(encode(text) if mode == \"encode\" else decode(text))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemini-4-carbon",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"SRC (rle.py) provides naive run-length `encode` and `decode` functions for Python strings and a CLI wrapper reading `sys.stdin` based on `sys.argv[1]`. `encode` replaces contiguous runs of identical characters with the decimal run count followed by the character, without escaping digits. `decode` accumulates characters satisfying `str.isdigit()` (which includes non-ASCII Unicode digits) and multiplies each non-digit character by `int(n)`, causing roundtrip failures on strings containing digits, raising `ValueError` on missing counts or unconvertible Unicode digits, silently dropping trailing digits, and running `decode` for any CLI mode string other than `'encode'`.\",\n  \"claims\": [\n    {\n      \"id\": \"roundtrip_non_digit_strings\",\n      \"nl\": \"Decoding the encoded form of any string that contains no `str.isdigit()` characters returns the original string.\",\n      \"fol\": \"forall s. (is_str(s) & ~has_isdigit_char(s) -> decode(encode(s)) = s)\"\n    },\n    {\n      \"id\": \"encode_single_run\",\n      \"nl\": \"Encoding a positive repetition of a single character returns the decimal representation of the count concatenated with that character.\",\n      \"fol\": \"forall ch, k. (is_char(ch) & is_int(k) & k >= 1 -> encode(repeat(ch, k)) = concat(int_to_str(k), ch))\"\n    },\n    {\n      \"id\": \"encode_disjoint_boundary_concat\",\n      \"nl\": \"Encoding the concatenation of two non-empty strings whose boundary characters differ equals the concatenation of their individual encodings.\",\n      \"fol\": \"forall s, t. (is_str(s) & is_str(t) & len(s) >= 1 & len(t) >= 1 & last_char(s) != first_char(t) -> encode(concat(s, t)) = concat(encode(s), encode(t)))\"\n    },\n    {\n      \"id\": \"concrete_examples_and_empty\",\n      \"nl\": \"Encoding and decoding empty strings return empty strings, and concrete examples such as 'aaab' <-> '3a1b' and zero-count '0a' -> '' work as implemented.\",\n      \"fol\": \"encode(\\\"\\\") = \\\"\\\" & decode(\\\"\\\") = \\\"\\\" & encode(\\\"aaab\\\") = \\\"3a1b\\\" & decode(\\\"3a1b\\\") = \\\"aaab\\\" & decode(\\\"0a\\\") = \\\"\\\"\"\n    },\n    {\n      \"id\": \"digit_roundtrip_corruption_or_error\",\n      \"nl\": \"Encoding a string consisting solely of ASCII digits produces a string of only ASCII digits, which `decode` silently turns into the empty string rather than restoring the input.\",\n      \"fol\": \"forall s. (is_str(s) & len(s) >= 1 & all_ascii_digits(s) -> decode(encode(s)) = \\\"\\\" & decode(encode(s)) != s)\"\n    },\n    {\n      \"id\": \"decode_silently_drops_trailing_digits\",\n      \"nl\": \"Appending any sequence of ASCII digits to the end of a valid encoded string does not change the output of `decode` because trailing digits without a following non-digit are ignored.\",\n      \"fol\": \"forall s, d. (is_str(s) & valid_encoded(s) & is_str(d) & all_ascii_digits(d) -> decode(concat(s, d)) = decode(s))\"\n    },\n    {\n      \"id\": \"decode_missing_count_raises_value_error\",\n      \"nl\": \"Calling `decode` on a string starting with a non-digit character raises `ValueError` because `int(\\\"\\\")` fails.\",\n      \"fol\": \"forall ch, rest. (is_char(ch) & ~char_isdigit(ch) & is_str(rest) -> raises_value_error(decode_call(concat(ch, rest))))\"\n    },\n    {\n      \"id\": \"decode_consecutive_nondigits_raises_value_error\",\n      \"nl\": \"Calling `decode` on a valid encoded string followed immediately by a non-digit character raises `ValueError` when attempting `int(\\\"\\\")` on the uncounted character.\",\n      \"fol\": \"forall s, ch. (is_str(s) & valid_encoded(s) & is_char(ch) & ~char_isdigit(ch) -> raises_value_error(decode_call(concat(s, ch))))\"\n    },\n    {\n      \"id\": \"decode_unicode_superscript_digit_error\",\n      \"nl\": \"Characters like superscript '²' satisfy `str.isdigit()` so `encode('²')` produces `'1²'`, and `decode` raises `ValueError` on both `'²a'` and `'1²a'` because `int()` rejects superscript digits.\",\n      \"fol\": \"forall ch. (is_char(ch) & ~char_isdigit(ch) -> encode(\\\"\\\\u00b2\\\") = \\\"1\\\\u00b2\\\" & raises_value_error(decode_call(concat(\\\"\\\\u00b2\\\", ch))) & raises_value_error(decode_call(concat(\\\"1\\\\u00b2\\\", ch))))\"\n    },\n    {\n      \"id\": \"cli_encode_mode\",\n      \"nl\": \"When invoked as a script with first argument `'encode'`, the program writes `encode(stdin)` to stdout and exits with status 0.\",\n      \"fol\": \"forall text. (is_str(text) -> stdout(run_cli(list1(\\\"encode\\\"), text)) = encode(text) & stderr(run_cli(list1(\\\"encode\\\"), text)) = \\\"\\\" & exit_status(run_cli(list1(\\\"encode\\\"), text)) = 0)\"\n    },\n    {\n      \"id\": \"cli_permissive_fallback_to_decode\",\n      \"nl\": \"When invoked as a script with any first argument other than `'encode'` (even invalid mode names like `'help'`), the program falls back to running `decode(stdin)`.\",\n      \"fol\": \"forall mode, text. (is_str(mode) & mode != \\\"encode\\\" & is_str(text) & valid_encoded(text) -> stdout(run_cli(list1(mode), text)) = decode(text) & exit_status(run_cli(list1(mode), text)) = 0)\"\n    },\n    {\n      \"id\": \"cli_no_args_index_error\",\n      \"nl\": \"Invoking the script with no command-line arguments exits with status 1 and writes an `IndexError` traceback to stderr.\",\n      \"fol\": \"forall text. (is_str(text) -> exit_status(run_cli(empty_list, text)) = 1 & contains_substr(stderr(run_cli(empty_list, text)), \\\"IndexError\\\"))\"\n    }\n  ]\n}",
+          "reasoning_details": [
+            {
+              "data": "AY89a187FLGN89PL7A7D5duw5i+XOl9lxjetVKyL18Lsy5KJhldyaXl+E6yAB5sXVuz45lkW0HCKrnc6aMkQkm688zhJgMeB7chE22GPhE4tusxqqYRG7V6mR381ydqxZbomCiTfP9uVKb0zfVsPFB3FLuxtwozlZNwItMrb+1tCiAVg.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWNhcmJvbi0yMDI2MTExMHxnb29nbGUtdmVydGV4L2dsb2JhbCJ9",
+              "format": "google-gemini-v1",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "STOP"
+      }
+    ],
+    "created": 1796210392,
+    "id": "gen-1796210392-kbsW00OF53jcO9BF51l6",
+    "model": "google/gemini-4-carbon",
+    "object": "chat.completion",
+    "provider": "Google",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1611,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.0365,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.03222,
+        "upstream_inference_cost": 0.0365,
+        "upstream_inference_prompt_cost": 0.00428
+      },
+      "is_byok": false,
+      "prompt_tokens": 1070,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2681
+    }
+  }
+}

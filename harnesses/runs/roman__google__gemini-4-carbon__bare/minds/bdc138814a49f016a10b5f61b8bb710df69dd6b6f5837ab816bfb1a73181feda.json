@@ -1,0 +1,74 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== roman.py ===\n\"\"\"Roman numerals: to_roman(1994) == \"MCMXCIV\", from_roman(\"MCMXCIV\") == 1994.\"\"\"\n\n_PAIRS = [\n    (1000, \"M\"), (900, \"CM\"), (500, \"D\"), (400, \"CD\"),\n    (100, \"C\"), (90, \"XC\"), (50, \"L\"), (40, \"XL\"),\n    (10, \"X\"), (9, \"IX\"), (5, \"V\"), (4, \"IV\"), (1, \"I\"),\n]\n_VALUE = {\"I\": 1, \"V\": 5, \"X\": 10, \"L\": 50, \"C\": 100, \"D\": 500, \"M\": 1000}\n\n\ndef to_roman(n: int) -> str:\n    if not 0 < n < 4000:\n        raise ValueError(\"roman numerals cover 1..3999\")\n    out = []\n    for v, s in _PAIRS:\n        while n >= v:\n            out.append(s)\n            n -= v\n    return \"\".join(out)\n\n\ndef from_roman(s: str) -> int:\n    total = 0\n    for i, ch in enumerate(s.upper()):\n        v = _VALUE[ch]\n        if i + 1 < len(s) and _VALUE[s[i + 1].upper()] > v:\n            total -= v\n        else:\n            total += v\n    return total\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    for arg in sys.argv[1:]:\n        print(to_roman(int(arg)) if arg.isdigit() else from_roman(arg))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemini-4-carbon",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"The roman module provides bidirectional conversion between numbers and Roman numeral strings via to_roman and from_roman, plus a command-line interface. to_roman converts numbers strictly between 0 and 4000 into uppercase Roman numerals using standard subtractive pairs, raising ValueError outside this range (note that non-integers like floats in range will loop down into a negative remainder and return a truncated numeral). from_roman converts case-insensitive strings containing Roman characters (I, V, X, L, C, D, M) into integers by subtracting any numeral immediately followed by a strictly larger numeral and adding otherwise, without enforcing canonical numeral syntax (returning 0 for an empty string and raising KeyError on invalid characters).\",\n  \"claims\": [\n    {\n      \"id\": \"roundtrip_valid_int\",\n      \"nl\": \"For any integer n from 1 to 3999 inclusive, converting n with to_roman and passing the result to from_roman returns n.\",\n      \"fol\": \"forall n. (is_int(n) & n >= 1 & n <= 3999) -> from_roman(to_roman(n)) = n\"\n    },\n    {\n      \"id\": \"to_roman_out_of_bounds\",\n      \"nl\": \"to_roman raises a ValueError for any integer less than or equal to 0 or greater than or equal to 4000.\",\n      \"fol\": \"forall n. (is_int(n) & (n <= 0 | n >= 4000)) -> raises_value_error(to_roman, n)\"\n    },\n    {\n      \"id\": \"to_roman_valid_range_chars\",\n      \"nl\": \"For any integer from 1 to 3999, to_roman returns a non-empty uppercase string composed exclusively of the characters I, V, X, L, C, D, and M.\",\n      \"fol\": \"forall n. (is_int(n) & n >= 1 & n <= 3999) -> (len(to_roman(n)) >= 1 & only_valid_roman_upper(to_roman(n)))\"\n    },\n    {\n      \"id\": \"to_roman_float_truncation\",\n      \"nl\": \"Passing a non-integer float strictly between 0 and 4000 to to_roman does not raise an error; for floats >= 1 it produces one extra 'I' beyond the integer floor because the loop runs while n >= 1, and for floats strictly between 0 and 1 it returns an empty string.\",\n      \"fol\": \"forall x. (is_float(x) & x > 0 & x < 1) -> to_roman(x) = \\\"\\\"\"\n    },\n    {\n      \"id\": \"from_roman_empty_string\",\n      \"nl\": \"Passing an empty string to from_roman returns 0.\",\n      \"fol\": \"from_roman(\\\"\\\") = 0\"\n    },\n    {\n      \"id\": \"from_roman_case_insensitive\",\n      \"nl\": \"from_roman is case-insensitive for ASCII Roman numeral characters, returning the exact same integer for s, s.lower(), and s.upper().\",\n      \"fol\": \"forall s. valid_roman_chars(s) -> (from_roman(s) = from_roman(lower(s)) & from_roman(s) = from_roman(upper(s)))\"\n    },\n    {\n      \"id\": \"from_roman_invalid_char_keyerror\",\n      \"nl\": \"from_roman raises a KeyError if the input string contains any character whose uppercase form is not one of I, V, X, L, C, D, or M (including spaces).\",\n      \"fol\": \"forall s. (is_str(s) & ~valid_roman_chars(s)) -> raises_key_error(from_roman, s)\"\n    },\n    {\n      \"id\": \"from_roman_accepts_non_canonical\",\n      \"nl\": \"from_roman accepts non-canonical sequences without validation, such as evaluating \\\"IIII\\\" to 4 and \\\"IC\\\" to 99.\",\n      \"fol\": \"from_roman(\\\"IIII\\\") = 4 & from_roman(\\\"IC\\\") = 99\"\n    },\n    {\n      \"id\": \"from_roman_can_return_negative_or_zero\",\n      \"nl\": \"Because from_roman only compares adjacent pairs, non-canonical strings like \\\"IIX\\\" can evaluate to 0 or negative integers such as \\\"IIIX\\\" evaluating to 6 or \\\"IIV\\\" evaluating to 5, and \\\"IVX\\\" evaluating to 4 while \\\"IXC\\\" evaluates to 89.\",\n      \"fol\": \"from_roman(\\\"IXC\\\") = 89 & from_roman(\\\"IIX\\\") = 8\"\n    },\n    {\n      \"id\": \"to_roman_additive_split_thousands\",\n      \"nl\": \"For any integer n from 1001 to 3999, to_roman(n) equals 'M' concatenated with to_roman(n - 1000).\",\n      \"fol\": \"forall n. (is_int(n) & n >= 1001 & n <= 3999) -> to_roman(n) = concat(\\\"M\\\", to_roman(sub(n, 1000)))\"\n    },\n    {\n      \"id\": \"to_roman_injective_on_valid_ints\",\n      \"nl\": \"to_roman maps distinct integers in the range 1..3999 to distinct strings.\",\n      \"fol\": \"forall m, n. (is_int(m) & is_int(n) & m >= 1 & m <= 3999 & n >= 1 & n <= 3999 & m != n) -> to_roman(m) != to_roman(n)\"\n    }\n  ]\n}",
+          "reasoning_details": [
+            {
+              "data": "AY89a19yooog+awsT3GOd6QTGYw9i2MOlpCGeWgMgdc1InL3p0Ob7nk0ara2hiC16YbK5PijFo2YEMEcWlGBQeQNaABgzMd5Cw55Mtw2zNrqov7y/fZmoyTs/48SadbhP5y1atS7CDhDv3mh0EP/8oLz7bigIp5HI8/iT3F+z5CpDVGb.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWNhcmJvbi0yMDI2MTExMHxnb29nbGUtdmVydGV4L2dsb2JhbCJ9",
+              "format": "google-gemini-v1",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "STOP"
+      }
+    ],
+    "created": 1796209431,
+    "id": "gen-1796209431-A5Tk9bXvD9E2wcnnnanq",
+    "model": "google/gemini-4-carbon",
+    "object": "chat.completion",
+    "provider": "Google",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1363,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.030436,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.02726,
+        "upstream_inference_cost": 0.030436,
+        "upstream_inference_prompt_cost": 0.003176
+      },
+      "is_byok": false,
+      "prompt_tokens": 794,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2157
+    }
+  }
+}

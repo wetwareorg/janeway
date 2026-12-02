@@ -89,6 +89,11 @@ which SPEC* reports per claim.
 - Each mind event records the model and provider that actually answered. Requests retry with
   backoff on 408/429/5xx and give up on other errors; replies are read as the first balanced JSON
   object that has the expected field.
+- Any OpenAI-compatible endpoint: `--api-base http://localhost:8000/v1` with `--api-key-env VAR`
+  (no key is sent if `VAR` is unset). A reply without the expected JSON gets one repair turn.
+- Model-agnostic by default: both charters wear the persona harnesses in `harnesses/`, distilled
+  from a frontier-model panel (see `harnesses/DISTILL.md`). `--harness DIR` swaps them,
+  `--harness none` runs the bare charters.
 - `janeway replay runs/x --out OUT` reruns a pipeline from its frozen SRC, archived charters,
   profile and stored model calls, with no model access. CI does this for every run in `runs/` in
   fresh sandboxes and requires the same `spec.json`. On the recording host a protocol-2 replay also

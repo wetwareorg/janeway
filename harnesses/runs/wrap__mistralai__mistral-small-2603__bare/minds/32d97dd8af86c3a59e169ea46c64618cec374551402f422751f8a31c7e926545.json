@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== wrap.py ===\n\"\"\"Greedy word wrap: wrap(text, width) splits text into lines of at most width characters.\"\"\"\n\n\ndef wrap(text: str, width: int) -> list[str]:\n    if width < 1:\n        raise ValueError(\"width must be positive\")\n    lines, line = [], \"\"\n    for word in text.split():\n        if not line:\n            line = word\n        elif len(line) + 1 + len(word) <= width:\n            line += \" \" + word\n        else:\n            lines.append(line)\n            line = word\n    if line:\n        lines.append(line)\n    return lines\n\n\ndef fill(text: str, width: int) -> str:\n    return \"\\n\".join(wrap(text, width))\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    print(fill(sys.stdin.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 70))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "mistralai/mistral-small-2603",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"wrap.py implements a greedy word wrapper: wrap(text, width) splits text into lines of at most width characters by greedily accumulating words from text.split(). It raises ValueError for non-positive width. fill(text, width) joins the wrapped lines with newlines. The algorithm normalizes whitespace (collapsing multiple spaces and ignoring leading/trailing spaces) and preserves the original word order.\",\n  \"claims\": [\n    {\n      \"id\": \"lines_bounded\",\n      \"nl\": \"Each line returned by wrap has at most width characters.\",\n      \"fol\": \"forall t, w. w >= 1 -> forall l in wrap(t, w). len(l) <= w\"\n    },\n    {\n      \"id\": \"empty_input\",\n      \"nl\": \"wrap('', width) returns an empty list for any positive width.\",\n      \"fol\": \"forall w. w >= 1 -> wrap('', w) = []\"\n    },\n    {\n      \"id\": \"single_word_alone\",\n      \"nl\": \"A single word always appears as the sole line in the output regardless of whether it fits the width.\",\n      \"fol\": \"forall word, w. w >= 1 -> wrap(word, w) = [word]\"\n    },\n    {\n      \"id\": \"two_words_fit\",\n      \"nl\": \"Two words separated by a single space that fit within width appear on the same line.\",\n      \"fol\": \"forall w1, w2, w. w >= len(w1) + 1 + len(w2) -> wrap(w1 + \\\" \\\" + w2, w) = [w1 + \\\" \\\" + w2]\"\n    },\n    {\n      \"id\": \"exact_fit_possible\",\n      \"nl\": \"Lines may have exactly width characters.\",\n      \"fol\": \"forall t, w. w >= 1 -> exists l in wrap(t, w). len(l) = w\"\n    },\n    {\n      \"id\": \"width_one_works\",\n      \"nl\": \"wrap(text, 1) returns lines where each line has at most one character.\",\n      \"fol\": \"forall t. forall l in wrap(t, 1). len(l) <= 1\"\n    },\n    {\n      \"id\": \"invalid_width_raises\",\n      \"nl\": \"wrap(text, width) raises ValueError when width is less than 1.\",\n      \"fol\": \"forall t, w. w < 1 -> raises(wrap(t, w), ValueError)\"\n    },\n    {\n      \"id\": \"space_normalization\",\n      \"nl\": \"wrap(text, width) treats multiple consecutive spaces as a single space.\",\n      \"fol\": \"forall t, w. w >= 1 -> wrap(t, w) = wrap(\\\" \\\".join(t.split()), w)\"\n    },\n    {\n      \"id\": \"leading_trailing_ignored\",\n      \"nl\": \"wrap(text, width) ignores leading and trailing whitespace in the input.\",\n      \"fol\": \"forall t, w. w >= 1 -> wrap(t, w) = wrap(t.strip(), w)\"\n    },\n    {\n      \"id\": \"word_sequence_preserved\",\n      \"nl\": \"The sequence of words in the output lines, when joined with spaces, equals the sequence of words in the input text.\",\n      \"fol\": \"forall t, w. w >= 1 -> \\\" \\\".join(wrap(t, w)) = \\\" \\\".join(t.split())\"\n    },\n    {\n      \"id\": \"empty_text_stripped\",\n      \"nl\": \"Text consisting only of spaces returns an empty list from wrap.\",\n      \"fol\": \"forall w. w >= 1 -> wrap(\\\"   \\\", w) = []\"\n    },\n    {\n      \"id\": \"fill_equals_join\",\n      \"nl\": \"fill(text, width) returns the lines from wrap(text, width) joined by newline characters.\",\n      \"fol\": \"forall t, w. w >= 1 -> fill(t, w) = \\\"\\\\n\\\".join(wrap(t, w))\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210620,
+    "id": "gen-1796210620-RC9OyjFC5YZ6LsIy35LX",
+    "model": "mistralai/mistral-small-2603",
+    "object": "chat.completion",
+    "provider": "Mistral",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 8958,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 8089
+      },
+      "cost": 0.00541275,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0053748,
+        "upstream_inference_cost": 0.00541275,
+        "upstream_inference_prompt_cost": 0.00003795
+      },
+      "is_byok": false,
+      "prompt_tokens": 541,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 320,
+        "video_tokens": 0
+      },
+      "total_tokens": 9499
+    }
+  }
+}

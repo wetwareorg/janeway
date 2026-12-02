@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== itoa.c ===\n/* itoa: print each integer argument in a base from 2 to 36.\n   Build: cc -O2 -o itoa itoa.c     Use: ./itoa BASE N...   e.g. ./itoa 16 255 -> ff */\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n\nstatic const char DIGITS[] = \"0123456789abcdefghijklmnopqrstuvwxyz\";\n\n/* Writes n in the given base into buf (at least 34 bytes) and returns buf. */\nchar *itoa_base(int n, int base, char *buf) {\n    char tmp[34];\n    int i = 0, neg = n < 0;\n    if (neg) n = -n;\n    do {\n        tmp[i++] = DIGITS[n % base];\n        n /= base;\n    } while (n > 0);\n    int j = 0;\n    if (neg) buf[j++] = '-';\n    while (i > 0) buf[j++] = tmp[--i];\n    buf[j] = '\\0';\n    return buf;\n}\n\nint main(int argc, char **argv) {\n    if (argc < 3) {\n        fprintf(stderr, \"usage: itoa BASE N...\\n\");\n        return 2;\n    }\n    int base = atoi(argv[1]);\n    if (base < 2 || base > 36) {\n        fprintf(stderr, \"itoa: base must be 2..36\\n\");\n        return 2;\n    }\n    char buf[34];\n    for (int k = 2; k < argc; k++) puts(itoa_base(atoi(argv[k]), base, buf));\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "mistralai/mistral-small-2603",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"itoa is a command-line utility that converts integers to strings in a specified base from 2 to 36. It validates the base is within range, converts each integer argument using a fixed 34-byte buffer, handles negative numbers with a minus prefix, and prints each result on a separate line. The program exits with code 0 on success, or code 2 with an appropriate error message for invalid input such as an out-of-range base or insufficient arguments.\",\n  \"claims\": [\n    {\n      \"id\": \"invalid_base_exits_with_code_2\",\n      \"nl\": \"When the base is outside the range [2,36], the program exits with code 2.\",\n      \"fol\": \"forall base. (base < 2 | base > 36) -> exit_code() = 2\"\n    },\n    {\n      \"id\": \"invalid_base_shows_range_error\",\n      \"nl\": \"When the base is outside the range [2,36], the program prints an error message about the valid range.\",\n      \"fol\": \"forall base. (base < 2 | base > 36) -> stderr_contains('base must be 2..36')\"\n    },\n    {\n      \"id\": \"missing_args_exits_with_code_2\",\n      \"nl\": \"When fewer than 2 arguments are provided, the program exits with code 2.\",\n      \"fol\": \"forall argc. (argc < 3) -> exit_code() = 2\"\n    },\n    {\n      \"id\": \"missing_args_shows_usage\",\n      \"nl\": \"When fewer than 2 arguments are provided, the program prints usage instructions.\",\n      \"fol\": \"forall argc. (argc < 3) -> stderr_contains('usage: itoa BASE N...')\"\n    },\n    {\n      \"id\": \"negative_numbers_have_minus_prefix\",\n      \"nl\": \"Negative numbers are converted with a leading minus sign.\",\n      \"fol\": \"forall n. n < 0 -> exists t. itoa_base(n, base, buf) = concat('-', t)\"\n    },\n    {\n      \"id\": \"zero_converts_to_zero_string\",\n      \"nl\": \"Zero is converted to the string '0'.\",\n      \"fol\": \"itoa_base(0, base, buf) = '0'\"\n    },\n    {\n      \"id\": \"processes_all_number_arguments\",\n      \"nl\": \"The program processes all number arguments from index 2 to argc-1.\",\n      \"fol\": \"forall k. (2 <= k & k < argc) -> output_line(k) = itoa_base(atoi(argv[k]), base, buf)\"\n    },\n    {\n      \"id\": \"success_exit_code_is_zero\",\n      \"nl\": \"On valid input, the program exits with code 0.\",\n      \"fol\": \"(argc >= 3 & 2 <= base & base <= 36) -> exit_code() = 0\"\n    },\n    {\n      \"id\": \"output_matches_input_value\",\n      \"nl\": \"Each output line, when parsed in the given base, equals the corresponding input number.\",\n      \"fol\": \"forall k. (2 <= k & k < argc) -> parse_base(output_line(k), base) = atoi(argv[k])\"\n    },\n    {\n      \"id\": \"buffer_size_sufficient_for_32bit\",\n      \"nl\": \"The 34-byte buffer is sufficient for all 32-bit integers in bases 2-36.\",\n      \"fol\": \"forall n, base. (-2147483648 <= n & n <= 2147483647 & 2 <= base & base <= 36) -> strlen(itoa_base(n, base, buf)) <= 33\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210644,
+    "id": "gen-1796210644-mNHlo4ljNF0FWIdLebhP",
+    "model": "mistralai/mistral-small-2603",
+    "object": "chat.completion",
+    "provider": "Mistral",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 12420,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 11597
+      },
+      "cost": 0.0075627,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.007452,
+        "upstream_inference_cost": 0.0075627,
+        "upstream_inference_prompt_cost": 0.0001107
+      },
+      "is_byok": false,
+      "prompt_tokens": 738,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 13158
+    }
+  }
+}

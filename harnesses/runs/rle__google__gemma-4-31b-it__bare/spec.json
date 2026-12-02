@@ -1,0 +1,39 @@
+{
+  "corroborated": [],
+  "ill_formed": [],
+  "inconclusive": [
+    {
+      "id": "roundtrip_no_digits",
+      "nl": "For any string s that contains no digits, decoding the encoded version of s returns s."
+    },
+    {
+      "id": "empty_string",
+      "nl": "Encoding or decoding an empty string results in an empty string."
+    },
+    {
+      "id": "encode_single",
+      "nl": "Encoding a single character c results in the string '1' followed by c."
+    },
+    {
+      "id": "decode_digits",
+      "nl": "Decoding a string consisting only of digits returns an empty string."
+    }
+  ],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Use a negative integer for x0 to trigger a ValueError in decode().",
+          "check": "decode_single_run__negative_x0",
+          "witness": "x0=-1, x1=a, error=ValueError"
+        }
+      ],
+      "fol": "forall x0. (forall x1. ((len(x1) = 1 & ~is_digit(x1)) -> decode(concat(str(x0), x1)) = repeat(x1, x0)))",
+      "id": "decode_single_run",
+      "nl": "Decoding a string consisting of a number n followed by a non-digit character c returns c repeated n times."
+    }
+  ],
+  "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
+  "summary": "The program implements a run-length encoding scheme. For strings containing no digits, the decode function correctly reverses the encode function. Both functions return an empty string when given an empty string. Encoding a single character results in the string '1' followed by that character. If the input to decode consists only of digits, it returns an empty string. The claim that decoding a number followed by a character always returns that character repeated that many times was refuted, as negative numbers trigger a ValueError.",
+  "unfalsifiable": []
+}

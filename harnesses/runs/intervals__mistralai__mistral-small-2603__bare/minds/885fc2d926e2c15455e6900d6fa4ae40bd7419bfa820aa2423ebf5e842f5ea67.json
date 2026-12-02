@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nintervals.js exports two functions for manipulating closed integer intervals: merge and total. merge takes an array of [start,end] intervals, sorts them by start, and merges any overlapping intervals into a single interval covering their union, returning the merged intervals sorted by start. total computes the total count of integers covered by the intervals by first merging them and then summing the lengths of the resulting non-overlapping intervals.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_merge\",\n    \"nl\": \"Calling merge with an empty array returns an empty array.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_merge\",\n    \"nl\": \"Calling merge with a single interval returns that interval in an array.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"overlap_merge\",\n    \"nl\": \"When two intervals overlap, merge combines them into one interval covering their union.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_overlap_merge\",\n    \"nl\": \"When two intervals do not overlap, merge returns them unchanged.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"adjacent_not_merged\",\n    \"nl\": \"Adjacent intervals (where the end of one equals the start of the next) are not merged.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_total\",\n    \"nl\": \"Calling total with an empty array returns 0.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_point_total\",\n    \"nl\": \"Calling total with a single-point interval [a,a] returns 1.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"overlap_total\",\n    \"nl\": \"When two intervals overlap, total equals the length of their union.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"unsorted_input\",\n    \"nl\": \"The merge function sorts intervals by start before merging, making the result independent of input order.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"three_way_merge\",\n    \"nl\": \"Three intervals that all overlap are merged into one.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"same_start\",\n    \"nl\": \"Intervals with the same start are merged by taking the maximum end.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"total_two_intervals\",\n    \"nl\": \"For two intervals, total equals the sum of their lengths if they don't overlap, or the length of their union if they do.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [].",
+        "role": "user"
+      }
+    ],
+    "model": "mistralai/mistral-small-2603",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"All initial claims about the behavior of the merge and total functions were refuted by the critic's attacks; none of the described properties survived verification.\",\n  \"claims\": []\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210658,
+    "id": "gen-1796210658-0CPLESykGwqPSNgX8hW7",
+    "model": "mistralai/mistral-small-2603",
+    "object": "chat.completion",
+    "provider": "Mistral",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 164,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 115
+      },
+      "cost": 0.00022692,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0000984,
+        "upstream_inference_cost": 0.00022692,
+        "upstream_inference_prompt_cost": 0.00012852
+      },
+      "is_byok": false,
+      "prompt_tokens": 1116,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 288,
+        "video_tokens": 0
+      },
+      "total_tokens": 1280
+    }
+  }
+}

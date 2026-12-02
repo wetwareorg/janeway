@@ -1,0 +1,98 @@
+{
+  "corroborated": [],
+  "ill_formed": [
+    {
+      "error": "unexpected character '['",
+      "fol": "forall d. (forall i. (0 <= i & i < len(d) -> digit(d[i])) -> decode(d) = \"\")",
+      "id": "decode_all_digits",
+      "nl": "Decoding a string composed entirely of digits returns an empty string."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall t. (len(t) > 0 & ~digit(t[0]) -> ~exists s. decode(t) = s)",
+      "id": "decode_non_digit_start_fails",
+      "nl": "Decoding a string that starts with a non-digit does not return any string."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall s. forall i. (i < len(encode(s)) -> (digit(encode(s)[i]) -> (i = 0 | digit(encode(s)[sub(i, 1)]))))",
+      "id": "digit_sequences_contiguous",
+      "nl": "In an encoded string, digit characters form contiguous sequences without leading zeros."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall text. stdout(run([\"encode\"], text)) = encode(text)",
+      "id": "script_encode_stdout",
+      "nl": "Running the script with 'encode' writes the encoded output to stdout."
+    }
+  ],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Run encode('1a') and decode the result; the decoded string is not '1a'.",
+          "check": "round_trip__round_trip_digit_start",
+          "witness": {
+            "decoded": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "encoded": "111a",
+            "input": "1a"
+          }
+        }
+      ],
+      "fol": "forall x0. decode(encode(x0)) = x0",
+      "id": "round_trip",
+      "nl": "For any input string, decoding an encoded string returns the original."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Encode and decode 'a1!'; the result differs from the input.",
+          "check": "non_alnum_round_trip__non_alnum_with_digit",
+          "witness": {
+            "decoded": "a!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!",
+            "encoded": "1a111!",
+            "input": "a1!"
+          }
+        }
+      ],
+      "fol": "forall x0. decode(encode(x0)) = x0",
+      "id": "non_alnum_round_trip",
+      "nl": "Encoding and decoding preserves strings containing non-alphanumeric characters."
+    }
+  ],
+  "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
+  "summary": "The round-trip property fails for inputs that begin with a digit followed by a different character (e.g., encode('1a') yields '111a', and decode('111a') returns a long string of 'a's rather than '1a'), and encoding does not preserve strings containing digits (e.g., encode('a1!') yields '1a111!', which decodes incorrectly). No general correctness properties survived testing.",
+  "unfalsifiable": [
+    {
+      "id": "empty_string",
+      "nl": "Encoding or decoding an empty string returns an empty string.",
+      "objection": "The claim is a conjunction of two equalities that hold by inspection of the empty-input paths in both functions."
+    },
+    {
+      "id": "single_char",
+      "nl": "Encoding and then decoding a single-character string returns that character.",
+      "objection": "For any single character c, encode(c) produces '1'+c and decode('1'+c) reproduces c, so the round-trip always holds."
+    },
+    {
+      "id": "length_bound",
+      "nl": "The encoded string is at most twice as long as the input string.",
+      "objection": "Each character in the input contributes at most two characters to the output (e.g., 'a' -> '1a'), so len(encode(s)) <= 2*len(s) always holds."
+    },
+    {
+      "id": "zero_count",
+      "nl": "Decoding a run with count zero produces an empty string for that run.",
+      "objection": "decode('0a') multiplies the character 'a' by int('0'), yielding an empty string, matching the claim."
+    },
+    {
+      "id": "example_aaab",
+      "nl": "Encoding 'aaab' yields '3a1b' and decoding '3a1b' yields 'aaab'.",
+      "objection": "The encoder and decoder explicitly implement the 'aaab' ↔ '3a1b' example in their docstring and code paths."
+    },
+    {
+      "id": "example_invalid_decode",
+      "nl": "Decoding 'a1b' does not return any string.",
+      "objection": "decode('a1b') raises ValueError when attempting int('') on the first non-digit character, so no string is returned."
+    }
+  ]
+}

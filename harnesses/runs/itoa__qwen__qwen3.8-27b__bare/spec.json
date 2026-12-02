@@ -1,0 +1,76 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. ((x0 >= 2 & x0 <= 36) -> itoa_base(0, x0) = \"0\")",
+      "id": "zero_in_any_base",
+      "nl": "Zero is always printed as the single character \"0\" regardless of the base."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. ((x0 >= 2 & x0 <= 36) -> itoa_base(-1, x0) = \"-1\")",
+      "id": "minus_one_in_any_base",
+      "nl": "Negative one is always printed as \"-1\" regardless of the base."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "itoa_base(255, 16) = \"ff\"",
+      "id": "255_in_base_16",
+      "nl": "255 in base 16 is printed as \"ff\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "itoa_base(10, 16) = \"a\"",
+      "id": "10_in_base_16",
+      "nl": "10 in base 16 is printed as the single lowercase letter \"a\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "itoa_base(35, 36) = \"z\"",
+      "id": "35_in_base_36",
+      "nl": "35 in base 36 is printed as the single lowercase letter \"z\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "itoa_base(36, 36) = \"10\"",
+      "id": "36_in_base_36",
+      "nl": "36 in base 36 is printed as \"10\"."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. ((x0 < 2 | x0 > 36) -> exit_code(x0, 0) = 2)",
+      "id": "invalid_base_exit_2",
+      "nl": "The program exits with code 2 when the base argument is less than 2 or greater than 36."
+    },
+    {
+      "assembly_index": 11,
+      "fol": "forall x0. (forall x1. (((x0 >= 2 & x0 <= 36) & x1 > 0) -> ~starts_with(itoa_base(x1, x0), \"-\")))",
+      "id": "positive_no_minus",
+      "nl": "For any positive integer and valid base, the output string does not start with a minus sign."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. (forall x1. ((((x0 >= 2 & x0 <= 36) & x1 < 0) & x1 > -2147483648) -> starts_with(itoa_base(x1, x0), \"-\")))",
+      "id": "negative_has_minus",
+      "nl": "For any negative integer greater than INT_MIN and valid base, the output string starts with a minus sign."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "itoa_base(-255, 16) = \"-ff\"",
+      "id": "neg_255_base_16",
+      "nl": "Negative 255 in base 16 is printed as \"-ff\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "itoa_base(100, 10) = \"100\"",
+      "id": "100_in_base_10",
+      "nl": "100 in base 10 is printed as \"100\"."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "d58c9d4f714face17e110898a4b37a99b2b63a44c283aa09fdd93db525e98a51",
+  "summary": "itoa is a command-line utility that converts each integer argument to a string in a user-specified base (2–36) and prints one result per line. It validates the base, exiting with code 2 when the base is less than 2 or greater than 36. For valid inputs, zero is always printed as the single character \"0\" regardless of base, negative one is always printed as \"-1\", and positive integers never produce a leading minus sign while negative integers (greater than INT_MIN) always do. The digit set uses 0-9 followed by lowercase a-z, so 10 in base 16 is \"a\", 35 in base 36 is \"z\", 255 in base 16 is \"ff\", -255 in base 16 is \"-ff\", 36 in base 36 is \"10\", and 100 in base 10 is \"100\". No claims were refuted by the critic.",
+  "unfalsifiable": []
+}
