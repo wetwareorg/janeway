@@ -219,6 +219,9 @@ fn main() -> Result<()> {
             jobs,
             exact,
         } => {
+            if std::path::absolute(&out)?.starts_with(run.canonicalize()?) {
+                anyhow::bail!("--out must be outside the replayed run, which must stay unchanged");
+            }
             let (head, ev) = trace::read(&run.join("trace.txt"))?;
             let r = &ev.first().context("empty trace")?.clone();
             let protocol = r["protocol"].as_u64().unwrap_or(1) as u8;
