@@ -1,12 +1,12 @@
 # SPEC*
 
-SRC `0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef` · trace head `85ad2a2472f56113c82f3c4675b3e1903bfd768143d7325da4f41c76b63c19d4` · protocol 2
+SRC `0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef` · trace head `4105324513964c1e944e86b4417142e869390eb25faf057b544f914f3ed3891b` · protocol 2
 
 > Summary written by the generator from the results. Only the claims below were tested, and they are given exactly as tested.
 
-rle.py's encode and decode both leave the empty string empty, and encode never collapses a non-empty input to empty. A single character is written as a count of 1 plus that character; "aaab" becomes "3a1b" and decodes back, and ten a's become "10a" and decode back to ten a's. Runs that meet on different characters encode independently (the encoding of the concatenation is the concatenation of the encodings), but two adjacent a's merge into one run rather than staying as two separate encodings. Decode drops a trailing digit run with no following non-digit, and a leading zero in a count does not change how many times the following character is repeated. Encode is not injective, and there is at least one string that does not survive encode-then-decode. Claims that decode(encode(s)) equals s exactly when no character is a digit, that this holds for every string with no isdigit character, and that encode is injective, were refuted.
+rle.py’s encode and decode are inverses on the empty string and on strings whose characters are not digits: empty stays empty, a non-empty input never encodes to empty, “aaab” becomes “3a1b” and back, and a run of ten a’s is the two-digit count “10” followed by a. Decode treats a digit run as one integer count, so “10a” is ten a’s, a zero count emits nothing, and a trailing digit run such as the “12” in “3a12” is dropped; encoding then decoding the single character “1” therefore collapses to empty. Round-trip is guaranteed only when no character is a digit. The broader claim that any isdigit character merely makes decode(encode(s)) return something other than s was refuted: a non-decimal digit such as “²” followed later by a non-digit makes decode(encode(s)) raise ValueError instead of returning a different string.
 
-## Corroborated (11)
+## Corroborated (12)
 
 - **encode_empty**: Encoding the empty string yields the empty string.  
   `encode("") = ""`  
@@ -14,50 +14,44 @@ rle.py's encode and decode both leave the empty string empty, and encode never c
 - **decode_empty**: Decoding the empty string yields the empty string.  
   `decode("") = ""`  
   checks: decode_empty__check_decode_empty_direct_and_cli, decode_empty__formula
-- **encode_nonempty**: Encoding any non-empty string yields a non-empty string.  
-  `forall x0. (x0 != "" -> encode(x0) != "")`  
-  checks: encode_nonempty__check_encode_nonempty_strings, encode_nonempty__formula
-- **one_char_run**: A one-character string encodes as the digit 1 followed by that character.  
-  `forall x0. (len(x0) = 1 -> encode(x0) = concat("1", x0))`  
-  checks: one_char_run__check_one_char_run_unicode
-- **example_aaab**: The string aaab encodes to 3a1b, and decoding 3a1b returns aaab.  
-  `encode("aaab") = "3a1b" & decode("3a1b") = "aaab"`  
-  checks: example_aaab__check_example_aaab, example_aaab__formula
-- **ten_as**: Ten a characters encode as 10a and that encoding decodes to ten a characters.  
-  `encode("aaaaaaaaaa") = "10a" & decode("10a") = "aaaaaaaaaa"`  
-  checks: ten_as__check_ten_as, ten_as__formula
-- **roundtrip_fails_on_digit**: There exists a string that does not survive encode followed by decode.  
-  `exists x0. decode(encode(x0)) != x0`  
-  checks: roundtrip_fails_on_digit__check_exists_roundtrip_failure, roundtrip_fails_on_digit__formula
-- **split_at_change**: If two non-empty strings meet at different characters, encoding their concatenation equals concatenating their encodings.  
-  `forall x0. (forall x1. (((x0 != "" & x1 != "") & last(x0) != first(x1)) -> encode(concat(x0, x1)) = concat(encode(x0), encode(x1))))`  
-  checks: split_at_change__check_split_at_change_random_and_digits, split_at_change__formula
-- **adjacent_same_merges**: Encoding two adjacent a characters together is not the same as concatenating the encodings of each a.  
-  `encode(concat("a", "a")) != concat(encode("a"), encode("a"))`  
-  checks: adjacent_same_merges__check_adjacent_same_merges, adjacent_same_merges__formula
-- **trailing_digits_dropped**: Decode ignores a trailing digit run that is not followed by a non-digit, and a leading zero in a count does not change the repeated character.  
-  `decode("1a2") = "a" & decode("01a") = decode("1a")`  
-  checks: trailing_digits_dropped__check_trailing_digits_and_leading_zero, trailing_digits_dropped__formula
-- **encode_not_injective**: Encode is not injective: two different strings can encode to the same text.  
-  `exists x0. (exists x1. (encode(x0) = encode(x1) & x0 != x1))`  
-  refines encode_injective  
-  checks: encode_not_injective__search_encode_collision, encode_not_injective__verify_collision_witness_against_crash_mutants, encode_not_injective__formula
+- **encode_nonempty_iff**: encode returns the empty string if and only if its input is empty.  
+  `forall x0. (encode(x0) = "" <-> x0 = "")`  
+  checks: encode_nonempty_iff__check_encode_nonempty_strings, encode_nonempty_iff__check_encode_untyped_empty_sequence, encode_nonempty_iff__formula
+- **encode_aaab**: Encoding aaab yields the string 3a1b.  
+  `encode("aaab") = "3a1b"`  
+  checks: encode_aaab__check_encode_aaab, encode_aaab__formula
+- **decode_3a1b**: Decoding 3a1b yields aaab.  
+  `decode("3a1b") = "aaab"`  
+  checks: decode_3a1b__check_decode_3a1b, decode_3a1b__formula
+- **encode_ten_as**: A run of ten a characters encodes as the two-digit count 10 followed by a.  
+  `encode("aaaaaaaaaa") = "10a"`  
+  checks: encode_ten_as__check_encode_ten_as, encode_ten_as__formula
+- **decode_multidigit**: Decoding 10a yields ten a characters.  
+  `decode("10a") = "aaaaaaaaaa"`  
+  checks: decode_multidigit__check_decode_multidigit, decode_multidigit__formula
+- **roundtrip_no_digits**: Decoding the encoding of a string recovers that string whenever none of its characters satisfy isdigit.  
+  `forall x0. (~has_digit(x0) -> decode(encode(x0)) = x0)`  
+  checks: roundtrip_no_digits__check_roundtrip_special_and_unicode_non_digits, roundtrip_no_digits__formula
+- **digit_one_collapses**: Encoding then decoding the single character 1 yields the empty string.  
+  `decode(encode("1")) = ""`  
+  checks: digit_one_collapses__check_digit_one_collapses, digit_one_collapses__formula
+- **trailing_digits_dropped**: Decoding 3a12 yields aaa because the trailing digit run is ignored.  
+  `decode("3a12") = "aaa"`  
+  checks: trailing_digits_dropped__check_trailing_digits_dropped, trailing_digits_dropped__formula
+- **zero_count_emits_nothing**: Decoding 0a yields the empty string.  
+  `decode("0a") = ""`  
+  checks: zero_count_emits_nothing__check_zero_count_emits_nothing, zero_count_emits_nothing__formula
+- **decode_raises_on_nondecimal_digit**: If a string has a character for which isdigit is true and isdecimal is false, and a strictly later character for which isdigit is false, then decode(encode(s)) raises ValueError.  
+  `forall x0. (nondec_digit_then_nondigit(x0) -> raises_value_error(decode(encode(x0))))`  
+  refines roundtrip_fails_on_digit  
+  checks: decode_raises_on_nondecimal_digit__exhaustive_unicode_nondecimal_digits, decode_raises_on_nondecimal_digit__boundary_single_prefix_nondecimal, decode_raises_on_nondecimal_digit__formula
 
-## Refuted (3)
+## Refuted (1)
 
-- **roundtrip_no_isdigit**: If no character in a string has str.isdigit() true, decoding its encoding returns the original string.  
-  `forall x0. (no_isdigit_char(x0) -> decode(encode(x0)) = x0)`  
-  counterexample (roundtrip_no_isdigit__check_roundtrip_unicode_non_isdigit): `{"dec":"e","enc":"1e1110","s":"e10"}`  
-  refined by roundtrip_iff_no_char_isdigit
-- **encode_injective**: Two strings that encode to the same text are the same string.  
-  `forall x0. (forall x1. (encode(x0) = encode(x1) -> x0 = x1))`  
-  counterexample (encode_injective__attack_injectivity_digit_run_collision): `{"encoded":"111a","x0":"1a","x1_len":111}`  
-  counterexample (encode_injective__formula): `{"assignment":["'1a'","'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'"]}`  
-  refined by encode_not_injective
-- **roundtrip_iff_no_char_isdigit**: A string equals the decoding of its encoding if and only if none of its characters satisfies str.isdigit().  
-  `forall x0. (decode(encode(x0)) = x0 <-> no_char_isdigit(x0))`  
-  refines roundtrip_no_isdigit  
-  counterexample (roundtrip_iff_no_char_isdigit__unicode_isdigit_crash_and_accidental_roundtrip): `{"error":"ValueError: invalid literal for int() with base 10: '1²1'","input":"a²b","no_char_isdigit":false}`
+- **roundtrip_fails_on_digit**: If a string contains any isdigit character, decoding its encoding does not return the original string.  
+  `forall x0. (has_digit(x0) -> decode(encode(x0)) != x0)`  
+  counterexample (roundtrip_fails_on_digit__attack_unicode_isdigit_crash): `{"encoded":"1²1a","exception":"ValueError: invalid literal for int() with base 10: '1²1'","input":"²a"}`  
+  refined by decode_raises_on_nondecimal_digit
 
 ## Build profile
 
