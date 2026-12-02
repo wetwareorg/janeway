@@ -665,10 +665,11 @@ pub fn audit(dir: &Path) -> Result<Value> {
             bail!("SPEC* section {key} does not list exactly the {st} claims");
         }
         for (g, w) in got.iter().zip(&want) {
-            let fol = if st == "ill-formed" {
-                &w["fol"]
-            } else {
-                &w["canon"]
+            // Protocol 1 writes no formula for inconclusive or unfalsifiable claims.
+            let fol = match st {
+                "ill-formed" => &w["fol"],
+                "inconclusive" | "unfalsifiable" => &Value::Null,
+                _ => &w["canon"],
             };
             if (st != "corroborated" && g["nl"] != w["nl"]) || g["fol"] != *fol {
                 bail!("SPEC* changes claim {} from what was tested", w["id"]);
