@@ -14,8 +14,8 @@ use crate::sandbox::{self, Run, Verdict};
 use crate::trace::{Tracer, sha256_hex};
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
-use std::os::unix::fs::PermissionsExt;
 use std::collections::{BTreeMap, BTreeSet};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -379,7 +379,7 @@ pub fn run(cfg: Config) -> Result<Value> {
         let mut checks: Vec<Check> = vec![];
         if !listing.is_empty() {
             let r = cfg.critic.ask(&format!(
-                "Claims:\n{}\n\nMutation sites (a mutant is SRC with exactly that one edit):\n{table}\nBuild profile:\n{profile_text}\n{note}\n\n{text}",
+                "Claims:\n{}\n\nMutation sites (a mutant is SRC with exactly that one edit; each line ends with the SRC line it edits):\n<<<{fence}>>>\n{table}<<<end {fence}>>>\nBuild profile:\n{profile_text}\n{note}\n\n{text}",
                 serde_json::to_string_pretty(&listing)?
             ), "critiques")?;
             let by_id: BTreeMap<String, Value> = r.json["critiques"]
