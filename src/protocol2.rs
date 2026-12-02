@@ -433,6 +433,14 @@ pub fn run(cfg: Config) -> Result<Value> {
                                  mut ev: Value,
                                  mutants: &[String]|
                  -> Result<()> {
+                    if let Some(dir) = &cfg.reviewed
+                        && std::fs::read(dir.join(format!("{id}.py"))).ok().as_deref()
+                            != Some(code.as_bytes())
+                    {
+                        bail!(
+                            "replay made check {id} differently from the bundle's checks/{id}.py"
+                        );
+                    }
                     let path = out.join("checks").join(format!("{id}.py"));
                     std::fs::write(&path, code)?;
                     sandbox::chmod(&path, 0o644)?;

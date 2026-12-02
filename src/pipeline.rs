@@ -113,6 +113,8 @@ pub struct Config {
     pub allow_secrets: bool,
     /// Protocol 2 replay: what the original snapshot left out, since the frozen copy cannot say.
     pub skipped: Option<Vec<(String, String)>>,
+    /// Replay: the bundle's checks/; every regenerated check must equal its file before it runs.
+    pub reviewed: Option<PathBuf>,
 }
 
 /// Parses a claim and checks its symbols against the signature of the claims before it.
@@ -278,6 +280,12 @@ fn run_v1(cfg: Config) -> Result<Value> {
                     .and_then(Value::as_str)
                     .unwrap_or("")
                     .to_string();
+                if let Some(dir) = &cfg.reviewed
+                    && std::fs::read(dir.join(format!("{id}.py"))).ok().as_deref()
+                        != Some(code.as_bytes())
+                {
+                    bail!("replay made check {id} differently from the bundle's checks/{id}.py");
+                }
                 let path = out.join("checks").join(format!("{id}.py"));
                 std::fs::write(&path, &code)?;
                 sandbox::chmod(&path, 0o644)?;

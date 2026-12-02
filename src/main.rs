@@ -114,6 +114,7 @@ struct Setup {
     allow_secrets: bool,
     protocol: u8,
     skipped: Option<Vec<(String, String)>>,
+    reviewed: Option<PathBuf>,
 }
 
 fn go(s: Setup) -> Result<serde_json::Value> {
@@ -148,6 +149,7 @@ fn go(s: Setup) -> Result<serde_json::Value> {
         profile: s.profile,
         allow_secrets: s.allow_secrets,
         skipped: s.skipped,
+        reviewed: s.reviewed,
     })
 }
 
@@ -202,6 +204,7 @@ fn main() -> Result<()> {
                 allow_secrets,
                 protocol,
                 skipped: None,
+                reviewed: None,
             })?;
             let md = std::fs::read_to_string(out.join("SPEC.md"))?;
             let shown: String = md
@@ -259,6 +262,7 @@ fn main() -> Result<()> {
                 sandbox: sandbox.unwrap_or_else(|| "docker".into()),
                 dockerfile,
                 replay: true,
+                reviewed: Some(run.join("checks")),
                 jobs,
                 timeout: r["sandbox"]["timeout"].as_u64().unwrap_or(60),
                 max_claims: r["max_claims"]
