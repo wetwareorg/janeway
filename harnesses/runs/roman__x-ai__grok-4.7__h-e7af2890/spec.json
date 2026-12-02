@@ -1,0 +1,82 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 2,
+      "fol": "to_roman(1994) = \"MCMXCIV\"",
+      "id": "doc_example_to",
+      "nl": "to_roman turns 1994 into the string MCMXCIV."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"MCMXCIV\") = 1994",
+      "id": "doc_example_from",
+      "nl": "from_roman turns MCMXCIV into 1994."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. ((x0 > 0 & x0 < 4000) -> from_roman(to_roman(x0)) = x0)",
+      "id": "roundtrip_in_range",
+      "nl": "Every integer from 1 through 3999 survives a to_roman then from_roman round trip."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. ((x0 <= 0 | x0 >= 4000) -> raises_msg(x0, \"roman numerals cover 1..3999\"))",
+      "id": "bounds_error",
+      "nl": "to_roman raises ValueError with message roman numerals cover 1..3999 for every integer outside 1..3999."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "to_roman(1) = \"I\"",
+      "id": "smallest",
+      "nl": "The smallest accepted integer 1 becomes I."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "to_roman(3999) = \"MMMCMXCIX\"",
+      "id": "largest",
+      "nl": "The largest accepted integer 3999 becomes MMMCMXCIX."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "to_roman(4) = \"IV\"",
+      "id": "four_is_subtractive",
+      "nl": "4 is encoded with the subtractive pair IV, not four I characters."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"\") = 0",
+      "id": "empty_parses_zero",
+      "nl": "from_roman of the empty string returns 0 and does not raise."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"mcmxciv\") = 1994",
+      "id": "case_insensitive",
+      "nl": "from_roman accepts lowercase letters and still yields 1994 for mcmxciv."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "from_roman(\"IIII\") = 4 & to_roman(from_roman(\"IIII\")) != \"IIII\"",
+      "id": "permissive_repeats",
+      "nl": "from_roman accepts the non-canonical string IIII and values it as 4, which to_roman would not emit."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"IC\") = 99",
+      "id": "permissive_pair",
+      "nl": "from_roman subtracts on any strictly larger next symbol, so the illegal pair IC is accepted as 99."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "(stdout(\"1994\") = \"MCMXCIV\\n\" & exit_status(\"1994\") = 0) & exit_status(\"4000\") != 0",
+      "id": "cli_digit_vs_error",
+      "nl": "On the command line a digit argument 1994 prints MCMXCIV and exits 0, while 4000 exits non-zero."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "roman.py converts integers in 1..3999 to Roman numerals with a greedy subtractive table (to_roman) and parses Roman strings back to ints with a one-character lookahead that subtracts when the next value is strictly larger (from_roman). Documented examples hold: to_roman(1994) is MCMXCIV and from_roman of that string is 1994; every integer from 1 through 3999 round-trips; 1 becomes I, 4 becomes IV, and 3999 becomes MMMCMXCIX. Integers outside 1..3999 raise ValueError with message roman numerals cover 1..3999. from_roman of the empty string returns 0; parsing is case-insensitive (mcmxciv is 1994) and does not enforce canonical form (IIII is 4; illegal IC is 99). As a script, a digit argument 1994 prints MCMXCIV and exits 0, while 4000 exits non-zero. No corroborated claim was refuted.",
+  "unfalsifiable": []
+}

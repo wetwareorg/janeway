@@ -1,0 +1,82 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 2,
+      "fol": "to_roman(1994) = \"MCMXCIV\"",
+      "id": "to_roman_1994",
+      "nl": "to_roman(1994) returns the string \"MCMXCIV\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"MCMXCIV\") = 1994",
+      "id": "from_roman_mcmxciv",
+      "nl": "from_roman(\"MCMXCIV\") returns 1994."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. ((1 <= x0 & x0 <= 3999) -> from_roman(to_roman(x0)) = x0)",
+      "id": "round_trip_valid",
+      "nl": "For every integer n in 1..3999, converting to Roman and back yields the original n."
+    },
+    {
+      "assembly_index": 6,
+      "fol": "forall x0. ((x0 <= 0 | x0 >= 4000) -> value_error(x0))",
+      "id": "range_error",
+      "nl": "to_roman raises ValueError for any n ≤ 0 or n ≥ 4000."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"\") = 0",
+      "id": "empty_string_returns_zero",
+      "nl": "from_roman on the empty string returns 0 without error."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"IIII\") = 4",
+      "id": "permissive_iiii",
+      "nl": "from_roman accepts the non-canonical string \"IIII\" and returns 4."
+    },
+    {
+      "assembly_index": 4,
+      "fol": "forall x0. (has_invalid_char(x0) -> key_error(x0))",
+      "id": "invalid_char_key_error",
+      "nl": "from_roman raises KeyError if the input contains any character outside {I,V,X,L,C,D,M} (case-insensitive)."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"mcmxciv\") = 1994",
+      "id": "case_insensitive",
+      "nl": "from_roman treats its input as case-insensitive, so \"mcmxciv\" also yields 1994."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "to_roman(3999) = \"MMMCMXCIX\"",
+      "id": "to_roman_3999",
+      "nl": "to_roman(3999) returns \"MMMCMXCIX\", the longest canonical Roman numeral."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"VV\") = 10",
+      "id": "permissive_vv",
+      "nl": "from_roman accepts the invalid string \"VV\" and returns 10 rather than rejecting it."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"1994\") = \"MCMXCIV\"",
+      "id": "cli_numeric_arg",
+      "nl": "Running the script with a single numeric argument prints the corresponding Roman numeral to stdout."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "stdout(\"MCMXCIV\") = \"1994\"",
+      "id": "cli_roman_arg",
+      "nl": "Running the script with a single Roman-numeral argument prints the corresponding integer to stdout."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "roman.py is a small library and CLI for converting between integers and Roman numerals. to_roman(n) converts integers in the range 1–3999 to canonical Roman numeral strings (e.g., to_roman(1994) = \"MCMXCIV\", to_roman(3999) = \"MMMCMXCIX\") and raises ValueError for any n ≤ 0 or n ≥ 4000. from_roman(s) parses a case-insensitive string of Roman numeral characters using the standard subtractive rule (e.g., from_roman(\"MCMXCIV\") = 1994, from_roman(\"mcmxciv\") = 1994); it returns 0 on the empty string, raises KeyError on any character outside {I,V,X,L,C,D,M}, and is permissive in that it accepts non-canonical inputs such as \"IIII\" (→ 4) and \"VV\" (→ 10) without rejection. For every integer n in 1..3999, the round-trip from_roman(to_roman(n)) = n holds. The CLI dispatches digit-only arguments to to_roman and all other arguments to from_roman, printing the result to stdout. No claims were refuted.",
+  "unfalsifiable": []
+}

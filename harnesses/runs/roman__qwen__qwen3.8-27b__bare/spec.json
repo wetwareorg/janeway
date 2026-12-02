@@ -1,0 +1,102 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 5,
+      "fol": "raises_ValueError(to_roman(0)) & raises_ValueError(to_roman(4000))",
+      "id": "to_roman_range_error",
+      "nl": "to_roman raises a ValueError when given 0 or any value ≥ 4000."
+    },
+    {
+      "assembly_index": 11,
+      "fol": "((to_roman(4) = \"IV\" & to_roman(9) = \"IX\") & to_roman(400) = \"CD\") & to_roman(900) = \"CM\"",
+      "id": "to_roman_subtractive",
+      "nl": "to_roman uses subtractive notation for 4, 9, 400, and 900."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. ((1 <= x0 & x0 <= 3999) -> from_roman(to_roman(x0)) = x0)",
+      "id": "round_trip",
+      "nl": "For every integer n in 1..3999, converting to Roman and back yields the original value."
+    },
+    {
+      "assembly_index": 3,
+      "fol": "from_roman(\"mcmxciv\") = from_roman(\"MCMXCIV\")",
+      "id": "case_insensitive",
+      "nl": "from_roman accepts lowercase Roman numeral strings and produces the same result as uppercase."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"IIII\") = 4",
+      "id": "no_validation_iiii",
+      "nl": "from_roman accepts the non-canonical string 'IIII' and returns 4 rather than raising an error."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"VV\") = 10",
+      "id": "no_validation_vv",
+      "nl": "from_roman accepts the non-canonical string 'VV' and returns 10 rather than raising an error."
+    },
+    {
+      "assembly_index": 3,
+      "fol": "to_roman(from_roman(\"IIII\")) != \"IIII\"",
+      "id": "non_canonical_not_reversible",
+      "nl": "A non-canonical Roman string that from_roman accepts will not be reproduced by to_roman of its value."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "main_output(\"1994\") = \"MCMXCIV\"",
+      "id": "main_digit_arg",
+      "nl": "When run as a script, a purely numeric argument is converted to its Roman numeral."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "main_output(\"MCMXCIV\") = \"1994\"",
+      "id": "main_roman_arg",
+      "nl": "When run as a script, a non-numeric argument is converted from Roman to its integer value."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "to_roman(1994) = \"MCMXCIV\"",
+      "id": "to_roman_1994",
+      "nl": "to_roman(1994) produces the standard form MCMXCIV."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"\") = 0",
+      "id": "from_roman_empty",
+      "nl": "from_roman on an empty string returns 0."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "The string 'i' is not in {I,V,X,L,C,D,M} (case-sensitive), so the claim predicts KeyError, but the code uppercases it and returns 1.",
+          "check": "key_error_invalid_char__test_lowercase_i",
+          "witness": {
+            "expected": "KeyError",
+            "got": 1,
+            "input": "i"
+          }
+        },
+        {
+          "attack": "The string 'II' is not in {I,V,X,L,C,D,M} as a whole string, so the claim predicts KeyError, but from_roman('II') returns 2.",
+          "check": "key_error_invalid_char__test_multi_char_valid",
+          "witness": {
+            "expected": "KeyError",
+            "got": 2,
+            "input": "II"
+          }
+        }
+      ],
+      "fol": "forall x0. (((((((x0 != \"I\" & x0 != \"V\") & x0 != \"X\") & x0 != \"L\") & x0 != \"C\") & x0 != \"D\") & x0 != \"M\") -> raises_KeyError(from_roman(x0)))",
+      "id": "key_error_invalid_char",
+      "nl": "from_roman raises a KeyError when the input contains a character not in {I,V,X,L,C,D,M}."
+    }
+  ],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "A Roman numeral conversion module providing to_roman (integer to canonical Roman numeral string, valid for 1–3999) and from_roman (Roman numeral string to integer, case-insensitive, but no input validation). to_roman uses standard subtractive notation (IV, IX, CD, CM) and raises ValueError for 0 or any value ≥ 4000. For every integer in 1..3999, the round trip to_roman then from_roman recovers the original value. from_roman is case-insensitive, returns 0 for an empty string, and does not reject malformed or non-canonical Roman numeral strings—it will happily compute values for inputs like 'IIII' (returns 4) or 'VV' (returns 10) that to_roman would never produce. A non-canonical string accepted by from_roman will not be reproduced by to_roman of its value. The __main__ block acts as a CLI: numeric arguments are converted to Roman, non-numeric arguments are converted from Roman. The refuted claim was that from_roman raises a KeyError for any character not in the set {I,V,X,L,C,D,M}; in practice, lowercase characters are accepted (uppercased before lookup) and the function processes input character-by-character, so multi-character valid numerals like 'II' are handled correctly without error.",
+  "unfalsifiable": []
+}

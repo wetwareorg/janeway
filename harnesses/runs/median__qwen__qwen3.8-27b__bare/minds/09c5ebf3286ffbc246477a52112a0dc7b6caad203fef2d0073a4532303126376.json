@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== median.c ===\n/* median: read whitespace-separated integers from stdin and print their median.\n   Build: cc -O2 -o median median.c */\n#include <stdio.h>\n#include <stdlib.h>\n\nstatic int cmp(const void *a, const void *b) {\n    int x = *(const int *)a, y = *(const int *)b;\n    return x - y;\n}\n\nint main(void) {\n    int cap = 16, n = 0, v;\n    int *xs = malloc(cap * sizeof *xs);\n    while (scanf(\"%d\", &v) == 1) {\n        if (n == cap) xs = realloc(xs, (cap *= 2) * sizeof *xs);\n        xs[n++] = v;\n    }\n    if (n == 0) {\n        fprintf(stderr, \"median: no input\\n\");\n        return 1;\n    }\n    qsort(xs, n, sizeof *xs, cmp);\n    if (n % 2) printf(\"%d\\n\", xs[n / 2]);\n    else printf(\"%d\\n\", (xs[n / 2 - 1] + xs[n / 2]) / 2);\n    free(xs);\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "\n\n```json\n{\n  \"summary\": \"median.c reads whitespace-separated integers from stdin into a dynamically growing array, sorts them with qsort, and prints the median: for an odd count it prints the middle element, for an even count it prints the integer-division average of the two middle elements. If no integers are read, it prints an error to stderr and exits with status 1.\",\n  \"claims\": [\n    {\n      \"id\": \"odd_median_is_middle\",\n      \"nl\": \"When the input contains an odd number of integers, the program prints the middle element of the sorted list.\",\n      \"fol\": \"forall s. n(s) % 2 = 1 -> out(s) = sorted_at(s, n(s) / 2)\"\n    },\n    {\n      \"id\": \"even_median_is_int_avg\",\n      \"nl\": \"When the input contains an even number of integers, the program prints the integer-division average of the two middle elements of the sorted list.\",\n      \"fol\": \"forall s. n(s) % 2 = 0 & n(s) > 0 -> out(s) = (sorted_at(s, n(s) / 2 - 1) + sorted_at(s, n(s) / 2)) / 2\"\n    },\n    {\n      \"id\": \"even_median_truncates\",\n      \"nl\": \"For an even count, the median is computed with integer arithmetic, so it truncates toward zero (e.g., median of {1,2} is 1, not 1.5).\",\n      \"fol\": \"out(\\\"1 2\\\") = 1\"\n    },\n    {\n      \"id\": \"empty_input_errors\",\n      \"nl\": \"If no integers are read from stdin, the program writes an error message to stderr and returns exit code 1.\",\n      \"fol\": \"n(\\\"\\\") = 0 -> exit_code(\\\"\\\") = 1\"\n    },\n    {\n      \"id\": \"comparator_overflow\",\n      \"nl\": \"The sort comparator uses subtraction (x - y), which overflows for extreme int values, so the sort order can be incorrect when the input contains both very large and very small integers.\",\n      \"fol\": \"exists s. n(s) >= 2 & (sorted_at(s, 0) > sorted_at(s, n(s) - 1)) -> out(s) != sorted_at(s, n(s) / 2)\"\n    },\n    {\n      \"id\": \"reads_until_eof_or_nonint\",\n      \"nl\": \"The program reads integers until it encounters end-of-file or a token that does not parse as an integer, ignoring any trailing non-integer text.\",\n      \"fol\": \"forall s. out(s) = out(prefix_ints(s))\"\n    },\n    {\n      \"id\": \"single_element\",\n      \"nl\": \"For a single integer input, the program prints that integer as the median.\",\n      \"fol\": \"forall x. out(x) = x\"\n    },\n    {\n      \"id\": \"even_sum_overflow\",\n      \"nl\": \"When the two middle elements in the even case are both large positive (or both large negative) integers whose sum overflows int, the printed median is undefined.\",\n      \"fol\": \"exists s. n(s) % 2 = 0 & sorted_at(s, n(s)/2 - 1) > 0 & sorted_at(s, n(s)/2) > 0 & sorted_at(s, n(s)/2 - 1) + sorted_at(s, n(s)/2) > 2147483647 -> true\"\n    },\n    {\n      \"id\": \"duplicates_handled\",\n      \"nl\": \"Duplicate values in the input are treated as separate elements and do not affect the median computation beyond their sorted positions.\",\n      \"fol\": \"out(\\\"5 5 5\\\") = 5\"\n    },\n    {\n      \"id\": \"negative_integers\",\n      \"nl\": \"Negative integers are handled correctly in both the odd and even median cases.\",\n      \"fol\": \"out(\\\"-3 -1 0 2 4\\\") = 0\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796209604,
+    "id": "gen-1796209604-kjqxu7u7Lp6xPoF8TJx3",
+    "model": "qwen/qwen3.8-27b",
+    "object": "chat.completion",
+    "provider": "Wafer",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 2088,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 1155
+      },
+      "cost": 0.00413148,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00409248,
+        "upstream_inference_cost": 0.00413148,
+        "upstream_inference_prompt_cost": 0.000039
+      },
+      "is_byok": false,
+      "prompt_tokens": 650,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2738
+    }
+  }
+}

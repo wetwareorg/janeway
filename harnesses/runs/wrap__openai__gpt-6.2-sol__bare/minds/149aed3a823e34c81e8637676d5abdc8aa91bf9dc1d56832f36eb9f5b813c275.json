@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nThis Python module greedily wraps whitespace-separated words into lines. It collapses whitespace, packs as many consecutive words as fit on each line, and leaves any word longer than the width intact on its own line. The fill function joins the lines with newlines. When run as a script, the module reads standard input and prints the filled text, using the first command-line argument as the width or 70 if none is supplied.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"invalid_width\",\n    \"nl\": \"For string input, wrap and fill both raise ValueError with the message 'width must be positive' when the integer width is less than one.\",\n    \"objection\": \"An early return for empty or whitespace-only input would break the requirement that both functions validate the width before processing the text.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_words\",\n    \"nl\": \"At any positive integer width, wrap returns an empty list if and only if Python's default split finds no words.\",\n    \"objection\": \"Unicode characters that look blank but are not Python whitespace can expose a mismatch between wrap and default split.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"preserve_word_sequence\",\n    \"nl\": \"At a positive integer width, splitting the filled text on whitespace recovers the original sequence of words, including duplicates.\",\n    \"objection\": \"Repeated words and words longer than the width make accidental word loss, splitting, or reordering observable.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"normalize_line_spacing\",\n    \"nl\": \"Every returned line at a positive integer width is nonempty and consists of words separated by exactly one space, with no leading or trailing whitespace.\",\n    \"objection\": \"Mixed whitespace around words can reveal leaked separators, empty lines, or untrimmed line edges.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"overlong_lines\",\n    \"nl\": \"A returned line exceeds the positive integer width only if it consists of a single word.\",\n    \"objection\": \"A word already wider than the limit must never share its output line with a neighboring word.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"greedy_breaks\",\n    \"nl\": \"For any pair of consecutive output lines, the first word of the second line would exceed the width if appended to the first line with a separating space.\",\n    \"objection\": \"An exact-fit next word exposes an early break caused by a strict comparison or incorrect character counting.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"fill_joins_lines\",\n    \"nl\": \"At a positive integer width, fill joins the lines returned by wrap with a single newline between consecutive lines and adds no trailing newline.\",\n    \"objection\": \"Empty output and input ending in line breaks distinguish a plain join from a routine that appends a final newline.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Feed UTF-8 text through a file on standard input while configuring stdout to use strict ASCII, then compare the script run with the imported function.\",\n        \"check\": \"cli_default_width__cli_encoding_mismatch\",\n        \"witness\": {\n          \"error\": [\n            \"UnicodeEncodeError: 'ascii' codec can't encode character '\\\\xe9' in position 3: ordinal not in range(128)\"\n          ],\n          \"expected\": \"café 猫 next\\n\",\n          \"input\": \"café 猫\\nnext\",\n          \"returncode\": 1,\n          \"stdout\": \"\",\n          \"stdout_encoding\": \"ascii:strict\"\n        }\n      }\n    ],\n    \"id\": \"cli_default_width\",\n    \"nl\": \"With no command-line arguments beyond the script name, the script reads all of standard input, fills it at width 70, and prints the result followed by a newline.\",\n    \"objection\": \"The unqualified guarantee ignores that the CLI may be unable to encode a string that the imported fill function handles successfully.\",\n    \"status\": \"refuted\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"invalid_width\",\"no_words\",\"preserve_word_sequence\",\"normalize_line_spacing\",\"overlong_lines\",\"greedy_breaks\",\"fill_joins_lines\"].",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"For string input, wrap and fill both raise ValueError with the message 'width must be positive' if the integer width is less than one. At positive integer widths, wrap returns an empty list exactly when Python's default split finds no words. Each output line is nonempty, with one space between words and no leading or trailing whitespace. A line can exceed the width only if it contains a single word, and appending the first word of the next line with a separating space would exceed the width. fill joins the lines with single newlines and adds no trailing newline; splitting its result on whitespace recovers the original word sequence, including duplicates. The unconditional claim that the script prints the filled text with a final newline when run without arguments was refuted: stdout can fail to encode text that fill returns successfully.\",\n  \"claims\": [\n    {\n      \"id\": \"invalid_width\",\n      \"nl\": \"For string input, wrap and fill both raise ValueError with the message 'width must be positive' when the integer width is less than one.\"\n    },\n    {\n      \"id\": \"no_words\",\n      \"nl\": \"At any positive integer width, wrap returns an empty list if and only if Python's default split finds no words.\"\n    },\n    {\n      \"id\": \"preserve_word_sequence\",\n      \"nl\": \"At a positive integer width, splitting the filled text on whitespace recovers the original sequence of words, including duplicates.\"\n    },\n    {\n      \"id\": \"normalize_line_spacing\",\n      \"nl\": \"At a positive integer width, every line returned by wrap is nonempty and has exactly one space between words, with no leading or trailing whitespace.\"\n    },\n    {\n      \"id\": \"overlong_lines\",\n      \"nl\": \"A line returned by wrap exceeds the positive integer width only if it consists of a single word.\"\n    },\n    {\n      \"id\": \"greedy_breaks\",\n      \"nl\": \"At a positive integer width, for every pair of consecutive lines returned by wrap, appending the first word of the second line to the first line with a separating space would make it exceed the width.\"\n    },\n    {\n      \"id\": \"fill_joins_lines\",\n      \"nl\": \"At a positive integer width, fill joins the lines returned by wrap with a single newline between consecutive lines and adds no trailing newline.\"\n    }\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796210598,
+    "id": "gen-1796210598-Ui9yRzGaS6A32zwuoaqz",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 497,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.008301,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00497,
+        "upstream_inference_cost": 0.008301,
+        "upstream_inference_prompt_cost": 0.003331
+      },
+      "is_byok": false,
+      "prompt_tokens": 1333,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 1330,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 1830
+    }
+  }
+}

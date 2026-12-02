@@ -1,0 +1,46 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. ((0 < x0 & x0 < 4000) -> (exists x1. to_roman(x0) = x1))",
+      "id": "to_roman_range",
+      "nl": "to_roman(n) returns a string if and only if 1 <= n <= 3999."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. ((0 < x0 & x0 < 4000) -> from_roman(to_roman(x0)) = x0)",
+      "id": "round_trip",
+      "nl": "For any integer n in the range 1 to 3999, from_roman(to_roman(n)) equals n."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. ((x0 <= 0 | x0 >= 4000) -> ~(exists x1. to_roman(x0) = x1))",
+      "id": "to_roman_error",
+      "nl": "to_roman(n) raises a ValueError if n is less than or equal to 0 or greater than or equal to 4000."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "forall x0. from_roman(x0) = from_roman(upper(x0))",
+      "id": "case_insensitive",
+      "nl": "from_roman is case-insensitive regarding its input string."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"IIII\") = 4",
+      "id": "from_roman_additive",
+      "nl": "from_roman correctly parses non-standard additive sequences, such as 'IIII' as 4."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "from_roman(\"IV\") = 4",
+      "id": "from_roman_subtractive",
+      "nl": "from_roman correctly parses subtractive pairs, such as 'IV' as 4."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "The utility provides functions for converting between integers and Roman numerals. The `to_roman` function converts integers in the range [1, 3999] to strings and raises a ValueError for any input outside this range. For any integer n in this range, `from_roman(to_roman(n))` returns n. The `from_roman` function is case-insensitive and supports both standard subtractive pairs (e.g., 'IV' as 4) and non-standard additive sequences (e.g., 'IIII' as 4).",
+  "unfalsifiable": []
+}

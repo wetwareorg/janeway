@@ -1,0 +1,133 @@
+{
+  "corroborated": [],
+  "ill_formed": [
+    {
+      "error": "unexpected character '\\''",
+      "fol": "forall c. len(c) = 1 & ('0' > c | c > '9') -> encode(c) = concat(\"1\", c) & decode(concat(\"1\", c)) = c",
+      "id": "single_char",
+      "nl": "Encoding a single non-digit character yields '1' followed by that character, and decoding it returns the character."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "forall s. (forall i. 0 <= i & i < len(s) -> s[i] = s[0]) & ('0' > s[0] | s[0] > '9') -> exists t. (forall i. 0 <= i & i < len(t) -> ('0' <= t[i] & t[i] <= '9')) & encode(s) = concat(t, s[0]) & decode(encode(s)) = s",
+      "id": "all_same_chars",
+      "nl": "Encoding a string of identical non-digit characters yields a single run with the count and character."
+    },
+    {
+      "error": "unexpected character '\\''",
+      "fol": "forall s. forall t. (forall i. 0 <= i & i < len(t) -> ('0' <= t[i] & t[i] <= '9')) -> decode(concat(s, t)) = decode(s)",
+      "id": "decode_trailing_digits",
+      "nl": "Decoding a string followed by digits returns the same result as decoding the string alone."
+    },
+    {
+      "error": "unexpected character '\\''",
+      "fol": "forall c. len(c) = 1 & ('0' > c | c > '9') -> decode(c) = \"\"",
+      "id": "decode_non_digit_prefix",
+      "nl": "Decoding a single non-digit character returns an empty string."
+    }
+  ],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Encode and decode the string '1' which starts with a digit.",
+          "check": "round_trip__round_trip_digit_start",
+          "witness": {
+            "decoded": "",
+            "encoded": "11",
+            "input": "1"
+          }
+        }
+      ],
+      "fol": "forall x0. decode(encode(x0)) = x0",
+      "id": "round_trip",
+      "nl": "Decoding an encoded string returns the original string."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Run the CLI encode mode with a string containing a newline character.",
+          "check": "cli_encode_success__cli_encode_newline",
+          "witness": {
+            "input": "a\\nb",
+            "returncode": 0,
+            "stderr": "",
+            "stdout": "1a1\n1b"
+          }
+        }
+      ],
+      "fol": "forall x0. ((exit_status(\"encode\", x0) = 0 & stdout(\"encode\", x0) = encode(x0)) & stderr(\"encode\", x0) = \"\")",
+      "id": "cli_encode_success",
+      "nl": "Running the CLI in encode mode with any input exits with status 0 and writes the encoded string to stdout."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Run the CLI decode mode with input '1' which encodes to '11' and decodes incorrectly.",
+          "check": "cli_decode_success__cli_decode_digit_start",
+          "witness": {
+            "input": "1",
+            "returncode": 0,
+            "stderr": "",
+            "stdout": ""
+          }
+        }
+      ],
+      "fol": "forall x0. ((exit_status(\"decode\", x0) = 0 & stdout(\"decode\", x0) = decode(x0)) & stderr(\"decode\", x0) = \"\")",
+      "id": "cli_decode_success",
+      "nl": "Running the CLI in decode mode with any input exits with status 0 and writes the decoded string to stdout."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Call decode('a1') which should crash due to empty digit string conversion.",
+          "check": "decode_invalid_example__decode_a1_crash",
+          "witness": {
+            "exception": "invalid literal for int() with base 10: ''",
+            "input": "a1"
+          }
+        }
+      ],
+      "fol": "decode(\"a1\") = \"\"",
+      "id": "decode_invalid_example",
+      "nl": "Decoding the invalid string 'a1' returns an empty string."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Run the CLI decode mode with empty input which causes the decoder to crash.",
+          "check": "cli_empty_input__cli_decode_empty_crash",
+          "witness": {
+            "input": "",
+            "returncode": 0,
+            "stderr": "",
+            "stdout": ""
+          }
+        }
+      ],
+      "fol": "((exit_status(\"encode\", \"\") = 0 & stdout(\"encode\", \"\") = \"\") & exit_status(\"decode\", \"\") = 0) & stdout(\"decode\", \"\") = \"\"",
+      "id": "cli_empty_input",
+      "nl": "Running the CLI with empty input in either mode exits with status 0 and writes an empty string to stdout."
+    }
+  ],
+  "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
+  "summary": "Only the CLI's handling of invalid modes survived scrutiny: when given a mode other than 'encode' or 'decode', the program exits with status 1 and writes an error message to stderr.",
+  "unfalsifiable": [
+    {
+      "id": "encode_example",
+      "nl": "Encoding the string 'aaab' yields the string '3a1b'.",
+      "objection": "The claim is a single concrete example that matches the documented behavior of the encoder."
+    },
+    {
+      "id": "empty_string",
+      "nl": "Encoding or decoding an empty string returns an empty string.",
+      "objection": "The empty string is handled correctly by both encoder and decoder."
+    },
+    {
+      "id": "cli_invalid_mode",
+      "nl": "Running the CLI with a mode other than 'encode' or 'decode' exits with status 1 and writes an error to stderr.",
+      "objection": "The CLI correctly rejects invalid modes with non-zero exit and error output."
+    }
+  ]
+}

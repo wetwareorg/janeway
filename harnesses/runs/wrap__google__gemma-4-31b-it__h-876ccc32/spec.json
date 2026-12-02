@@ -1,0 +1,87 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 16,
+      "fol": "forall x0. (forall x1. (x1 >= 1 -> (forall x2. (member(x2, wrap(x0, x1)) -> (len(x2) <= x1 | (exists x3. (member(x3, split(x0)) & x2 = x3)))))))",
+      "id": "core_wrap",
+      "nl": "The wrap function splits text into lines such that each line is at most the specified width, unless a single word exceeds that width."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. (forall x1. (x1 >= 1 -> fill(x0, x1) = join(\"\\n\", wrap(x0, x1))))",
+      "id": "fill_definition",
+      "nl": "The fill function returns the wrapped lines joined by newline characters."
+    },
+    {
+      "assembly_index": 17,
+      "fol": "forall x0. (forall x1. (x1 >= 1 & (exists x2. ((member(x2, split(x0)) & len(x2) > x1) -> (exists x3. (member(x3, wrap(x0, x1)) & len(x3) > x1))))))",
+      "id": "long_word_behavior",
+      "nl": "Words longer than the width are not split and will occupy their own line, exceeding the width limit."
+    },
+    {
+      "assembly_index": 5,
+      "fol": "fill(\"a  b\", 10) = \"a b\" & fill(\"a\\nb\", 10) = \"a b\"",
+      "id": "whitespace_collapsing",
+      "nl": "All sequences of whitespace are collapsed into single spaces in the output."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. (forall x1. (x1 >= 1 -> len(wrap(x0, x1)) <= len(split(x0))))",
+      "id": "word_count_limit",
+      "nl": "The number of lines produced is always less than or equal to the number of words in the input."
+    },
+    {
+      "assembly_index": 8,
+      "fol": "forall x0. (forall x1. (x1 >= 1 -> fill(x0, x1) = fill(concat(x0, \"  \"), x1)))",
+      "id": "whitespace_insensitivity",
+      "nl": "The output is identical regardless of the amount of trailing whitespace in the input."
+    }
+  ],
+  "ill_formed": [
+    {
+      "error": "unexpected character '['",
+      "fol": "forall w. (w >= 1 -> wrap(\"\", w) = [] & fill(\"\", w) = \"\")",
+      "id": "empty_input",
+      "nl": "Empty input text results in an empty list of lines and an empty fill string for any positive width."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "stdout(\"a b\", [\"wrap.py\"]) = \"a b\\n\"",
+      "id": "cli_default_width",
+      "nl": "The command-line interface defaults to a width of 70 characters if no argument is provided."
+    },
+    {
+      "error": "unexpected character '['",
+      "fol": "stdout(\"a b\", [\"wrap.py\", \"1\"]) = \"a\\nb\\n\"",
+      "id": "cli_custom_width",
+      "nl": "The command-line interface accepts a width argument to control wrapping."
+    }
+  ],
+  "inconclusive": [
+    {
+      "id": "cli_invalid_width_type",
+      "nl": "Providing a non-integer width argument causes the program to exit with a non-zero status."
+    },
+    {
+      "id": "cli_invalid_width_value",
+      "nl": "Providing a width less than 1 causes the program to exit with a non-zero status."
+    }
+  ],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Use x1 = 0 and x0 = \"\", which satisfies len(x0) <= x1 but causes wrap() to crash.",
+          "check": "exact_width_fit__check_exact_width_fit",
+          "witness": "width must be positive"
+        }
+      ],
+      "fol": "forall x0. (forall x1. (len(x0) <= x1 -> len(wrap(x0, x1)) <= 1))",
+      "id": "exact_width_fit",
+      "nl": "If the total length of the text is within the width limit, it results in at most one line."
+    }
+  ],
+  "src": "27c1f5535f5d567ce59d7505ff2c3e0e3cfc6bb139cc1c71c54605af09c2b5f2",
+  "summary": "The program provides a greedy word-wrapping utility where the wrap function splits text into lines of at most a specified width, although words exceeding this width are not split and occupy their own line. The fill function returns these wrapped lines joined by newline characters. The utility collapses all internal whitespace sequences into single spaces and is insensitive to trailing whitespace in the input. The number of lines produced is always less than or equal to the number of words in the input. The claim that the program handles all inputs within the width limit was refuted because the program crashes if the width is less than 1.",
+  "unfalsifiable": []
+}

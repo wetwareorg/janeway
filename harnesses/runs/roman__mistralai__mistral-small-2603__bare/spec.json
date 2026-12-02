@@ -1,0 +1,61 @@
+{
+  "corroborated": [],
+  "ill_formed": [
+    {
+      "error": "expected \")\" at token 11",
+      "fol": "forall s. from_roman(s) = from_roman(s.upper())",
+      "id": "from_roman_case_insensitive",
+      "nl": "from_roman treats its input case-insensitively; uppercasing the input does not change the result."
+    }
+  ],
+  "inconclusive": [
+    {
+      "id": "to_roman_range",
+      "nl": "to_roman only accepts integers between 1 and 3999 inclusive; inputs outside this range raise ValueError."
+    },
+    {
+      "id": "round_trip",
+      "nl": "Converting an integer to Roman and back yields the original integer for all values in 1–3999."
+    },
+    {
+      "id": "from_roman_empty_string",
+      "nl": "Passing an empty string to from_roman raises KeyError."
+    },
+    {
+      "id": "from_roman_basic_values",
+      "nl": "from_roman correctly maps the basic Roman symbols I, V, and X to 1, 5, and 10 respectively."
+    },
+    {
+      "id": "from_roman_subtractive_pairs",
+      "nl": "from_roman correctly interprets subtractive pairs IV, IX, and XL as 4, 9, and 40 respectively."
+    },
+    {
+      "id": "from_roman_additive_examples",
+      "nl": "from_roman correctly sums repeated symbols in additive notation, e.g., III→3 and VII→7."
+    },
+    {
+      "id": "to_roman_boundary_values",
+      "nl": "to_roman maps the boundary values 1 and 3999 to the Roman numerals 'I' and 'MMMCMXCIX' respectively."
+    },
+    {
+      "id": "to_roman_zero_error",
+      "nl": "Passing 0 to to_roman raises ValueError."
+    },
+    {
+      "id": "to_roman_large_error",
+      "nl": "Passing 4000 to to_roman raises ValueError."
+    },
+    {
+      "id": "to_roman_negative_error",
+      "nl": "Passing a negative integer to to_roman raises ValueError."
+    },
+    {
+      "id": "to_roman_nonempty_output",
+      "nl": "For every valid input n in 1–3999, to_roman(n) returns a non-empty string."
+    }
+  ],
+  "refuted": [],
+  "src": "e009467427631cddb188e0d79f9d8361713866510a53a06f1b7324f56c68d79e",
+  "summary": "None of the initial claims were corroborated by the test results; all claims either failed verification or were deemed ill-formed.",
+  "unfalsifiable": []
+}

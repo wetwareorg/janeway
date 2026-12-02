@@ -46,6 +46,16 @@ enum Cmd {
         /// Directory holding charter-generator.md and charter-critic.md (e.g. a past run); defaults to charters/.
         #[arg(long)]
         charters: Option<PathBuf>,
+        /// Persona harness worn by both minds: a directory with generator.md and critic.md, or
+        /// "none"; defaults to the built-in harnesses/ distilled from frontier models.
+        #[arg(long)]
+        harness: Option<String>,
+        /// OpenAI-compatible chat completions base URL (OpenRouter, vLLM, llama.cpp, Ollama, ...).
+        #[arg(long, default_value = mind::OPENROUTER)]
+        api_base: String,
+        /// Environment variable holding the API key for --api-base.
+        #[arg(long, default_value = "OPENROUTER_KEY")]
+        api_key_env: String,
         #[arg(long, default_value_t = 4)]
         jobs: usize,
         #[arg(long, default_value_t = 60)]
@@ -71,6 +81,9 @@ fn main() -> Result<()> {
             minds,
             replay,
             charters,
+            harness,
+            api_base,
+            api_key_env,
             jobs,
             timeout,
             max_claims,
@@ -83,16 +96,34 @@ fn main() -> Result<()> {
                 dir: minds.clone(),
                 replay,
                 max_tokens,
+                api_base: api_base.clone(),
+                key_env: api_key_env.clone(),
             };
-            let charter = |role: &str, built_in: &str| -> anyhow::Result<String> {
-                Ok(match &charters {
-                    Some(d) => std::fs::read_to_string(d.join(format!("charter-{role}.md")))?,
-                    None => built_in.to_string(),
-                })
+            if charters.is_some() && harness.is_some() {
+                anyhow::bail!("--charters already holds the harness the run wore; drop --harness");
+            }
+            let charter = |role: &str, built_in: &str, persona: &str| -> anyhow::Result<String> {
+                if let Some(d) = &charters {
+                    return Ok(std::fs::read_to_string(
+                        d.join(format!("charter-{role}.md")),
+                    )?);
+                }
+                let persona = match harness.as_deref() {
+                    None => persona.to_string(),
+                    Some("none") => return Ok(built_in.to_string()),
+                    Some(d) => {
+                        std::fs::read_to_string(PathBuf::from(d).join(format!("{role}.md")))?
+                    }
+                };
+                Ok(pipeline::wear(built_in, &persona))
             };
             let (gen_charter, critic_charter) = (
-                charter("generator", pipeline::GENERATOR)?,
-                charter("critic", pipeline::CRITIC)?,
+                charter(
+                    "generator",
+                    pipeline::GENERATOR,
+                    pipeline::GENERATOR_HARNESS,
+                )?,
+                charter("critic", pipeline::CRITIC, pipeline::CRITIC_HARNESS)?,
             );
             let t = Duration::from_secs(timeout);
             let sandbox: Box<dyn sandbox::Sandbox> = match sandbox.as_str() {

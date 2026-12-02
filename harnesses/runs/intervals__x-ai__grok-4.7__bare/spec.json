@@ -1,0 +1,154 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 5,
+      "fol": "merge(nil) = nil & total(nil) = 0",
+      "id": "empty",
+      "nl": "Merging an empty list yields an empty list."
+    },
+    {
+      "assembly_index": 12,
+      "fol": "forall x0. (forall x1. ((len(merge(one(x0, x1))) = 1 & fst_start(merge(one(x0, x1))) = x0) & fst_end(merge(one(x0, x1))) = x1))",
+      "id": "single_preserved",
+      "nl": "A single interval is returned unchanged as a one-element list with the same endpoints."
+    },
+    {
+      "assembly_index": 19,
+      "fol": "forall x0. (forall x1. (forall x2. (forall x3. ((x0 <= x2 & x2 < x1) -> ((len(merge(two(x0, x1, x2, x3))) = 1 & fst_start(merge(two(x0, x1, x2, x3))) = x0) & fst_end(merge(two(x0, x1, x2, x3))) = max(x1, x3))))))",
+      "id": "strict_overlap_merges",
+      "nl": "If the later start is strictly before the earlier end, the two intervals become one starting at the earlier start and ending at the greater end."
+    },
+    {
+      "assembly_index": 17,
+      "fol": "forall x0. (forall x1. (forall x2. ((x0 <= x1 & x1 <= x2) -> ((len(merge(two(x0, x1, x1, x2))) = 2 & fst_end(merge(two(x0, x1, x1, x2))) = x1) & snd_start(merge(two(x0, x1, x1, x2))) = x1))))",
+      "id": "touch_not_merged",
+      "nl": "Two intervals that only meet at an endpoint are left as two intervals, not combined."
+    },
+    {
+      "assembly_index": 26,
+      "fol": "forall x0. (forall x1. (forall x2. (forall x3. (((x0 <= x1 & x1 < x2) & x2 <= x3) -> ((((len(merge(two(x0, x1, x2, x3))) = 2 & fst_start(merge(two(x0, x1, x2, x3))) = x0) & fst_end(merge(two(x0, x1, x2, x3))) = x1) & snd_start(merge(two(x0, x1, x2, x3))) = x2) & snd_end(merge(two(x0, x1, x2, x3))) = x3)))))",
+      "id": "gap_kept",
+      "nl": "If the first interval ends before the second starts, both are kept in start order with their original endpoints."
+    },
+    {
+      "assembly_index": 11,
+      "fol": "forall x0. (forall x1. (forall x2. (forall x3. (x0 < x2 -> merge(two(x0, x1, x2, x3)) = merge(two(x2, x3, x0, x1))))))",
+      "id": "distinct_starts_order_irrelevant",
+      "nl": "When the two starts differ, swapping input order does not change the merge result."
+    },
+    {
+      "assembly_index": 13,
+      "fol": "forall x0. (forall x1. (x0 < x1 -> (len(merge(two(x0, x0, x0, x1))) = 2 & len(merge(two(x0, x1, x0, x0))) = 1)))",
+      "id": "same_start_order_sensitive",
+      "nl": "A point interval followed by a longer interval with the same start is not merged, but the longer one first absorbs the point."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Two non-touching intervals whose exact length sum is 2^53+2 should not match a double total.",
+          "check": "total_gap_sums_lengths__gap_total_past_mantissa",
+          "witness": {
+            "expected": 9007199254740994,
+            "in": [
+              [
+                0,
+                9007199254740992
+              ],
+              [
+                9007199254740994,
+                9007199254740994
+              ]
+            ],
+            "merge": [
+              [
+                0,
+                9007199254740992
+              ],
+              [
+                9007199254740994,
+                9007199254740994
+              ]
+            ],
+            "total": 9007199254740992
+          }
+        }
+      ],
+      "fol": "forall x0. (forall x1. (forall x2. (forall x3. (((x0 <= x1 & x1 < x2) & x2 <= x3) -> total(two(x0, x1, x2, x3)) = add(add(sub(x1, x0), 1), add(sub(x3, x2), 1))))))",
+      "id": "total_gap_sums_lengths",
+      "nl": "For two non-touching intervals in start order, total is the sum of their individual (end - start + 1) lengths."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Touch [0, 2^53] with [2^53, 2^53]; exact total is 2^53+2 but the program cannot represent the extra counts.",
+          "check": "total_touch_double_counts__touch_total_past_mantissa",
+          "witness": {
+            "expected": 9007199254740994,
+            "in": [
+              [
+                0,
+                9007199254740992
+              ],
+              [
+                9007199254740992,
+                9007199254740992
+              ]
+            ],
+            "merge": [
+              [
+                0,
+                9007199254740992
+              ],
+              [
+                9007199254740992,
+                9007199254740992
+              ]
+            ],
+            "total": 9007199254740992
+          }
+        }
+      ],
+      "fol": "forall x0. (forall x1. (forall x2. ((x0 <= x1 & x1 <= x2) -> total(two(x0, x1, x1, x2)) = add(add(sub(x1, x0), 1), add(sub(x2, x1), 1)))))",
+      "id": "total_touch_double_counts",
+      "nl": "When two intervals only touch at an endpoint, total counts that shared point twice."
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Strict overlap of [0, 2^53] and [1, 2] has mathematical merged length 2^53+1, which doubles cannot return.",
+          "check": "total_overlap_is_merged_length__overlap_total_past_mantissa",
+          "witness": {
+            "expected": 9007199254740993,
+            "in": [
+              [
+                0,
+                9007199254740992
+              ],
+              [
+                1,
+                2
+              ]
+            ],
+            "merge": [
+              [
+                0,
+                9007199254740992
+              ]
+            ],
+            "total": 9007199254740992
+          }
+        }
+      ],
+      "fol": "forall x0. (forall x1. (forall x2. (forall x3. ((x0 <= x2 & x2 < x1) -> total(two(x0, x1, x2, x3)) = add(sub(max(x1, x3), x0), 1)))))",
+      "id": "total_overlap_is_merged_length",
+      "nl": "When two intervals strictly overlap, total equals the length of the single merged interval."
+    }
+  ],
+  "src": "98bb16f9a63fc4b87c701f689f5e15cd79624a108d00e34df7662b3ef1f93f67",
+  "summary": "merge copies and sorts intervals by start, then folds left to right, extending the previous end to the max end only when the next start is strictly less than that end. An empty list stays empty. A single interval keeps its endpoints. Strict overlap becomes one interval from the earlier start to the greater end; a gap or a mere endpoint touch leaves both intervals, in start order with original endpoints. When starts differ, input order does not change the result; when starts are equal, order is kept, so a point after a longer interval is absorbed but a point first is not merged into the longer one. Claims that total equals the exact integer sum of (end-start+1), double-counts a shared endpoint as an exact extra 1, or equals the mathematical merged length were refuted: IEEE addition drops units once spans pass 2^53.",
+  "unfalsifiable": []
+}

@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nmedian.c reads whitespace-separated integers from stdin into a dynamically growing array, sorts them with qsort, and prints the median: for an odd count it prints the middle element, for an even count it prints the integer-division average of the two middle elements. If no integers are read, it prints an error to stderr and exits with status 1.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"odd_median_is_middle\",\n    \"nl\": \"When the input contains an odd number of integers, the program prints the middle element of the sorted list.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"even_median_is_int_avg\",\n    \"nl\": \"When the input contains an even number of integers, the program prints the integer-division average of the two middle elements of the sorted list.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"even_median_truncates\",\n    \"nl\": \"For an even count, the median is computed with integer arithmetic, so it truncates toward zero (e.g., median of {1,2} is 1, not 1.5).\",\n    \"objection\": \"The claim is straightforward and the code clearly performs integer division; the only subtlety is whether 'truncates toward zero' is the right description for all cases (e.g., negative sums), but the specific example given is correct.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_input_errors\",\n    \"nl\": \"If no integers are read from stdin, the program writes an error message to stderr and returns exit code 1.\",\n    \"objection\": \"The claim is directly verifiable from the code; no realistic scenario would break it.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"comparator_overflow\",\n    \"nl\": \"The sort comparator uses subtraction (x - y), which overflows for extreme int values, so the sort order can be incorrect when the input contains both very large and very small integers.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"reads_until_eof_or_nonint\",\n    \"nl\": \"The program reads integers until it encounters end-of-file or a token that does not parse as an integer, ignoring any trailing non-integer text.\",\n    \"objection\": \"The claim is about scanf behavior which is well-defined; the only edge case is whether a token like '12abc' is partially consumed, but scanf('%d') reads '12' and stops, so the remaining 'abc' causes the next scanf to fail — the claim still holds.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_element\",\n    \"nl\": \"For a single integer input, the program prints that integer as the median.\",\n    \"objection\": \"Trivially true from the code path; no realistic counterexample exists.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"even_sum_overflow\",\n    \"nl\": \"When the two middle elements in the even case are both large positive (or both large negative) integers whose sum overflows int, the printed median is undefined.\",\n    \"objection\": \"\",\n    \"status\": \"ill-formed\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"duplicates_handled\",\n    \"nl\": \"Duplicate values in the input are treated as separate elements and do not affect the median computation beyond their sorted positions.\",\n    \"objection\": \"The claim is trivially satisfied; duplicates are just elements in the sorted array.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"negative_integers\",\n    \"nl\": \"Negative integers are handled correctly in both the odd and even median cases.\",\n    \"objection\": \"The specific example is correct, but the broader claim about 'both odd and even median cases' could be challenged with negative even-count inputs where truncation direction matters.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"even_median_truncates\",\"empty_input_errors\",\"reads_until_eof_or_nonint\",\"single_element\",\"duplicates_handled\",\"negative_integers\"].",
+        "role": "user"
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "\n\n{\"summary\":\"median.c reads whitespace-separated integers from stdin until end-of-file or a non-integer token, sorts them, and prints the median. For a single element it prints that element. For an even count, the median is computed with integer arithmetic, truncating toward zero. Negative integers and duplicate values are handled correctly. If no integers are read, the program writes an error to stderr and exits with status 1. The claims that the odd-count median is the middle element, that the even-count median is the integer-division average, that the sort comparator overflows on extreme values, and that the even-case sum can overflow were not verified and are not asserted here.\",\"claims\":[{\"id\":\"even_median_truncates\",\"nl\":\"For an even count, the median is computed with integer arithmetic, so it truncates toward zero (e.g., median of {1,2} is 1, not 1.5).\"},{\"id\":\"empty_input_errors\",\"nl\":\"If no integers are read from stdin, the program writes an error message to stderr and returns exit code 1.\"},{\"id\":\"reads_until_eof_or_nonint\",\"nl\":\"The program reads integers until it encounters end-of-file or a token that does not parse as an integer, ignoring any trailing non-integer text.\"},{\"id\":\"single_element\",\"nl\":\"For a single integer input, the program prints that integer as the median.\"},{\"id\":\"duplicates_handled\",\"nl\":\"Duplicate values in the input are treated as separate elements and do not affect the median computation beyond their sorted positions.\"},{\"id\":\"negative_integers\",\"nl\":\"Negative integers are handled correctly in both the odd and even median cases.\"}]}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796209631,
+    "id": "gen-1796209631-CNu92xODoMdIapD8mso9",
+    "model": "qwen/qwen3.8-27b",
+    "object": "chat.completion",
+    "provider": "Wafer",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 705,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 361
+      },
+      "cost": 0.0014685,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.0013818,
+        "upstream_inference_cost": 0.0014685,
+        "upstream_inference_prompt_cost": 0.0000867
+      },
+      "is_byok": false,
+      "prompt_tokens": 1445,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2150
+    }
+  }
+}

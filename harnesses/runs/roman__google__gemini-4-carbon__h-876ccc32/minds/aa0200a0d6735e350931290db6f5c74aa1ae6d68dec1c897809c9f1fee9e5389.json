@@ -1,0 +1,74 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== roman.py ===\n\"\"\"Roman numerals: to_roman(1994) == \"MCMXCIV\", from_roman(\"MCMXCIV\") == 1994.\"\"\"\n\n_PAIRS = [\n    (1000, \"M\"), (900, \"CM\"), (500, \"D\"), (400, \"CD\"),\n    (100, \"C\"), (90, \"XC\"), (50, \"L\"), (40, \"XL\"),\n    (10, \"X\"), (9, \"IX\"), (5, \"V\"), (4, \"IV\"), (1, \"I\"),\n]\n_VALUE = {\"I\": 1, \"V\": 5, \"X\": 10, \"L\": 50, \"C\": 100, \"D\": 500, \"M\": 1000}\n\n\ndef to_roman(n: int) -> str:\n    if not 0 < n < 4000:\n        raise ValueError(\"roman numerals cover 1..3999\")\n    out = []\n    for v, s in _PAIRS:\n        while n >= v:\n            out.append(s)\n            n -= v\n    return \"\".join(out)\n\n\ndef from_roman(s: str) -> int:\n    total = 0\n    for i, ch in enumerate(s.upper()):\n        v = _VALUE[ch]\n        if i + 1 < len(s) and _VALUE[s[i + 1].upper()] > v:\n            total -= v\n        else:\n            total += v\n    return total\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    for arg in sys.argv[1:]:\n        print(to_roman(int(arg)) if arg.isdigit() else from_roman(arg))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemini-4-carbon",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"roman.py converts between numbers and Roman numerals via to_roman(n), from_roman(s), and a CLI loop over sys.argv[1:]. to_roman greedily subtracts standard values (1000 down to 1) and raises ValueError outside 0 < n < 4000, though non-integer numbers in that open interval loop until n <= 0 and ignore any fractional remainder. from_roman case-insensitively sums the values of 'I', 'V', 'X', 'L', 'C', 'D', and 'M' while subtracting any character immediately followed by a strictly larger-valued character, returning 0 on the empty string, accepting non-canonical sequences such as 'IIII' or 'IC', and raising KeyError on any other character. When invoked as a script, each argument satisfying str.isdigit() (including non-ASCII Unicode digits) is passed through int() to to_roman, while all other arguments (including negative integer strings like '-5') are passed to from_roman.\",\n  \"claims\": [\n    {\n      \"id\": \"roundtrip_valid_int\",\n      \"nl\": \"For every integer n from 1 through 3999, converting n with to_roman and back with from_roman yields n.\",\n      \"fol\": \"forall n. ((is_int(n) & n >= 1 & n <= 3999) -> from_roman(to_roman(n)) = n)\"\n    },\n    {\n      \"id\": \"to_roman_output_alphabet\",\n      \"nl\": \"For every integer n from 1 through 3999, to_roman(n) is a non-empty uppercase string made exclusively of the characters I, V, X, L, C, D, and M.\",\n      \"fol\": \"forall n. ((is_int(n) & n >= 1 & n <= 3999) -> (len(to_roman(n)) >= 1 & only_roman_upper(to_roman(n))))\"\n    },\n    {\n      \"id\": \"documented_and_boundary_examples\",\n      \"nl\": \"to_roman and from_roman handle the documented 1994 example, the boundaries 1 and 3999, and map the empty string to 0.\",\n      \"fol\": \"to_roman(1994) = \\\"MCMXCIV\\\" & from_roman(\\\"MCMXCIV\\\") = 1994 & to_roman(1) = \\\"I\\\" & to_roman(3999) = \\\"MMMCMXCIX\\\" & from_roman(\\\"\\\") = 0\"\n    },\n    {\n      \"id\": \"to_roman_additive_step\",\n      \"nl\": \"For every integer n from 1 through 3998, from_roman(to_roman(add(n, 1))) equals add(from_roman(to_roman(n)), 1).\",\n      \"fol\": \"forall n. ((is_int(n) & n >= 1 & n <= 3998) -> from_roman(to_roman(add(n, 1))) = add(from_roman(to_roman(n)), 1))\"\n    },\n    {\n      \"id\": \"to_roman_out_of_range_error\",\n      \"nl\": \"For any integer n that is at most 0 or at least 4000, to_roman(n) raises ValueError with the exact message 'roman numerals cover 1..3999'.\",\n      \"fol\": \"forall n. ((is_int(n) & (n <= 0 | n >= 4000)) -> raises_error(to_roman(n), \\\"ValueError\\\", \\\"roman numerals cover 1..3999\\\"))\"\n    },\n    {\n      \"id\": \"to_roman_float_weakness\",\n      \"nl\": \"Because to_roman checks 0 < n < 4000 without verifying isinstance(n, int), any float x strictly between 0 and 1 returns the empty string without raising an error, and any float with integer part k in 1..3999 and fractional part strictly between 0 and 1 returns to_roman(k).\",\n      \"fol\": \"forall x. ((is_float(x) & x > 0 & x < 1) -> to_roman(x) = \\\"\\\") & forall k. ((is_int(k) & k >= 1 & k <= 3999) -> to_roman(add(k, 0.5)) = to_roman(k))\"\n    },\n    {\n      \"id\": \"from_roman_case_insensitive\",\n      \"nl\": \"For any string s composed of Roman numeral letters (in upper or lower case), from_roman(s) equals from_roman(upper(s)) and from_roman(lower(s)).\",\n      \"fol\": \"forall s. (only_roman_ci(s) -> (from_roman(s) = from_roman(upper(s)) & from_roman(s) = from_roman(lower(s))))\"\n    },\n    {\n      \"id\": \"from_roman_invalid_char_keyerror\",\n      \"nl\": \"For any string s containing at least one character whose uppercase form is not in I, V, X, L, C, D, or M, from_roman(s) raises KeyError.\",\n      \"fol\": \"forall s. ((is_str(s) & ~only_roman_ci(s)) -> raises_type(from_roman(s), \\\"KeyError\\\"))\"\n    },\n    {\n      \"id\": \"from_roman_noncanonical_weakness\",\n      \"nl\": \"from_roman does not validate standard Roman numeral syntax: repeating any numeral string s twice doubles its value when the last character's value is at least the first character's value, and non-canonical forms like 'IIII', 'IC', and 'VX' are accepted.\",\n      \"fol\": \"from_roman(\\\"IIII\\\") = 4 & from_roman(\\\"IC\\\") = 99 & from_roman(\\\"VX\\\") = 5 & forall n. ((is_int(n) & n >= 1 & n <= 3999) -> from_roman(concat(\\\"M\\\", to_roman(n))) = add(1000, n))\"\n    },\n    {\n      \"id\": \"cli_valid_dispatch\",\n      \"nl\": \"Running roman.py with no arguments exits with status 0 and empty stdout, while passing a decimal string for n in 1..3999 prints to_roman(n) followed by a newline with exit status 0.\",\n      \"fol\": \"exit_status(run_cli(empty_args)) = 0 & stdout(run_cli(empty_args)) = \\\"\\\" & forall n. ((is_int(n) & n >= 1 & n <= 3999) -> (exit_status(run_cli(single_arg(int_to_str(n)))) = 0 & stdout(run_cli(single_arg(int_to_str(n)))) = concat(to_roman(n), \\\"\\\\n\\\")))\"\n    },\n    {\n      \"id\": \"cli_isdigit_negative_and_zero_weakness\",\n      \"nl\": \"In the CLI, '0' satisfies str.isdigit() so it routes to to_roman(0) and exits non-zero with ValueError on stderr, whereas any negative integer string like '-1' fails str.isdigit() and routes to from_roman, exiting non-zero with KeyError on '-'.\",\n      \"fol\": \"exit_status(run_cli(single_arg(\\\"0\\\"))) != 0 & contains(stderr(run_cli(single_arg(\\\"0\\\"))), \\\"ValueError: roman numerals cover 1..3999\\\") & forall n. ((is_int(n) & n >= 1) -> (exit_status(run_cli(single_arg(concat(\\\"-\\\", int_to_str(n))))) != 0 & contains(stderr(run_cli(single_arg(concat(\\\"-\\\", int_to_str(n))))), \\\"KeyError\\\")))\"\n    }\n  ]\n}\n```",
+          "reasoning_details": [
+            {
+              "data": "AY89a18izx96V/fHNIAwm1gTqCQhGCuN+tENstZndmnw0dFmV8S/gaW2ZzYs4MCbELNDty+k5TQeCoUejqofB1U5CGG6oKZey84MazSgPUlD6xdK2NZGMGqv8UJf0N0lRlyvkkfQVo4Oq+f5kBB9VJz3U8O9xXRPWeylY23UujroAnw=.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWNhcmJvbi0yMDI2MTExMHxnb29nbGUtdmVydGV4L2dsb2JhbCJ9",
+              "format": "google-gemini-v1",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "STOP"
+      }
+    ],
+    "created": 1796210392,
+    "id": "gen-1796210392-GFGnxNEaTNByOoLhEiWY",
+    "model": "google/gemini-4-carbon",
+    "object": "chat.completion",
+    "provider": "Google",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1886,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.042744,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.03772,
+        "upstream_inference_cost": 0.042744,
+        "upstream_inference_prompt_cost": 0.005024
+      },
+      "is_byok": false,
+      "prompt_tokens": 1256,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 3142
+    }
+  }
+}

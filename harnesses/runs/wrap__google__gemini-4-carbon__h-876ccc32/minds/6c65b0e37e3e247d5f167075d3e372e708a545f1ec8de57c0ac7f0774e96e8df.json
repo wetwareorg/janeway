@@ -1,0 +1,74 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== wrap.py ===\n\"\"\"Greedy word wrap: wrap(text, width) splits text into lines of at most width characters.\"\"\"\n\n\ndef wrap(text: str, width: int) -> list[str]:\n    if width < 1:\n        raise ValueError(\"width must be positive\")\n    lines, line = [], \"\"\n    for word in text.split():\n        if not line:\n            line = word\n        elif len(line) + 1 + len(word) <= width:\n            line += \" \" + word\n        else:\n            lines.append(line)\n            line = word\n    if line:\n        lines.append(line)\n    return lines\n\n\ndef fill(text: str, width: int) -> str:\n    return \"\\n\".join(wrap(text, width))\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    print(fill(sys.stdin.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 70))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemini-4-carbon",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\"summary\": \"wrap.py implements greedy word wrapping via wrap(text, width) and fill(text, width), plus a CLI entrypoint reading stdin and an optional width argument (defaulting to 70). It splits text on arbitrary Unicode whitespace using str.split(), discarding all original whitespace and paragraph breaks, joins fitting words with single spaces, raises ValueError if width < 1, and leaves single words longer than width unsplit on their own lines, contrary to its docstring.\", \"claims\": [\n  {\n    \"id\": \"width_less_than_one_raises_value_error\",\n    \"nl\": \"Both wrap and fill raise ValueError with exact message \\\"width must be positive\\\" whenever width is less than 1.\",\n    \"fol\": \"forall s, w. (is_str(s) & is_num(w) & w < 1 -> raises_error(call_wrap(s, w), \\\"ValueError\\\", \\\"width must be positive\\\") & raises_error(call_fill(s, w), \\\"ValueError\\\", \\\"width must be positive\\\"))\"\n  },\n  {\n    \"id\": \"empty_or_whitespace_returns_empty\",\n    \"nl\": \"For any string containing zero whitespace-delimited words and width >= 1, wrap returns an empty list and fill returns the empty string.\",\n    \"fol\": \"forall s, w. (is_str(s) & is_int(w) & w >= 1 & list_len(split_ws(s)) = 0 -> list_len(wrap(s, w)) = 0 & fill(s, w) = \\\"\\\")\"\n  },\n  {\n    \"id\": \"preserves_word_sequence\",\n    \"nl\": \"Splitting the output of fill on whitespace yields the exact same sequence of words in the same order as splitting the input text on whitespace.\",\n    \"fol\": \"forall s, w. (is_str(s) & is_int(w) & w >= 1 -> split_ws(fill(s, w)) = split_ws(s))\"\n  },\n  {\n    \"id\": \"fill_is_newline_joined_wrap\",\n    \"nl\": \"For any string and valid width >= 1, fill returns the exact lines produced by wrap joined by newline characters.\",\n    \"fol\": \"forall s, w. (is_str(s) & is_int(w) & w >= 1 -> fill(s, w) = join_lines(wrap(s, w)))\"\n  },\n  {\n    \"id\": \"weakness_overlong_word_exceeds_width\",\n    \"nl\": \"Contrary to the docstring promise, if an input word has length strictly greater than width, wrap places that unsplit word on a line exceeding width characters.\",\n    \"fol\": \"forall s, w. (is_str(s) & is_int(w) & w >= 1 & max_word_len(s) > w -> max_line_len(wrap(s, w)) = max_word_len(s) & max_line_len(wrap(s, w)) > w)\"\n  },\n  {\n    \"id\": \"bounded_line_length_when_words_fit\",\n    \"nl\": \"When every word in text has length at most width, every line returned by wrap is non-empty and has length at most width.\",\n    \"fol\": \"forall s, w, i. (is_str(s) & is_int(w) & w >= 1 & max_word_len(s) <= w & is_int(i) & i >= 0 & i < list_len(wrap(s, w)) -> str_len(item(wrap(s, w), i)) >= 1 & str_len(item(wrap(s, w), i)) <= w)\"\n  },\n  {\n    \"id\": \"greedy_packing_maximality\",\n    \"nl\": \"Greedy wrapping never breaks a line early: for every consecutive pair of lines in wrap(text, width), the length of the first line plus 1 plus the length of the first word of the next line strictly exceeds width.\",\n    \"fol\": \"forall s, w, i. (is_str(s) & is_int(w) & w >= 1 & is_int(i) & i >= 0 & add(i, 1) < list_len(wrap(s, w)) -> add(add(str_len(item(wrap(s, w), i)), 1), str_len(first_word(item(wrap(s, w), add(i, 1))))) > w)\"\n  },\n  {\n    \"id\": \"weakness_destroys_whitespace_and_paragraphs\",\n    \"nl\": \"Because wrap uses text.split(), all runs of spaces, tabs, and paragraph breaks are collapsed so any two strings with identical whitespace-split word lists produce identical output.\",\n    \"fol\": \"forall s1, s2, w. (is_str(s1) & is_str(s2) & is_int(w) & w >= 1 & split_ws(s1) = split_ws(s2) -> wrap(s1, w) = wrap(s2, w))\"\n  },\n  {\n    \"id\": \"weakness_accepts_float_and_bool_width\",\n    \"nl\": \"wrap and fill do not check that width is an int, so True is accepted as width 1 and floats >= 1.0 are accepted while False raises ValueError.\",\n    \"fol\": \"forall s. (is_str(s) -> wrap(s, true_val) = wrap(s, 1) & wrap(s, 5.9) = wrap(s, 5) & raises_error(call_wrap(s, false_val), \\\"ValueError\\\", \\\"width must be positive\\\"))\"\n  },\n  {\n    \"id\": \"cli_default_width_and_trailing_newline\",\n    \"nl\": \"When invoked as a script with no arguments, SRC wraps stdin at default width 70, prints fill(stdin, 70) followed by a trailing newline, and exits with status 0.\",\n    \"fol\": \"forall s. (is_str(s) -> exit_status(run_cli_no_arg(s)) = 0 & stdout(run_cli_no_arg(s)) = concat(fill(s, 70), \\\"\\\\n\\\") & stderr(run_cli_no_arg(s)) = \\\"\\\")\"\n  },\n  {\n    \"id\": \"cli_invalid_or_extra_args_behavior\",\n    \"nl\": \"In CLI mode, a non-integer or non-positive first argument exits with non-zero status and ValueError on stderr, whereas extra arguments beyond sys.argv[1] are silently ignored.\",\n    \"fol\": \"forall s. (is_str(s) -> exit_status(run_cli_one_arg(s, \\\"0\\\")) != 0 & contains_str(stderr(run_cli_one_arg(s, \\\"0\\\")), \\\"ValueError: width must be positive\\\") & exit_status(run_cli_one_arg(s, \\\"abc\\\")) != 0 & contains_str(stderr(run_cli_one_arg(s, \\\"abc\\\")), \\\"ValueError\\\") & exit_status(run_cli_two_args(s, \\\"10\\\", \\\"ignored\\\")) = 0 & stdout(run_cli_two_args(s, \\\"10\\\", \\\"ignored\\\")) = concat(fill(s, 10), \\\"\\\\n\\\"))\"\n  },\n  {\n    \"id\": \"concrete_examples\",\n    \"nl\": \"Concrete examples verify greedy packing at exact boundary width, paragraph collapsing, width 1 word-per-line splitting, and unsplit overlong words.\",\n    \"fol\": \"fill(\\\"a bb ccc dddd\\\", 6) = \\\"a bb\\\\nccc\\\\ndddd\\\" & fill(\\\"hello\\\\n\\\\n  world\\\", 20) = \\\"hello world\\\" & fill(\\\"supercalifragilistic a\\\", 5) = \\\"supercalifragilistic\\\\na\\\" & fill(\\\"x y z\\\", 1) = \\\"x\\\\ny\\\\nz\\\"\"\n  }\n]}",
+          "reasoning_details": [
+            {
+              "data": "AY89a19bxrARWwaVJZJyKCQQEmS0+m3E+fVsdXB/dWJGL90pa5MRVVwAsfbsmYcpAZIm0Jc1Caujs6JtO6FlsU1kZ2rbn2wBb5bvkfk4OvZIMmCxBmefM1TJ7AOCE/uxahnzkYu5gZAVrAnBzrXHW3E6kj2OKNh3oZXShtXU+lbFKahO.eyJlbmRwb2ludF9zbHVnIjoiZ29vZ2xlL2dlbWluaS00LWNhcmJvbi0yMDI2MTExMHxnb29nbGUtdmVydGV4L2dsb2JhbCJ9",
+              "format": "google-gemini-v1",
+              "index": 0,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "STOP"
+      }
+    ],
+    "created": 1796211529,
+    "id": "gen-1796211529-4Rfbibpv21d9oKb6ZbYI",
+    "model": "google/gemini-4-carbon",
+    "object": "chat.completion",
+    "provider": "Google",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1876,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.04176,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.03752,
+        "upstream_inference_cost": 0.04176,
+        "upstream_inference_prompt_cost": 0.00424
+      },
+      "is_byok": false,
+      "prompt_tokens": 1060,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2936
+    }
+  }
+}

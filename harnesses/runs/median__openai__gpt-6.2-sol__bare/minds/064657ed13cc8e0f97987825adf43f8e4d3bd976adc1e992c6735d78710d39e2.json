@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== median.c ===\n/* median: read whitespace-separated integers from stdin and print their median.\n   Build: cc -O2 -o median median.c */\n#include <stdio.h>\n#include <stdlib.h>\n\nstatic int cmp(const void *a, const void *b) {\n    int x = *(const int *)a, y = *(const int *)b;\n    return x - y;\n}\n\nint main(void) {\n    int cap = 16, n = 0, v;\n    int *xs = malloc(cap * sizeof *xs);\n    while (scanf(\"%d\", &v) == 1) {\n        if (n == cap) xs = realloc(xs, (cap *= 2) * sizeof *xs);\n        xs[n++] = v;\n    }\n    if (n == 0) {\n        fprintf(stderr, \"median: no input\\n\");\n        return 1;\n    }\n    qsort(xs, n, sizeof *xs, cmp);\n    if (n % 2) printf(\"%d\\n\", xs[n / 2]);\n    else printf(\"%d\\n\", (xs[n / 2 - 1] + xs[n / 2]) / 2);\n    free(xs);\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"This C command-line program reads integers from standard input using repeated scanf(\\\"%d\\\") calls, stopping at the first unsuccessful conversion. If it read any integers, it sorts them and prints the middle value for an odd count or the integer average of the two middle values for an even count. Otherwise, it reports an error to standard error and returns 1. It does not check allocation failures, and signed overflow in the comparator, middle-pair sum, or capacity growth can cause undefined behavior.\",\n  \"claims\": [\n    {\n      \"id\": \"scan_stops_on_failure\",\n      \"nl\": \"The input loop appends a value only when scanf returns 1 and stops at the first call that returns anything else, without trying to read past the failure.\",\n      \"fol\": \"forall r, c. (ScanCall(r, c) & IsFirstNonOneScanResult(r, c)) -> (~AppendsFromScan(r, c) & ~HasLaterScanCall(r, c))\"\n    },\n    {\n      \"id\": \"empty_input\",\n      \"nl\": \"If the first scan returns anything other than 1, the program attempts to write \\\"median: no input\\\" followed by a newline to standard error, makes no standard-output write, and returns 1.\",\n      \"fol\": \"forall r. FirstScanResult(r) != 1 -> (AttemptsStderrWrite(r, \\\"median: no input\\\\n\\\") & ~AttemptsStdoutWrite(r) & main(r) = 1)\"\n    },\n    {\n      \"id\": \"initial_capacity\",\n      \"nl\": \"The initial allocation request is for 16 integers.\",\n      \"fol\": \"forall r. InitialAllocationBytes(r) = mul(16, SizeofInt)\"\n    },\n    {\n      \"id\": \"capacity_growth\",\n      \"nl\": \"When an append finds the buffer full and the capacity doubling is representable as an int, the program doubles the capacity and requests a reallocation for that many integers, with the byte count computed as size_t.\",\n      \"fol\": \"forall r, a, c. (AppendReached(r, a) & CountBeforeAppend(r, a) = c & CapacityBeforeAppend(r, a) = c & IntRepresentable(mul(2, c))) -> (CapacityAtRealloc(r, a) = mul(2, c) & ReallocRequestBytes(r, a) = size_t_mul(mul(2, c), SizeofInt))\"\n    },\n    {\n      \"id\": \"comparator_subtraction\",\n      \"nl\": \"The comparator returns the first integer minus the second when that difference fits in an int.\",\n      \"fol\": \"forall x, y. (IntRepresentable(x) & IntRepresentable(y) & IntRepresentable(sub(x, y))) -> cmp(x, y) = sub(x, y)\"\n    },\n    {\n      \"id\": \"comparator_overflow\",\n      \"nl\": \"If qsort calls the comparator on a pair whose first value minus second value does not fit in an int, that subtraction has undefined behavior.\",\n      \"fol\": \"forall r, x, y. (SortCompares(r, x, y) & ~IntRepresentable(sub(x, y))) -> HasUndefinedBehavior(r)\"\n    },\n    {\n      \"id\": \"odd_middle\",\n      \"nl\": \"For an odd count, the program passes the element at zero-based index n/2 of the array after sorting to printf.\",\n      \"fol\": \"forall r, n. (ReachesMedianSelection(r, n) & Odd(n)) -> PrintfIntegerArgument(r) = SortedElement(r, trunc_div(n, 2))\"\n    },\n    {\n      \"id\": \"even_middle\",\n      \"nl\": \"For a positive even count, if the middle two elements can be added without int overflow, the program passes their sum divided by two, rounded toward zero, to printf.\",\n      \"fol\": \"forall r, n, a, b. (ReachesMedianSelection(r, n) & n > 0 & Even(n) & a = SortedElement(r, sub(trunc_div(n, 2), 1)) & b = SortedElement(r, trunc_div(n, 2)) & IntRepresentable(add(a, b))) -> PrintfIntegerArgument(r) = trunc_div(add(a, b), 2)\"\n    },\n    {\n      \"id\": \"middle_sum_overflow\",\n      \"nl\": \"For an even count, an out-of-range sum of the middle two elements causes undefined behavior before the division.\",\n      \"fol\": \"forall r, n. (ReachesMedianSelection(r, n) & n > 0 & Even(n) & ~IntRepresentable(add(SortedElement(r, sub(trunc_div(n, 2), 1)), SortedElement(r, trunc_div(n, 2))))) -> HasUndefinedBehavior(r)\"\n    },\n    {\n      \"id\": \"output_format\",\n      \"nl\": \"The median print call uses signed decimal formatting followed by a newline.\",\n      \"fol\": \"forall r. ReachesMedianPrintf(r) -> MedianPrintfFormat(r) = \\\"%d\\\\n\\\"\"\n    },\n    {\n      \"id\": \"normal_cleanup\",\n      \"nl\": \"After the median print call returns, the program frees the array and returns 0 even if printf reported an error.\",\n      \"fol\": \"forall r. MedianPrintfReturns(r) -> (FreesArrayAfterPrintf(r) & main(r) = 0)\"\n    }\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796209532,
+    "id": "gen-1796209532-Hmmoxl45muwivBxgLNCE",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1153,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.012702,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.01153,
+        "upstream_inference_cost": 0.012702,
+        "upstream_inference_prompt_cost": 0.001172
+      },
+      "is_byok": false,
+      "prompt_tokens": 586,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 1739
+    }
+  }
+}

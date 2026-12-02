@@ -1,0 +1,81 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nwrap.py is a greedy word wrapper. wrap(text, width) rejects width < 1 with ValueError, splits text on any whitespace (collapsing and discarding it), and packs the resulting words in order onto lines joined by single spaces, starting a new line only when the next word would exceed width. Words longer than width are never broken and may occupy a line by themselves. fill joins those lines with newlines and does not add a trailing newline. As a script it prints fill of stdin using argv width or 70.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"width_must_be_positive\",\n    \"nl\": \"For a string and an int width, wrap and fill raise ValueError exactly when width is less than 1.\",\n    \"objection\": \"The positive-width direction is only safe for real str.split; a str subclass can still raise, but on builtin str/int the early width check matches the claim.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"error_message\",\n    \"nl\": \"The ValueError raised for a non-positive int width says that width must be positive.\",\n    \"objection\": \"The message is a single ValueError arg; anything that stringifies differently (notes, chaining) would break an exact match, but the source raises exactly that string.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"blank_input_empty\",\n    \"nl\": \"If the string has no whitespace-separated words, wrap returns an empty list and fill returns the empty string.\",\n    \"objection\": \"Depends on n_tokens meaning str.split() with no arguments; a different whitespace definition (e.g. only ASCII) would disagree on unicode spaces.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"tokens_preserved\",\n    \"nl\": \"For a positive int width, joining the wrapped lines with single spaces yields exactly the input words joined by single spaces, so words are kept, not reordered, and original whitespace is collapsed.\",\n    \"objection\": \"Joining lines with spaces hides whether a line illegally contained multiple spaces or a reordered token that still round-trips.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_token_intact\",\n    \"nl\": \"A string that splits to one word is returned as that word alone, even when the word is longer than width.\",\n    \"objection\": \"Only the split token is preserved, so raw padding around the word is discarded; the claim fails if wrap ever splits an overlong word.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"spaced_lines_fit\",\n    \"nl\": \"Any wrapped line that contains a space has length at most width.\",\n    \"objection\": \"The invariant is only enforced when a space is inserted; a word that already contains a space would bypass it, but split() never yields such a word.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"overlong_line_unbroken\",\n    \"nl\": \"A wrapped line longer than width contains no space, so it is a single unbroken word.\",\n    \"objection\": \"This is nearly the contrapositive of the spaced-line bound, so it fails only if a line can both exceed width and contain a space.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"no_empty_or_edge_space\",\n    \"nl\": \"No wrapped line is empty or has leading or trailing whitespace.\",\n    \"objection\": \"Edge whitespace is only prevented because split() strips it; a preserved empty token would yield an empty line.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"greedy_break\",\n    \"nl\": \"A new line starts only when the first word of the next line would not fit on the previous line, including the separating space.\",\n    \"objection\": \"The formula only checks the first word of the next line, so a non-greedy break that still leaves an unfit first word would slip through; early breaks are the real risk.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"fill_is_newline_join\",\n    \"nl\": \"fill is the wrapped lines joined by newlines, with no extra trailing newline.\",\n    \"objection\": \"Equality is by a single join in fill; a trailing newline or a second wrap call with side effects would diverge, but the function is pure.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"width_must_be_positive\",\"error_message\",\"blank_input_empty\",\"tokens_preserved\",\"single_token_intact\",\"spaced_lines_fit\",\"overlong_line_unbroken\",\"no_empty_or_edge_space\",\"greedy_break\",\"fill_is_newline_join\"].",
+        "role": "user"
+      }
+    ],
+    "model": "x-ai/grok-4.7",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\"summary\": \"Nothing in the tested claims was refuted. wrap and fill raise ValueError exactly when width is less than 1, and that error says width must be positive. A string with no whitespace-separated words yields an empty wrap list and an empty fill string. For a positive width, joining wrapped lines with single spaces recovers the input words in order with whitespace collapsed; a one-word string is that word alone even if longer than width. Lines with a space are at most width long, a line longer than width has no space, and no line is empty or has leading or trailing whitespace. A new line starts only when the next line’s first word would not fit on the previous line including the separating space. fill is those lines joined by newlines with no trailing newline.\", \"claims\": [{\"id\": \"width_must_be_positive\", \"nl\": \"For a string and an int width, wrap and fill raise ValueError exactly when width is less than 1.\"}, {\"id\": \"error_message\", \"nl\": \"The ValueError raised for a non-positive int width says that width must be positive.\"}, {\"id\": \"blank_input_empty\", \"nl\": \"If the string has no whitespace-separated words, wrap returns an empty list and fill returns the empty string.\"}, {\"id\": \"tokens_preserved\", \"nl\": \"For a positive int width, joining the wrapped lines with single spaces yields exactly the input words joined by single spaces, so words are kept, not reordered, and original whitespace is collapsed.\"}, {\"id\": \"single_token_intact\", \"nl\": \"A string that splits to one word is returned as that word alone, even when the word is longer than width.\"}, {\"id\": \"spaced_lines_fit\", \"nl\": \"Any wrapped line that contains a space has length at most width.\"}, {\"id\": \"overlong_line_unbroken\", \"nl\": \"A wrapped line longer than width contains no space, so it is a single unbroken word.\"}, {\"id\": \"no_empty_or_edge_space\", \"nl\": \"No wrapped line is empty or has leading or trailing whitespace.\"}, {\"id\": \"greedy_break\", \"nl\": \"A new line starts only when the first word of the next line would not fit on the previous line, including the separating space.\"}, {\"id\": \"fill_is_newline_join\", \"nl\": \"fill is the wrapped lines joined by newlines, with no extra trailing newline.\"}]}",
+          "reasoning_details": [
+            {
+              "format": "xai-responses-v1",
+              "index": 0,
+              "summary": "I will rewrite the description using only the specified corroborated claims.\n\nAll claims were corroborated. The summary will be a single paragraph built only from those tested claims, with no refutations.",
+              "type": "reasoning.summary"
+            },
+            {
+              "data": "pgIonkkUVdkcV+IGRxcGkNhXnB490ZRRcEeNRMQRkcvBlNA7maiWqskohAcA/+EOHHAlYasqaVPZjB/ENXM37XRVJmeUmqCimOyQ6e7MoLXN/YCTKCKPy8fx8zRx4M1fRdeo72Q5XEA3O1Yyrrd2znqj/lSFXZq2gQg3xrTmfMaVCn+wlA3aPDUIFxzUaUoUzKTzV0/pGBWz68BKimbLGn4qc+708ofH5nWrVNwRW2A1gLtRl7faMo3i1g/MMZ0y75DjQfdo6e5oPnBVCIWaTF5tOb5cmrMe9xBKZFSjzHnuzUDALlxqAp4KBNLGtWfMIS6JAfJ/PwwpoA6dsf0UowrXzq8ckWgTPHxuEkhPbwFbpthCXdwMd7Wfo1h1PkCmFELYx6kQCxT+zdugvKAt4HmTCnvsyPzqlLNVKCEapEvWGy2el9CZi4FK5et6eKNm5/dhvkvlnqsGrzoL1RuWQejvZ5vDKCsVxhQJYiNjNbjyuH/5OuLnKSyzZyKJNHOLBKzIBcxo0n+hLGpOJVEsbA9fPezRQ7LByAf9nkJKLeA6MbBWBxBoApvLujRscZIqXJmnzGK7fZjBx4hOh6Y5uhZfpT3lCajPC+kzlnc968mMa/cMro+YEYbPrDd+2euDdWag/ae9c6ZyaEt9uV+35W890yjfEiWv6IlqAy/UIgdKaL0hPd1dYEEjYNlNPPzfgWhgdtjTy9ff2Bosn38LhRm20IdYAQN+Y5StrQ.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkifQ",
+              "format": "xai-responses-v1",
+              "id": "rs_1c47938d-a79b-96d6-a377-12e2ecd7da8c",
+              "index": 1,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796210552,
+    "id": "gen-1796210552-M4pTiRu5qDhtVayxMXm5",
+    "model": "x-ai/grok-4.7",
+    "object": "chat.completion",
+    "provider": "xAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 710,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 186
+      },
+      "cost": 0.007602,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00426,
+        "upstream_inference_cost": 0.007602,
+        "upstream_inference_prompt_cost": 0.003342
+      },
+      "is_byok": false,
+      "prompt_tokens": 2727,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 1408,
+        "video_tokens": 0
+      },
+      "total_tokens": 3437
+    }
+  }
+}

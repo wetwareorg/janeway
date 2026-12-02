@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== median.c ===\n/* median: read whitespace-separated integers from stdin and print their median.\n   Build: cc -O2 -o median median.c */\n#include <stdio.h>\n#include <stdlib.h>\n\nstatic int cmp(const void *a, const void *b) {\n    int x = *(const int *)a, y = *(const int *)b;\n    return x - y;\n}\n\nint main(void) {\n    int cap = 16, n = 0, v;\n    int *xs = malloc(cap * sizeof *xs);\n    while (scanf(\"%d\", &v) == 1) {\n        if (n == cap) xs = realloc(xs, (cap *= 2) * sizeof *xs);\n        xs[n++] = v;\n    }\n    if (n == 0) {\n        fprintf(stderr, \"median: no input\\n\");\n        return 1;\n    }\n    qsort(xs, n, sizeof *xs, cmp);\n    if (n % 2) printf(\"%d\\n\", xs[n / 2]);\n    else printf(\"%d\\n\", (xs[n / 2 - 1] + xs[n / 2]) / 2);\n    free(xs);\n    return 0;\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"summary\": \"median.c is a small C program that reads whitespace-separated integers from stdin into a dynamically growing array, sorts them with qsort, and prints the median to stdout. For an odd count it prints the middle element; for an even count it prints the integer-division (truncation toward zero) of the sum of the two middle elements divided by 2. With no input it prints an error to stderr and exits 1. The comparator and the even-median sum both use plain integer subtraction/addition, so they overflow for extreme values, and allocation failures are unchecked.\",\n  \"claims\": [\n    {\n      \"id\": \"nonempty_int_list_exits_zero\",\n      \"nl\": \"For any non-empty whitespace-separated list of integers, the program exits with status 0.\",\n      \"fol\": \"forall s. (is_int_list(s) & len(s) > 0 -> exit_status(s) = 0)\"\n    },\n    {\n      \"id\": \"empty_input_error\",\n      \"nl\": \"With no input the program writes an error message to stderr, writes nothing to stdout, and exits with status 1.\",\n      \"fol\": \"exit_status(\\\"\\\") = 1 & stderr(\\\"\\\") = \\\"median: no input\\\\n\\\" & stdout(\\\"\\\") = \\\"\\\"\"\n    },\n    {\n      \"id\": \"single_element_is_identity\",\n      \"nl\": \"The median of a single integer is that integer itself.\",\n      \"fol\": \"forall s. (is_single_int(s) -> stdout(s) = concat(s, \\\"\\\\n\\\"))\"\n    },\n    {\n      \"id\": \"odd_and_even_examples\",\n      \"nl\": \"The median of {1,2,3} is 2 and the median of {1,2,3,4} is 2.\",\n      \"fol\": \"stdout(\\\"1 2 3\\\") = \\\"2\\\\n\\\" & stdout(\\\"1 2 3 4\\\") = \\\"2\\\\n\\\"\"\n    },\n    {\n      \"id\": \"even_median_truncation\",\n      \"nl\": \"Even-count medians use integer division truncating toward zero: (1+2)/2=1, (2+3)/2=2, (-1+0)/2=0.\",\n      \"fol\": \"stdout(\\\"1 2\\\") = \\\"1\\\\n\\\" & stdout(\\\"2 3\\\") = \\\"2\\\\n\\\" & stdout(\\\"-1 0\\\") = \\\"0\\\\n\\\"\"\n    },\n    {\n      \"id\": \"no_stderr_on_valid_input\",\n      \"nl\": \"No diagnostic output is produced on stderr for any valid non-empty integer input.\",\n      \"fol\": \"forall s. (is_int_list(s) & len(s) > 0 -> stderr(s) = \\\"\\\")\"\n    },\n    {\n      \"id\": \"leading_non_int_treated_as_empty\",\n      \"nl\": \"If the first token is not a valid integer, the program behaves identically to empty input.\",\n      \"fol\": \"forall s. (starts_with_non_int(s) -> exit_status(s) = 1 & stderr(s) = \\\"median: no input\\\\n\\\")\"\n    },\n    {\n      \"id\": \"trailing_non_int_ignored\",\n      \"nl\": \"If some integers are followed by a non-integer token, the program computes the median of the integers read so far and exits 0.\",\n      \"fol\": \"forall s. (has_int_prefix_then_non_int(s) -> exit_status(s) = 0)\"\n    },\n    {\n      \"id\": \"comparator_overflow\",\n      \"nl\": \"The comparator x-y overflows when the input contains both INT_MAX and INT_MIN, making the sort order undefined.\",\n      \"fol\": \"forall s. (contains(s, \\\"2147483647\\\") & contains(s, \\\"-2147483648\\\") -> ~is_well_defined(s))\"\n    },\n    {\n      \"id\": \"even_median_sum_overflow\",\n      \"nl\": \"For even-count input where the two middle elements' sum exceeds INT_MAX, the result is undefined due to integer overflow.\",\n      \"fol\": \"forall s. (is_even_count_int_list(s) & middle_sum_overflows(s) -> ~is_well_defined(s))\"\n    },\n    {\n      \"id\": \"out_of_range_int_undefined\",\n      \"nl\": \"If the input contains a numeric literal outside the range of int, scanf behaviour is undefined and the program may produce incorrect results.\",\n      \"fol\": \"forall s. (contains_out_of_range_int(s) -> ~is_well_defined(s))\"\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210627,
+    "id": "gen-1796210627-mAFN98wnOzLDiC682kex",
+    "model": "qwen/qwen3.8-27b",
+    "object": "chat.completion",
+    "provider": "ModelRun",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 7154,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 6112
+      },
+      "cost": 0.0181036,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.017885,
+        "upstream_inference_cost": 0.0181036,
+        "upstream_inference_prompt_cost": 0.0002186
+      },
+      "is_byok": false,
+      "prompt_tokens": 1093,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 8247
+    }
+  }
+}

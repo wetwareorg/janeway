@@ -1,0 +1,81 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nintervals.js exports merge and total. merge copies and sorts intervals by start, then folds them left to right, extending the previous interval's end to the max end only when the next start is strictly less than that end; intervals that merely touch at an endpoint stay separate, and equal starts are order-sensitive because sort is stable and the test is strict. total sums (end - start + 1) over whatever merge returns, so touching pieces are counted twice at the shared point. As a script it JSON-parses argv[2] (or []) and prints merge.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty\",\n    \"nl\": \"Merging an empty list yields an empty list and a total of zero.\",\n    \"objection\": \"The zero total is only guaranteed because reduce is seeded; an empty merge with no seed would be undefined.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"single_preserved\",\n    \"nl\": \"A single interval is returned unchanged as a one-element list.\",\n    \"objection\": \"Unchanged means the same endpoints, but a degenerate or negative interval could be dropped or swapped by the sort-and-merge loop.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"strict_overlap_merges\",\n    \"nl\": \"If the later start is strictly before the earlier end, the two intervals become one starting at the earlier start and ending at the greater end.\",\n    \"objection\": \"Merging uses a < previous end after a subtraction sort, so a strictly overlapping later start can survive as a second interval if ordering or the comparison slips.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"touch_not_merged\",\n    \"nl\": \"Two intervals that only meet at an endpoint are left as two intervals, not combined.\",\n    \"objection\": \"Touching stays split only because the join test is strict <; the shared endpoint is the exact boundary that a <= implementation would fuse.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"gap_kept\",\n    \"nl\": \"If the first interval ends before the second starts, both are kept in start order with their original endpoints.\",\n    \"objection\": \"A one-unit gap is the smallest separation the strict overlap test must not close, and a sort glitch would reorder the endpoints.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"distinct_starts_order_irrelevant\",\n    \"nl\": \"When the two starts differ, swapping input order does not change the merge result.\",\n    \"objection\": \"Order independence hinges on a subtraction comparator, which is not a correct ordering once differences overflow to Infinity or become NaN.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"same_start_order_sensitive\",\n    \"nl\": \"A point interval followed by a longer interval with the same start is not merged, but the longer one first absorbs the point.\",\n    \"objection\": \"The two lengths differ only if equal starts keep input order; an unstable sort merges the point-first pair or fails to absorb the point-second pair.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Two non-touching intervals whose exact length sum is 2^53+2 should not match a double total.\",\n        \"check\": \"total_gap_sums_lengths__gap_total_past_mantissa\",\n        \"witness\": {\n          \"expected\": 9007199254740994,\n          \"in\": [\n            [\n              0,\n              9007199254740992\n            ],\n            [\n              9007199254740994,\n              9007199254740994\n            ]\n          ],\n          \"merge\": [\n            [\n              0,\n              9007199254740992\n            ],\n            [\n              9007199254740994,\n              9007199254740994\n            ]\n          ],\n          \"total\": 9007199254740992\n        }\n      }\n    ],\n    \"id\": \"total_gap_sums_lengths\",\n    \"nl\": \"For two non-touching intervals in start order, total is the sum of their individual (end - start + 1) lengths.\",\n    \"objection\": \"The length formula is exact integer arithmetic, but total adds b-a+1 in IEEE doubles and drops units past 2^53.\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Touch [0, 2^53] with [2^53, 2^53]; exact total is 2^53+2 but the program cannot represent the extra counts.\",\n        \"check\": \"total_touch_double_counts__touch_total_past_mantissa\",\n        \"witness\": {\n          \"expected\": 9007199254740994,\n          \"in\": [\n            [\n              0,\n              9007199254740992\n            ],\n            [\n              9007199254740992,\n              9007199254740992\n            ]\n          ],\n          \"merge\": [\n            [\n              0,\n              9007199254740992\n            ],\n            [\n              9007199254740992,\n              9007199254740992\n            ]\n          ],\n          \"total\": 9007199254740992\n        }\n      }\n    ],\n    \"id\": \"total_touch_double_counts\",\n    \"nl\": \"When two intervals only touch at an endpoint, total counts that shared point twice.\",\n    \"objection\": \"Double-counting the shared endpoint is an exact integer sum; float addition collapses that extra 1 once the other length exceeds 2^53.\",\n    \"status\": \"refuted\"\n  },\n  {\n    \"counterexamples\": [\n      {\n        \"attack\": \"Strict overlap of [0, 2^53] and [1, 2] has mathematical merged length 2^53+1, which doubles cannot return.\",\n        \"check\": \"total_overlap_is_merged_length__overlap_total_past_mantissa\",\n        \"witness\": {\n          \"expected\": 9007199254740993,\n          \"in\": [\n            [\n              0,\n              9007199254740992\n            ],\n            [\n              1,\n              2\n            ]\n          ],\n          \"merge\": [\n            [\n              0,\n              9007199254740992\n            ]\n          ],\n          \"total\": 9007199254740992\n        }\n      }\n    ],\n    \"id\": \"total_overlap_is_merged_length\",\n    \"nl\": \"When two intervals strictly overlap, total equals the length of the single merged interval.\",\n    \"objection\": \"Merged length max(end)-start+1 is not what IEEE b-a+1 computes once the span reaches 2^53.\",\n    \"status\": \"refuted\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"empty\",\"single_preserved\",\"strict_overlap_merges\",\"touch_not_merged\",\"gap_kept\",\"distinct_starts_order_irrelevant\",\"same_start_order_sensitive\"].",
+        "role": "user"
+      }
+    ],
+    "model": "x-ai/grok-4.7",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\"summary\":\"merge copies and sorts intervals by start, then folds left to right, extending the previous end to the max end only when the next start is strictly less than that end. An empty list stays empty. A single interval keeps its endpoints. Strict overlap becomes one interval from the earlier start to the greater end; a gap or a mere endpoint touch leaves both intervals, in start order with original endpoints. When starts differ, input order does not change the result; when starts are equal, order is kept, so a point after a longer interval is absorbed but a point first is not merged into the longer one. Claims that total equals the exact integer sum of (end-start+1), double-counts a shared endpoint as an exact extra 1, or equals the mathematical merged length were refuted: IEEE addition drops units once spans pass 2^53.\",\"claims\":[{\"id\":\"empty\",\"nl\":\"Merging an empty list yields an empty list.\"},{\"id\":\"single_preserved\",\"nl\":\"A single interval is returned unchanged as a one-element list with the same endpoints.\"},{\"id\":\"strict_overlap_merges\",\"nl\":\"If the later start is strictly before the earlier end, the two intervals become one starting at the earlier start and ending at the greater end.\"},{\"id\":\"touch_not_merged\",\"nl\":\"Two intervals that only meet at an endpoint are left as two intervals, not combined.\"},{\"id\":\"gap_kept\",\"nl\":\"If the first interval ends before the second starts, both are kept in start order with their original endpoints.\"},{\"id\":\"distinct_starts_order_irrelevant\",\"nl\":\"When the two starts differ, swapping input order does not change the merge result.\"},{\"id\":\"same_start_order_sensitive\",\"nl\":\"A point interval followed by a longer interval with the same start is not merged, but the longer one first absorbs the point.\"}]}",
+          "reasoning_details": [
+            {
+              "format": "xai-responses-v1",
+              "index": 0,
+              "summary": "I will rewrite the description using only the seven corroborated claims and explicitly note what was refuted.",
+              "type": "reasoning.summary"
+            },
+            {
+              "data": "iWmihmkzPzh3yic43UTOOy4+iMMwL9ZJ9211W2i+Q5Ec+zF5qzAq1vfpT1i6HnVaguZ0K6Vmu3Z74GX4vmaxBw/zFDgYQJnW8J+F6Zaa586SWi0sfzypLcWVUrRSUXVciDy+wlIZgCFAnaY1HbGHmIf1MCy3yOetluKh5+WrKsCwGLQX3oIH/aGNcxeu9/fZVUzOQEFVo8ZLpmShgcgL3YD00EsjQBkCCNbfA6sl0WHaET/zOywozoBQsP4WXFxi8B0kSO60+UUGOiBAbCEZuVBb2NdTVpNxiY74hWtHL1hmd0i/FmQBMa2Q0E//Rg8jRYE174DYqZqdbw5/Q1ldYhAaRoN7idF8+ysVQNrWX0IPvJypJGSXfRr7zTAH5n5KbOaRzjqH7RJd8LAUEtUc/drz075hG+93YZAKQm4NQcEX+h+ixQwO87AGf9aH1ai2QbqMSNJmZTe5Yt8WHGqZrmi2l72b/eZs26zZ/U72i9pCzBSrHmTQv5V/SBtPHCuLGvek7Swzn3qu9Spe3qCSUL7fE7sixAoEVEGX/5BNWqyYq6UYnOMjCT2wCRmJ3sT00C93mYKmpzu+YhtLu3ut28dzjnVpGpCZ4ewu7scVUC/3XHFiaK64F+CKIlGCtt3Vmt0qVtAkp3DT3KK52B15.eyJlbmRwb2ludF9zbHVnIjoieC1haS9ncm9rLTQuNy0yMDI2MDkxNnx4YWkifQ",
+              "format": "xai-responses-v1",
+              "id": "rs_118ac2f4-bcad-9e2d-8533-9c71d689738d",
+              "index": 1,
+              "type": "reasoning.encrypted"
+            }
+          ],
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796210595,
+    "id": "gen-1796210595-8A6AXjoHSBaEMfhsQyEn",
+    "model": "x-ai/grok-4.7",
+    "object": "chat.completion",
+    "provider": "xAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 558,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 150
+      },
+      "cost": 0.008056,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.003348,
+        "upstream_inference_cost": 0.008056,
+        "upstream_inference_prompt_cost": 0.004708
+      },
+      "is_byok": false,
+      "prompt_tokens": 3218,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 1152,
+        "video_tokens": 0
+      },
+      "total_tokens": 3776
+    }
+  }
+}

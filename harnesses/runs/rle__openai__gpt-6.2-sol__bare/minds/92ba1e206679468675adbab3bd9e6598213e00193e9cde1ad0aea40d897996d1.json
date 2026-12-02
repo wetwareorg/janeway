@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Your description of SRC was:\nThis Python module encodes a string by writing each maximal run as a decimal count followed by the repeated character. Its decoder collects characters that Python classifies as digits and parses them as a count when it reaches a non-digit. The decoder silently ignores trailing digits and can raise ValueError when a count is missing or cannot be parsed, so the format does not reliably round-trip strings containing digit characters. When run as a script, it reads all of standard input and encodes only if the first argument is exactly \"encode\"; any other first argument selects decoding.\n\nThe critic ran attacks in sandboxes. Results:\n[\n  {\n    \"counterexamples\": [],\n    \"id\": \"maximal_runs\",\n    \"nl\": \"For every string, encoding concatenates its maximal runs in order, writing each run as its length in ASCII decimal followed by one copy of its character.\",\n    \"objection\": \"The count and character can look correct while an off-by-one error merges adjacent runs or drops the final run.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_encoding\",\n    \"nl\": \"Encoding an empty string returns an empty string.\",\n    \"objection\": \"An encoder that initializes its first run before checking the input length can raise on empty input.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"empty_decoding\",\n    \"nl\": \"Decoding an empty string returns an empty string.\",\n    \"objection\": \"A decoder that unconditionally parses a pending count at end of input can raise on the empty string.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"nondigit_roundtrip\",\n    \"nl\": \"Decoding the encoding of a string with no characters classified as digits by Python's str.isdigit returns the original string.\",\n    \"objection\": \"The claim includes numeric-looking characters that are not digits, as well as control characters and lone surrogates.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"digit_only_input\",\n    \"nl\": \"Decoding a string consisting entirely of characters classified as digits by str.isdigit returns an empty string.\",\n    \"objection\": \"Some isdigit characters are not valid input to int, and very long ASCII counts can exceed Python's conversion limit.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"trailing_digits\",\n    \"nl\": \"Appending a digit-only suffix to a string that decodes successfully does not change the decoded result.\",\n    \"objection\": \"A suffix can extend a digit sequence already pending at the end of the original input, including one that int cannot parse.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"missing_initial_count\",\n    \"nl\": \"Decoding a string whose first character is not classified as a digit raises ValueError.\",\n    \"objection\": \"Leading signs, whitespace, and Unicode numeric non-digits are all required to trigger ValueError rather than being accepted or skipped.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"missing_later_count\",\n    \"nl\": \"Decoding \\\"1ab\\\" raises ValueError because there is no count before the b.\",\n    \"objection\": \"The decoder could reuse the previous count or silently ignore the character that follows it without a count.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"unparseable_digit\",\n    \"nl\": \"Decoding \\\"²a\\\" raises ValueError because str.isdigit accepts the superscript two but int does not.\",\n    \"objection\": \"A decoder that normalizes superscript digits before conversion could accept this input instead of raising.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"zero_count\",\n    \"nl\": \"A zero count contributes no copies of the following non-digit character.\",\n    \"objection\": \"A decoder could treat zero as a missing count or accidentally emit one copy for particular characters.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"digit_roundtrip_failure\",\n    \"nl\": \"Encoding the string \\\"7\\\" and then decoding the result produces an empty string.\",\n    \"objection\": \"If the encoder escapes literal digits or the decoder interprets the final digit as payload, the result need not be empty.\",\n    \"status\": \"corroborated\"\n  },\n  {\n    \"counterexamples\": [],\n    \"id\": \"cli_mode\",\n    \"nl\": \"After obtaining the first command-line argument and reading standard input, the script selects encoding exactly when that argument is \\\"encode\\\" and decoding otherwise.\",\n    \"objection\": \"Case folding, trimming, or prefix matching would incorrectly select encoding for near-miss arguments.\",\n    \"status\": \"corroborated\"\n  }\n]\n\nRewrite the description so it asserts only what survived. Reply {\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}]}. Use exactly the corroborated ids: [\"maximal_runs\",\"empty_encoding\",\"empty_decoding\",\"nondigit_roundtrip\",\"digit_only_input\",\"trailing_digits\",\"missing_initial_count\",\"missing_later_count\",\"unparseable_digit\",\"zero_count\",\"digit_roundtrip_failure\",\"cli_mode\"].",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"The encoder writes each maximal run in order as its length in ASCII decimal followed by one copy of its character. Both encoding and decoding return an empty string for empty input. Strings with no characters accepted by Python’s str.isdigit round-trip, but not all strings do: encoding and then decoding \\\"7\\\" returns an empty string. The decoder returns an empty string for digit-only input, and appending only digits to an input that decodes successfully leaves its result unchanged. A zero count contributes no copies of the following non-digit character. The decoder raises ValueError if the input starts with a non-digit, and also for \\\"1ab\\\" and \\\"²a\\\". After obtaining the first command-line argument and reading standard input, the script encodes if that argument is exactly \\\"encode\\\" and decodes otherwise. None of the tested claims were refuted.\",\n  \"claims\": [\n    {\n      \"id\": \"maximal_runs\",\n      \"nl\": \"Encoding a string writes its maximal runs in order, each as its length in ASCII decimal followed by one copy of its character.\",\n      \"fol\": \"forall s. String(s) -> encode(s) = render_maximal_runs(s)\"\n    },\n    {\n      \"id\": \"empty_encoding\",\n      \"nl\": \"Encoding an empty string returns an empty string.\",\n      \"fol\": \"encode(\\\"\\\") = \\\"\\\"\"\n    },\n    {\n      \"id\": \"empty_decoding\",\n      \"nl\": \"Decoding an empty string returns an empty string.\",\n      \"fol\": \"decode(\\\"\\\") = \\\"\\\"\"\n    },\n    {\n      \"id\": \"nondigit_roundtrip\",\n      \"nl\": \"Decoding the encoding of a string with no characters accepted by str.isdigit returns the original string.\",\n      \"fol\": \"forall s. NoDigits(s) -> decode(encode(s)) = s\"\n    },\n    {\n      \"id\": \"digit_only_input\",\n      \"nl\": \"Decoding a string made entirely of characters accepted by str.isdigit returns an empty string.\",\n      \"fol\": \"forall s. OnlyDigits(s) -> decode(s) = \\\"\\\"\"\n    },\n    {\n      \"id\": \"trailing_digits\",\n      \"nl\": \"Appending a digit-only suffix to a string that decodes successfully leaves the decoded result unchanged.\",\n      \"fol\": \"forall s, t. (DecodesSuccessfully(s) & OnlyDigits(t)) -> decode(concat(s, t)) = decode(s)\"\n    },\n    {\n      \"id\": \"missing_initial_count\",\n      \"nl\": \"Decoding a string that starts with a character not accepted by str.isdigit raises ValueError.\",\n      \"fol\": \"forall s. StartsWithNonDigit(s) -> DecodeRaisesValueError(s)\"\n    },\n    {\n      \"id\": \"missing_later_count\",\n      \"nl\": \"Decoding \\\"1ab\\\" raises ValueError because there is no count before the b.\",\n      \"fol\": \"DecodeRaisesValueError(\\\"1ab\\\") & MissingCountBefore(\\\"1ab\\\", 2)\"\n    },\n    {\n      \"id\": \"unparseable_digit\",\n      \"nl\": \"Decoding \\\"²a\\\" raises ValueError because str.isdigit accepts \\\"²\\\" but int cannot parse it.\",\n      \"fol\": \"DecodeRaisesValueError(\\\"²a\\\") & IsDigit(\\\"²\\\") & ~IntParses(\\\"²\\\")\"\n    },\n    {\n      \"id\": \"zero_count\",\n      \"nl\": \"A zero count contributes no copies of the following non-digit character.\",\n      \"fol\": \"forall s, t. ZeroCountBeforePayloadAt(s, t) -> contribution(s, t) = \\\"\\\"\"\n    },\n    {\n      \"id\": \"digit_roundtrip_failure\",\n      \"nl\": \"Encoding \\\"7\\\" and then decoding the result produces an empty string.\",\n      \"fol\": \"decode(encode(\\\"7\\\")) = \\\"\\\"\"\n    },\n    {\n      \"id\": \"cli_mode\",\n      \"nl\": \"After obtaining the first command-line argument and reading standard input, the script selects encoding if that argument is exactly \\\"encode\\\" and decoding otherwise.\",\n      \"fol\": \"forall a, s. ObtainsArgumentAndReadsStdin(a, s) -> ((a = \\\"encode\\\" -> cli_mode(a, s) = \\\"encode\\\") & (a != \\\"encode\\\" -> cli_mode(a, s) = \\\"decode\\\"))\"\n    }\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796209605,
+    "id": "gen-1796209605-Il7OQEfWiA0ZLtMIgfgk",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 922,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.0129685,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00922,
+        "upstream_inference_cost": 0.0129685,
+        "upstream_inference_prompt_cost": 0.0037485
+      },
+      "is_byok": false,
+      "prompt_tokens": 1500,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 1497,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2422
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== roman.py ===\n\"\"\"Roman numerals: to_roman(1994) == \"MCMXCIV\", from_roman(\"MCMXCIV\") == 1994.\"\"\"\n\n_PAIRS = [\n    (1000, \"M\"), (900, \"CM\"), (500, \"D\"), (400, \"CD\"),\n    (100, \"C\"), (90, \"XC\"), (50, \"L\"), (40, \"XL\"),\n    (10, \"X\"), (9, \"IX\"), (5, \"V\"), (4, \"IV\"), (1, \"I\"),\n]\n_VALUE = {\"I\": 1, \"V\": 5, \"X\": 10, \"L\": 50, \"C\": 100, \"D\": 500, \"M\": 1000}\n\n\ndef to_roman(n: int) -> str:\n    if not 0 < n < 4000:\n        raise ValueError(\"roman numerals cover 1..3999\")\n    out = []\n    for v, s in _PAIRS:\n        while n >= v:\n            out.append(s)\n            n -= v\n    return \"\".join(out)\n\n\ndef from_roman(s: str) -> int:\n    total = 0\n    for i, ch in enumerate(s.upper()):\n        v = _VALUE[ch]\n        if i + 1 < len(s) and _VALUE[s[i + 1].upper()] > v:\n            total -= v\n        else:\n            total += v\n    return total\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    for arg in sys.argv[1:]:\n        print(to_roman(int(arg)) if arg.isdigit() else from_roman(arg))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "qwen/qwen3.8-27b",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "\n\n{\"summary\":\"A Roman numeral conversion module providing to_roman (integer to canonical Roman numeral string, valid for 1–3999) and from_roman (Roman numeral string to integer, case-insensitive, but no input validation). The __main__ block acts as a CLI: numeric arguments are converted to Roman, non-numeric arguments are converted from Roman. Notably, from_roman does not reject malformed or non-canonical Roman numeral strings—it will happily compute values for inputs like 'IIII' or 'VV' that to_roman would never produce.\",\"claims\":[{\"id\":\"to_roman_range_error\",\"nl\":\"to_roman raises a ValueError when given 0 or any value ≥ 4000.\",\"fol\":\"raises_ValueError(to_roman(0)) & raises_ValueError(to_roman(4000))\"},{\"id\":\"to_roman_subtractive\",\"nl\":\"to_roman uses subtractive notation for 4, 9, 400, and 900.\",\"fol\":\"to_roman(4) = \\\"IV\\\" & to_roman(9) = \\\"IX\\\" & to_roman(400) = \\\"CD\\\" & to_roman(900) = \\\"CM\\\"\"},{\"id\":\"round_trip\",\"nl\":\"For every integer n in 1..3999, converting to Roman and back yields the original value.\",\"fol\":\"forall n. (1 <= n & n <= 3999) -> from_roman(to_roman(n)) = n\"},{\"id\":\"case_insensitive\",\"nl\":\"from_roman accepts lowercase Roman numeral strings and produces the same result as uppercase.\",\"fol\":\"from_roman(\\\"mcmxciv\\\") = from_roman(\\\"MCMXCIV\\\")\"},{\"id\":\"no_validation_iiii\",\"nl\":\"from_roman accepts the non-canonical string 'IIII' and returns 4 rather than raising an error.\",\"fol\":\"from_roman(\\\"IIII\\\") = 4\"},{\"id\":\"no_validation_vv\",\"nl\":\"from_roman accepts the non-canonical string 'VV' and returns 10 rather than raising an error.\",\"fol\":\"from_roman(\\\"VV\\\") = 10\"},{\"id\":\"key_error_invalid_char\",\"nl\":\"from_roman raises a KeyError when the input contains a character not in {I,V,X,L,C,D,M}.\",\"fol\":\"forall c. (c != \\\"I\\\" & c != \\\"V\\\" & c != \\\"X\\\" & c != \\\"L\\\" & c != \\\"C\\\" & c != \\\"D\\\" & c != \\\"M\\\") -> raises_KeyError(from_roman(c))\"},{\"id\":\"non_canonical_not_reversible\",\"nl\":\"A non-canonical Roman string that from_roman accepts will not be reproduced by to_roman of its value.\",\"fol\":\"to_roman(from_roman(\\\"IIII\\\")) != \\\"IIII\\\"\"},{\"id\":\"main_digit_arg\",\"nl\":\"When run as a script, a purely numeric argument is converted to its Roman numeral.\",\"fol\":\"main_output(\\\"1994\\\") = \\\"MCMXCIV\\\"\"},{\"id\":\"main_roman_arg\",\"nl\":\"When run as a script, a non-numeric argument is converted from Roman to its integer value.\",\"fol\":\"main_output(\\\"MCMXCIV\\\") = \\\"1994\\\"\"},{\"id\":\"to_roman_1994\",\"nl\":\"to_roman(1994) produces the standard form MCMXCIV.\",\"fol\":\"to_roman(1994) = \\\"MCMXCIV\\\"\"},{\"id\":\"from_roman_empty\",\"nl\":\"from_roman on an empty string returns 0.\",\"fol\":\"from_roman(\\\"\\\") = 0\"}]}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796209609,
+    "id": "gen-1796209609-GAwP2OgH409VEtChIxQD",
+    "model": "qwen/qwen3.8-27b",
+    "object": "chat.completion",
+    "provider": "Wafer",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 2328,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 1555
+      },
+      "cost": 0.00460968,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.00456288,
+        "upstream_inference_cost": 0.00460968,
+        "upstream_inference_prompt_cost": 0.0000468
+      },
+      "is_byok": false,
+      "prompt_tokens": 780,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 3108
+    }
+  }
+}

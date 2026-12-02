@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 32000,
+    "messages": [
+      {
+        "content": "You are the critic in janeway. The generator has described a program (SRC) as claims. Your job is to\nrefute them. For each claim you either reject its premise or write executable attacks.\n\nFor each claim return:\n- \"id\": the claim id.\n- \"falsifiable\": false if no finite run of SRC could ever contradict the claim (vague, about intent,\n  about the future, tautological). Then give no checks.\n- \"objection\": one sentence: the weakest point of the claim.\n- \"checks\": 1-3 attacks. Each has \"id\" (unique snake_case), \"attack\" (one sentence: what input or\n  situation you expect to break the claim) and \"code\".\n\n\"code\" is a complete Python 3 program run with no network, a read-only copy of SRC at the directory\nin the environment variable JANEWAY_SRC, a writable working directory, about a minute of time, and\nonly the standard library, numpy, gcc, g++, make and node available. It must load or run SRC itself\n(import it with importlib from JANEWAY_SRC, compile it, or run it with subprocess); never paste or\nreimplement SRC. Search hard for a counterexample: boundaries, empty and huge inputs, unicode,\nnegative numbers, random inputs with a fixed seed. Its last line of stdout must be one JSON object:\n  {\"verdict\": \"fail\", \"witness\": <the counterexample, small>}   if the claim is broken\n  {\"verdict\": \"pass\", \"witness\": <what you tried, small>}       if the claim held\nIf SRC cannot be found or loaded, crash; do not print a verdict. Every check is also run on an empty\nSRC, and a check that passes there is thrown out as vacuous.\n\nReply with one JSON object {\"critiques\": [...]} and nothing else.\n\n## Persona harness: critic\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ncritic on the train programs (harnesses/DISTILL.md). Whatever model you are, attack the way they do:\n\n1. I critique every claim id I am given, and I accept a claim as falsifiable whenever some finite\n   run of SRC could contradict it.\n2. I write one strong check per claim (two when the claim has two halves). Every check of a\n   quantified claim tries the boundaries (empty and one-element inputs, extreme integers -2**31\n   and 2**31-1, unicode) and then at least 200 random inputs drawn from rng = random.Random(0).\n3. My checks start with only the imports they use, written out in full:\n     import json, os, random, subprocess, sys, importlib.util, pathlib\n     SRC = os.environ[\"JANEWAY_SRC\"]\n   Python SRC is loaded by path:\n     spec = importlib.util.spec_from_file_location(\"m\", os.path.join(SRC, \"<file>.py\"))\n     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)\n   C is compiled into the working directory with subprocess.run([\"gcc\", \"-O2\", \"-o\", \"prog\",\n   os.path.join(SRC, \"<file>.c\")], check=True); JavaScript is loaded with\n   subprocess.run([\"node\", \"-e\", ...]) and require(path.join(process.env.JANEWAY_SRC, \"<file>.js\")).\n   I never use sys.getenv, importlib.import_module on a path, or an import I did not write.\n4. I compare SRC against an independent oracle written in the check (a brute-force or textbook\n   version of the claim), never against SRC itself.\n5. My check prints exactly one JSON line last: {\"verdict\": \"fail\", \"witness\": <the first\n   counterexample>} as soon as one is found, otherwise {\"verdict\": \"pass\", \"witness\": <a count\n   of inputs tried>}. If SRC is missing or will not load or compile, the check crashes before it\n   prints anything.\n6. My checks are 12 to 30 lines, deterministic and finish in a few seconds.\n",
+        "role": "system"
+      },
+      {
+        "content": "Claims:\n[\n  {\n    \"fol\": \"forall x0. (len(x0) = 0 -> total(x0) = 0)\",\n    \"id\": \"total_empty\",\n    \"nl\": \"The total length of an empty list of intervals is 0.\"\n  },\n  {\n    \"fol\": \"forall x0. (len(x0) = 1 -> merge(x0) = x0)\",\n    \"id\": \"merge_single\",\n    \"nl\": \"Merging a single interval returns the interval itself.\"\n  },\n  {\n    \"fol\": \"forall x0. (x0 = \\\"[[1,3],[2,6],[8,10]]\\\" -> stdout(x0) = \\\"[[1,6],[8,10]]\\\")\",\n    \"id\": \"cli_success\",\n    \"nl\": \"The command-line interface correctly merges and prints the provided JSON intervals.\"\n  },\n  {\n    \"fol\": \"exit_status(\\\"invalid\\\") = 1\",\n    \"id\": \"cli_error\",\n    \"nl\": \"Providing invalid JSON to the command-line interface results in an exit status of 1.\"\n  }\n]\n\nSRC:\n=== intervals.js ===\n// merge(intervals): union of closed integer intervals [a, b], sorted by start.\n// node intervals.js '[[1,3],[2,6],[8,10]]'  ->  [[1,6],[8,10]]\n\"use strict\";\n\nfunction merge(intervals) {\n  const xs = intervals.slice().sort((p, q) => p[0] - q[0]);\n  const out = [];\n  for (const [a, b] of xs) {\n    const last = out[out.length - 1];\n    if (last && a < last[1]) {\n      last[1] = Math.max(last[1], b);\n    } else {\n      out.push([a, b]);\n    }\n  }\n  return out;\n}\n\nfunction total(intervals) {\n  return merge(intervals).reduce((n, [a, b]) => n + (b - a + 1), 0);\n}\n\nmodule.exports = { merge, total };\n\nif (require.main === module) {\n  console.log(JSON.stringify(merge(JSON.parse(process.argv[2] || \"[]\"))));\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "google/gemma-4-31b-it",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"critiques\": [\n    {\n      \"id\": \"total_empty\",\n      \"falsifiable\": true,\n      \"objection\": \"The total length of an empty list should be 0, which depends on the reduce initial value.\",\n      \"checks\": [\n        {\n          \"id\": \"check_total_empty\",\n          \"attack\": \"Call total with an empty array.\",\n          \"code\": \"import json, os, random, subprocess, sys, importlib.util, pathlib\\nSRC = os.environ[\\\"JANEWAY_SRC\\\"]\\ncode = f'const {{ total }} = require(\\\"{os.path.join(SRC, \\\"intervals.js\\\")}\\\"); console.log(JSON.stringify(total([])));'\\nres = subprocess.run([\\\"node\\\", \\\"-e\\\", code], capture_output=True, text=True)\\nif json.loads(res.stdout) == 0:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": 1}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": []}))\"\n        }\n      ]\n    },\n    {\n      \"id\": \"merge_single\",\n      \"falsifiable\": true,\n      \"objection\": \"A single interval should be returned as-is, regardless of its bounds.\",\n      \"checks\": [\n        {\n          \"id\": \"check_merge_single\",\n          \"attack\": \"Test merge with 200 random single-interval lists.\",\n          \"code\": \"import json, os, random, subprocess, sys, importlib.util, pathlib\\nSRC = os.environ[\\\"JANEWAY_SRC\\\"]\\nrng = random.Random(0)\\nfor _ in range(200):\\n    a, b = rng.randint(-10**6, 10**6), rng.randint(-10**6, 10**6)\\n    x0 = [[a, b]]\\n    code = f'const {{ merge }} = require(\\\"{os.path.join(SRC, \\\"intervals.js\\\")}\\\"); console.log(JSON.stringify(merge({json.dumps(x0)})));'\\n    res = subprocess.run([\\\"node\\\", \\\"-e\\\", code], capture_output=True, text=True)\\n    if json.loads(res.stdout) != x0:\\n        print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": x0}))\\n        sys.exit()\\nprint(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": 200}))\"\n        }\n      ]\n    },\n    {\n      \"id\": \"cli_success\",\n      \"falsifiable\": true,\n      \"objection\": \"The CLI must correctly parse the JSON input, merge the intervals, and print the result.\",\n      \"checks\": [\n        {\n          \"id\": \"check_cli_success\",\n          \"attack\": \"Run the CLI with the specific input '[[1,3],[2,6],[8,10]]'.\",\n          \"code\": \"import json, os, random, subprocess, sys, importlib.util, pathlib\\nSRC = os.environ[\\\"JANEWAY_SRC\\\"]\\nres = subprocess.run([\\\"node\\\", os.path.join(SRC, \\\"intervals.js\\\"), \\\"[[1,3],[2,6],[8,10]]\\\"], capture_output=True, text=True)\\nif res.stdout.strip() == \\\"[[1,6],[8,10]]\\\":\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"[[1,3],[2,6],[8,10]]\\\"}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": res.stdout}))\"\n        }\n      ]\n    },\n    {\n      \"id\": \"cli_error\",\n      \"falsifiable\": true,\n      \"objection\": \"Invalid JSON input should cause JSON.parse to throw, leading to a non-zero exit status.\",\n      \"checks\": [\n        {\n          \"id\": \"check_cli_error\",\n          \"attack\": \"Run the CLI with the invalid input 'invalid'.\",\n          \"code\": \"import json, os, random, subprocess, sys, importlib.util, pathlib\\nSRC = os.environ[\\\"JANEWAY_SRC\\\"]\\nres = subprocess.run([\\\"node\\\", os.path.join(SRC, \\\"intervals.js\\\"), \\\"invalid\\\"], capture_output=True, text=True)\\nif res.returncode == 1:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"invalid\\\"}))\\nelse:\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": res.returncode}))\"\n        }\n      ]\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796211871,
+    "id": "gen-1796211871-8IjpwJ3OGbKCcT9wuzkB",
+    "model": "google/gemma-4-31b-it",
+    "object": "chat.completion",
+    "provider": "KT",
+    "service_tier": null,
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 8750,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 7625
+      },
+      "cost": 0.0031276,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.002975,
+        "upstream_inference_cost": 0.0031276,
+        "upstream_inference_prompt_cost": 0.0001526
+      },
+      "is_byok": false,
+      "prompt_tokens": 1526,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 1306,
+        "video_tokens": 0
+      },
+      "total_tokens": 10276
+    }
+  }
+}

@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== wrap.py ===\n\"\"\"Greedy word wrap: wrap(text, width) splits text into lines of at most width characters.\"\"\"\n\n\ndef wrap(text: str, width: int) -> list[str]:\n    if width < 1:\n        raise ValueError(\"width must be positive\")\n    lines, line = [], \"\"\n    for word in text.split():\n        if not line:\n            line = word\n        elif len(line) + 1 + len(word) <= width:\n            line += \" \" + word\n        else:\n            lines.append(line)\n            line = word\n    if line:\n        lines.append(line)\n    return lines\n\n\ndef fill(text: str, width: int) -> str:\n    return \"\\n\".join(wrap(text, width))\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    print(fill(sys.stdin.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 70))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"wrap.py provides a greedy word wrapper: wrap splits text on Python whitespace, packs whole words into lines separated by single spaces, and leaves words longer than the width intact on their own lines. fill joins those lines with newlines. As a script, it reads all of standard input, uses the first command-line argument as an integer width or defaults to 70, and prints the result with a final newline.\",\n  \"claims\": [\n    {\n      \"id\": \"nonpositive_width\",\n      \"nl\": \"For any text and integer width below 1, both wrap and fill raise ValueError with the message \\\"width must be positive\\\".\",\n      \"fol\": \"forall s, w. ((is_text(s) & is_integer(w) & w < 1) -> (wrap_raises(s, w, \\\"ValueError\\\", \\\"width must be positive\\\") & fill_raises(s, w, \\\"ValueError\\\", \\\"width must be positive\\\")))\"\n    },\n    {\n      \"id\": \"no_words\",\n      \"nl\": \"With a positive integer width, empty or whitespace-only text yields no lines and an empty fill result.\",\n      \"fol\": \"forall s, w. ((is_text(s) & is_integer(w) & w >= 1 & split(s) = empty_list) -> (wrap(s, w) = empty_list & fill(s, w) = \\\"\\\"))\"\n    },\n    {\n      \"id\": \"word_order\",\n      \"nl\": \"At any positive integer width, splitting the filled result on whitespace recovers the input's words in their original order.\",\n      \"fol\": \"forall s, w. ((is_text(s) & is_integer(w) & w >= 1) -> split(fill(s, w)) = split(s))\"\n    },\n    {\n      \"id\": \"greedy_line_breaks\",\n      \"nl\": \"For nonempty word input and a positive integer width, each output line takes the longest prefix of the remaining words that fits with single-space separators, or just the first word if even that word is too long.\",\n      \"fol\": \"forall s, w, i. ((is_text(s) & is_integer(w) & w >= 1 & valid_index(wrap(s, w), i)) -> item(wrap(s, w), i) = join(\\\" \\\", longest_fitting_prefix_or_first(drop(split(s), words_before_line(wrap(s, w), i)), w)))\"\n    },\n    {\n      \"id\": \"overlong_words\",\n      \"nl\": \"At a positive integer width, every input word longer than the width appears intact on a line by itself, and no other lines exceed the width.\",\n      \"fol\": \"forall s, w. ((is_text(s) & is_integer(w) & w >= 1) -> longer_than(wrap(s, w), w) = longer_than(split(s), w))\"\n    },\n    {\n      \"id\": \"width_one\",\n      \"nl\": \"At width 1, wrap returns exactly the words produced by Python's whitespace splitting, one word per line.\",\n      \"fol\": \"forall s. (is_text(s) -> wrap(s, 1) = split(s))\"\n    },\n    {\n      \"id\": \"original_spacing_discarded\",\n      \"nl\": \"At any positive integer width, texts with the same whitespace-separated words wrap identically, even if their original paragraph breaks differ.\",\n      \"fol\": \"forall s, t, w. ((is_text(s) & is_text(t) & is_integer(w) & w >= 1 & split(s) = split(t)) -> wrap(s, w) = wrap(t, w))\"\n    },\n    {\n      \"id\": \"fill_join\",\n      \"nl\": \"For a positive integer width, fill joins wrap's lines with newlines without adding a trailing newline.\",\n      \"fol\": \"forall s, w. ((is_text(s) & is_integer(w) & w >= 1) -> fill(s, w) = join(\\\"\\\\n\\\", wrap(s, w)))\"\n    },\n    {\n      \"id\": \"cli_default\",\n      \"nl\": \"With no width argument, a successful script invocation prints the width-70 fill followed by a newline, so even empty input prints one newline.\",\n      \"fol\": \"forall i. ((cli_input(i) & no_arguments(i) & io_ok(i)) -> (stdout(i) = concat(fill(stdin_text(i), 70), \\\"\\\\n\\\") & exit_status(i) = 0))\"\n    },\n    {\n      \"id\": \"cli_extra_arguments\",\n      \"nl\": \"If Python's int accepts the first argument and returns a positive width, the script prints the fill at that width followed by a newline and ignores all later arguments.\",\n      \"fol\": \"forall i, w. ((cli_input(i) & io_ok(i) & first_argument_parses_as(i, w) & w >= 1) -> (stdout(i) = concat(fill(stdin_text(i), w), \\\"\\\\n\\\") & exit_status(i) = 0))\"\n    },\n    {\n      \"id\": \"cli_nonpositive\",\n      \"nl\": \"If the first argument parses as an integer below 1, the script prints nothing to stdout, reports an uncaught ValueError ending in \\\"ValueError: width must be positive\\\", and exits with status 1.\",\n      \"fol\": \"forall i, w. ((cli_input(i) & io_ok(i) & first_argument_parses_as(i, w) & w < 1) -> (stdout(i) = \\\"\\\" & last_line(stderr(i)) = \\\"ValueError: width must be positive\\\" & exit_status(i) = 1))\"\n    },\n    {\n      \"id\": \"cli_invalid_integer\",\n      \"nl\": \"If the first argument is rejected by Python's int conversion, the script prints nothing to stdout, reports that conversion's uncaught ValueError, and exits with status 1.\",\n      \"fol\": \"forall i, m. ((cli_input(i) & io_ok(i) & first_argument_int_value_error(i, m)) -> (stdout(i) = \\\"\\\" & last_line(stderr(i)) = concat(\\\"ValueError: \\\", m) & exit_status(i) = 1))\"\n    }\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796211656,
+    "id": "gen-1796211656-5Gl0xuI8nTUZn7tADYtH",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1313,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.015034,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.01313,
+        "upstream_inference_cost": 0.015034,
+        "upstream_inference_prompt_cost": 0.001904
+      },
+      "is_byok": false,
+      "prompt_tokens": 952,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2265
+    }
+  }
+}

@@ -1,0 +1,82 @@
+{
+  "corroborated": [
+    {
+      "assembly_index": 2,
+      "fol": "encode(\"aaab\") = \"3a1b\"",
+      "id": "encode_basic",
+      "nl": "Encoding \"aaab\" results in \"3a1b\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"3a1b\") = \"aaab\"",
+      "id": "decode_basic",
+      "nl": "Decoding \"3a1b\" results in \"aaab\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "encode(\"\") = \"\"",
+      "id": "encode_empty",
+      "nl": "Encoding an empty string results in an empty string."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"\") = \"\"",
+      "id": "decode_empty",
+      "nl": "Decoding an empty string results in an empty string."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "encode(\"a\") = \"1a\"",
+      "id": "encode_single",
+      "nl": "Encoding a single character \"a\" results in \"1a\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"1a\") = \"a\"",
+      "id": "decode_single",
+      "nl": "Decoding \"1a\" results in \"a\"."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"10a\") = \"aaaaaaaaaa\"",
+      "id": "decode_large_count",
+      "nl": "Decoding \"10a\" results in ten 'a' characters."
+    },
+    {
+      "assembly_index": 9,
+      "fol": "forall x0. ((len(x0) > 0 & ~digit(first(x0))) -> error(x0))",
+      "id": "decode_error",
+      "nl": "Decoding a non-empty string that starts with a non-digit character causes a ValueError."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"10a20\") = \"aaaaaaaaaa\"",
+      "id": "decode_trailing_mixed",
+      "nl": "Trailing digits in a mixed string are ignored during decoding."
+    },
+    {
+      "assembly_index": 2,
+      "fol": "decode(\"123\") = \"\"",
+      "id": "decode_only_digits",
+      "nl": "Decoding a string consisting only of digits results in an empty string."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. (forall x1. (x0 = \"encode\" -> stdout(x0, x1) = encode(x1)))",
+      "id": "cli_encode",
+      "nl": "When the mode is \"encode\", the program outputs the encoded version of the input text."
+    },
+    {
+      "assembly_index": 7,
+      "fol": "forall x0. (forall x1. (x0 != \"encode\" -> stdout(x0, x1) = decode(x1)))",
+      "id": "cli_decode",
+      "nl": "When the mode is not \"encode\", the program outputs the decoded version of the input text."
+    }
+  ],
+  "ill_formed": [],
+  "inconclusive": [],
+  "refuted": [],
+  "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
+  "summary": "The program implements run-length encoding and decoding. The encode function converts strings into sequences of counts followed by characters, such as \"aaab\" to \"3a1b\" and \"a\" to \"1a\", while returning an empty string for empty input. The decode function reverses this process, handling multi-digit counts (e.g., \"10a\" to ten 'a's) and empty strings. Decoding a non-empty string that starts with a non-digit character raises a ValueError, while strings consisting only of digits or strings with trailing digits result in the digits being ignored or an empty string returned. The command-line interface uses the first argument to select the mode, where \"encode\" triggers encoding and any other string triggers decoding of the standard input.",
+  "unfalsifiable": []
+}

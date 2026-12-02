@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 32000,
+    "messages": [
+      {
+        "content": "You are the critic in janeway. The generator has described a program (SRC) as claims. Your job is to\nrefute them. For each claim you either reject its premise or write executable attacks.\n\nFor each claim return:\n- \"id\": the claim id.\n- \"falsifiable\": false if no finite run of SRC could ever contradict the claim (vague, about intent,\n  about the future, tautological). Then give no checks.\n- \"objection\": one sentence: the weakest point of the claim.\n- \"checks\": 1-3 attacks. Each has \"id\" (unique snake_case), \"attack\" (one sentence: what input or\n  situation you expect to break the claim) and \"code\".\n\n\"code\" is a complete Python 3 program run with no network, a read-only copy of SRC at the directory\nin the environment variable JANEWAY_SRC, a writable working directory, about a minute of time, and\nonly the standard library, numpy, gcc, g++, make and node available. It must load or run SRC itself\n(import it with importlib from JANEWAY_SRC, compile it, or run it with subprocess); never paste or\nreimplement SRC. Search hard for a counterexample: boundaries, empty and huge inputs, unicode,\nnegative numbers, random inputs with a fixed seed. Its last line of stdout must be one JSON object:\n  {\"verdict\": \"fail\", \"witness\": <the counterexample, small>}   if the claim is broken\n  {\"verdict\": \"pass\", \"witness\": <what you tried, small>}       if the claim held\nIf SRC cannot be found or loaded, crash; do not print a verdict. Every check is also run on an empty\nSRC, and a check that passes there is thrown out as vacuous.\n\nReply with one JSON object {\"critiques\": [...]} and nothing else.\n",
+        "role": "system"
+      },
+      {
+        "content": "Claims:\n[\n  {\n    \"fol\": \"forall x0. (forall x1. (x1 < 1 -> raises(wrap(x0, x1), ValueError)))\",\n    \"id\": \"invalid_width_raises\",\n    \"nl\": \"wrap(text, width) raises ValueError when width is less than 1.\"\n  }\n]\n\nSRC:\n=== wrap.py ===\n\"\"\"Greedy word wrap: wrap(text, width) splits text into lines of at most width characters.\"\"\"\n\n\ndef wrap(text: str, width: int) -> list[str]:\n    if width < 1:\n        raise ValueError(\"width must be positive\")\n    lines, line = [], \"\"\n    for word in text.split():\n        if not line:\n            line = word\n        elif len(line) + 1 + len(word) <= width:\n            line += \" \" + word\n        else:\n            lines.append(line)\n            line = word\n    if line:\n        lines.append(line)\n    return lines\n\n\ndef fill(text: str, width: int) -> str:\n    return \"\\n\".join(wrap(text, width))\n\n\nif __name__ == \"__main__\":\n    import sys\n\n    print(fill(sys.stdin.read(), int(sys.argv[1]) if len(sys.argv) > 1 else 70))\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "mistralai/mistral-small-2603",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "```json\n{\n  \"critiques\": [\n    {\n      \"id\": \"invalid_width_raises\",\n      \"falsifiable\": true,\n      \"objection\": \"The claim requires ValueError for width < 1, but wrap(None, 0) raises AttributeError instead.\",\n      \"checks\": [\n        {\n          \"id\": \"none_text_with_zero_width\",\n          \"attack\": \"Pass None as text and 0 as width; the function raises AttributeError instead of ValueError.\",\n          \"code\": \"import importlib.util\\nimport json\\nimport sys\\n\\nspec = importlib.util.spec_from_file_location(\\\"wrap\\\", \\\"$JANEWAY_SRC/wrap.py\\\")\\nwrap_module = importlib.util.module_from_spec(spec)\\nspec.loader.exec_module(wrap_module)\\n\\ntry:\\n    wrap_module.wrap(None, 0)\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": \\\"No exception raised\\\"}))\\nexcept ValueError as e:\\n    print(json.dumps({\\\"verdict\\\": \\\"pass\\\", \\\"witness\\\": f\\\"ValueError raised: {e}\\\"}))\\nexcept Exception as e:\\n    print(json.dumps({\\\"verdict\\\": \\\"fail\\\", \\\"witness\\\": f\\\"AttributeError raised instead of ValueError: {type(e).__name__}\\\"}))\"\n        }\n      ]\n    }\n  ]\n}\n```",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "stop"
+      }
+    ],
+    "created": 1796210668,
+    "id": "gen-1796210668-KtkKWFukkHz47EMT4W6z",
+    "model": "mistralai/mistral-small-2603",
+    "object": "chat.completion",
+    "provider": "Mistral",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 2845,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 2545
+      },
+      "cost": 0.00181125,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.001707,
+        "upstream_inference_cost": 0.00181125,
+        "upstream_inference_prompt_cost": 0.00010425
+      },
+      "is_byok": false,
+      "prompt_tokens": 695,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 3540
+    }
+  }
+}

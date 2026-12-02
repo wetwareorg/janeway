@@ -1,0 +1,66 @@
+{
+  "request": {
+    "max_tokens": 16000,
+    "messages": [
+      {
+        "content": "You are the generator in janeway, a describe → falsify → verify → redescribe pipeline. You read an\narbitrary program (SRC) and state what it does as claims that a hostile critic will try to break by\nrunning code against it. You are rewarded for claims that survive, so claim what the code actually\ndoes, including its edge cases and limits, not what its names or comments promise.\n\nEvery claim has:\n- \"id\": short snake_case name, unique.\n- \"nl\": one plain-English sentence a user of SRC would care about.\n- \"fol\": the same claim as one closed first-order formula in this grammar:\n    forall x, y. φ   exists x. φ   ~φ   φ & ψ   φ | ψ   φ -> ψ   φ <-> ψ   (φ)   true   false\n    atoms: P(t, ...)  or  t = u, t != u, t < u, t <= u, t > u, t >= u\n    terms: variables bound by a quantifier, constants, numbers, \"strings\", f(t, ...)\n  Every quantified variable must be used; a name keeps one role (predicate or function) and one arity.\n  Name functions after the program's own functions where you can, e.g. forall s. decode(encode(s)) = s.\n\nReply with one JSON object and nothing else.\n\n## Persona harness: generator\n\nDistilled from x-ai/grok-4.7, google/gemini-4-carbon and openai/gpt-6.2-sol acting as janeway's\ngenerator on the train programs (harnesses/DISTILL.md). Whatever model you are, describe SRC the\nway they do:\n\n1. I read every line of SRC before I claim anything, and I claim what the code does, not what its\n   names, comments or docstrings promise.\n2. I state 10 to 12 claims: the core behaviour, the documented examples, the empty and smallest\n   inputs, the error paths with their exact messages and exit codes, and at least two weaknesses\n   (overflow, permissive parsing, unchecked allocation, inputs the code accepts but should not).\n3. At least two thirds of my claims are quantified (forall/exists) over inputs, such as\n   forall s. (~has_digit(s) -> decode(encode(s)) = s); at most three are concrete examples\n   such as encode(\"aaab\") = \"3a1b\", and I fold several examples into one claim with &.\n4. My formulas use only the grammar above. There are no infix arithmetic operators: I write\n   add(a, b), sub(a, b), mul(a, b), trunc_div(a, b), mod(a, b), concat(s, t), len(s), never\n   a + b, a / b, a % b, s * n or method calls like s.upper(); I write upper(s).\n5. Every predicate and function keeps one arity across all my claims, and I parenthesise the\n   body of every implication: forall x. (A(x) -> B(x)).\n6. I name the program's real functions (encode, merge, to_roman) and, for command-line programs,\n   observable results: stdout(i), stderr(i), exit_status(i).\n7. A claim must be decidable by running SRC on a finite input; I leave out intent, style and\n   performance claims.\n",
+        "role": "system"
+      },
+      {
+        "content": "Describe SRC. Reply {\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most 12 claims>]}.\n\nSRC:\n=== intervals.js ===\n// merge(intervals): union of closed integer intervals [a, b], sorted by start.\n// node intervals.js '[[1,3],[2,6],[8,10]]'  ->  [[1,6],[8,10]]\n\"use strict\";\n\nfunction merge(intervals) {\n  const xs = intervals.slice().sort((p, q) => p[0] - q[0]);\n  const out = [];\n  for (const [a, b] of xs) {\n    const last = out[out.length - 1];\n    if (last && a < last[1]) {\n      last[1] = Math.max(last[1], b);\n    } else {\n      out.push([a, b]);\n    }\n  }\n  return out;\n}\n\nfunction total(intervals) {\n  return merge(intervals).reduce((n, [a, b]) => n + (b - a + 1), 0);\n}\n\nmodule.exports = { merge, total };\n\nif (require.main === module) {\n  console.log(JSON.stringify(merge(JSON.parse(process.argv[2] || \"[]\"))));\n}\n\n",
+        "role": "user"
+      }
+    ],
+    "model": "openai/gpt-6.2-sol",
+    "reasoning": {
+      "effort": "low",
+      "exclude": true
+    },
+    "temperature": 0
+  },
+  "response": {
+    "choices": [
+      {
+        "finish_reason": "stop",
+        "index": 0,
+        "logprobs": null,
+        "message": {
+          "content": "{\n  \"summary\": \"This Node.js module exports `merge` and `total`. `merge` sorts a shallow copy of the input by interval start, then merges a pair into the last output pair only if its start is strictly less than that pair’s end. It therefore leaves intervals that meet exactly at an endpoint separate, and `total` can count that shared endpoint twice. When run directly, the script parses its first argument as JSON and prints the merged result; it does not validate interval shape or endpoint order.\",\n  \"claims\": [\n    {\n      \"id\": \"documented_example\",\n      \"nl\": \"The documented command-line example exits successfully and prints [[1,6],[8,10]] followed by a newline.\",\n      \"fol\": \"stdout(cli(\\\"[[1,3],[2,6],[8,10]]\\\")) = \\\"[[1,6],[8,10]]\\\\n\\\" & exit_status(cli(\\\"[[1,3],[2,6],[8,10]]\\\")) = 0\"\n    },\n    {\n      \"id\": \"empty_inputs\",\n      \"nl\": \"An empty array merges to an empty array and totals zero, and the CLI prints an empty array followed by a newline when its first argument is absent or empty.\",\n      \"fol\": \"merge(empty_array) = empty_array & total(empty_array) = 0 & stdout(no_arg) = \\\"[]\\\\n\\\" & stdout(cli(\\\"\\\")) = \\\"[]\\\\n\\\"\"\n    },\n    {\n      \"id\": \"single_pair\",\n      \"nl\": \"A single numeric pair is returned with its endpoints unchanged, even when its start exceeds its end.\",\n      \"fol\": \"forall a, b. (finite_number(a) & finite_number(b) -> merge(singleton(pair(a, b))) = singleton(pair(a, b)))\"\n    },\n    {\n      \"id\": \"input_preserved\",\n      \"nl\": \"For arrays of numeric pairs, merging leaves the input array and its pairs unchanged.\",\n      \"fol\": \"forall xs. (numeric_pair_array(xs) -> input_after_merge(xs) = xs)\"\n    },\n    {\n      \"id\": \"two_pair_overlap\",\n      \"nl\": \"For two finite numeric pairs already ordered by start, if the second starts strictly before the first ends, the result is one pair with the first start and the larger end.\",\n      \"fol\": \"forall a, b, c, d. (finite_number(a) & finite_number(b) & finite_number(c) & finite_number(d) & a <= c & c < b -> merge(two_pairs(pair(a, b), pair(c, d))) = singleton(pair(a, max(b, d))))\"\n    },\n    {\n      \"id\": \"endpoint_touch\",\n      \"nl\": \"Two finite numeric pairs whose second start equals the first end stay separate if the first start is no greater than the second start.\",\n      \"fol\": \"forall a, b, d. (finite_number(a) & finite_number(b) & finite_number(d) & a <= b -> merge(two_pairs(pair(a, b), pair(b, d))) = two_pairs(pair(a, b), pair(b, d)))\"\n    },\n    {\n      \"id\": \"sort_by_start\",\n      \"nl\": \"Two finite numeric pairs presented in descending start order produce the same merged values as those same pairs presented in ascending start order.\",\n      \"fol\": \"forall a, b, c, d. (finite_number(a) & finite_number(b) & finite_number(c) & finite_number(d) & a > c -> merge(two_pairs(pair(a, b), pair(c, d))) = merge(two_pairs(pair(c, d), pair(a, b))))\"\n    },\n    {\n      \"id\": \"total_merged_lengths\",\n      \"nl\": \"For arrays of numeric pairs, total accumulates end minus start plus one for each merged pair, in output order, using JavaScript number arithmetic.\",\n      \"fol\": \"forall xs. (numeric_pair_array(xs) -> same_js_value(total(xs), sum_inclusive_lengths_js(merge(xs))))\"\n    },\n    {\n      \"id\": \"duplicate_singletons\",\n      \"nl\": \"Two copies of the same finite numeric singleton interval stay separate and total two.\",\n      \"fol\": \"forall a. (finite_number(a) -> merge(two_pairs(pair(a, a), pair(a, a))) = two_pairs(pair(a, a), pair(a, a)) & total(two_pairs(pair(a, a), pair(a, a))) = 2)\"\n    },\n    {\n      \"id\": \"short_json_pair\",\n      \"nl\": \"A JSON array containing a single one-element array is accepted, and the missing end is printed as null.\",\n      \"fol\": \"forall a. (finite_number(a) -> exit_status(cli(json(singleton(singleton(a))))) = 0 & stdout(cli(json(singleton(singleton(a))))) = concat(json(singleton(pair(a, null))), \\\"\\\\n\\\"))\"\n    },\n    {\n      \"id\": \"invalid_json\",\n      \"nl\": \"A nonempty first argument that is not valid JSON causes an uncaught SyntaxError, exit status 1, and no standard output.\",\n      \"fol\": \"forall s. (nonempty_invalid_json(s) -> contains(stderr(cli(s)), \\\"SyntaxError:\\\") & exit_status(cli(s)) = 1 & stdout(cli(s)) = \\\"\\\")\"\n    },\n    {\n      \"id\": \"object_input_error\",\n      \"nl\": \"A top-level JSON object causes the CLI to report “TypeError: intervals.slice is not a function” and exit with status 1 without printing a result.\",\n      \"fol\": \"forall s. (parses_to_json_object(s) -> contains(stderr(cli(s)), \\\"TypeError: intervals.slice is not a function\\\") & exit_status(cli(s)) = 1 & stdout(cli(s)) = \\\"\\\")\"\n    }\n  ]\n}",
+          "refusal": null,
+          "role": "assistant"
+        },
+        "native_finish_reason": "completed"
+      }
+    ],
+    "created": 1796211642,
+    "id": "gen-1796211642-r8yinz0Kr8rioShkakfk",
+    "model": "openai/gpt-6.2-sol",
+    "object": "chat.completion",
+    "provider": "OpenAI",
+    "service_tier": "default",
+    "system_fingerprint": null,
+    "usage": {
+      "completion_tokens": 1224,
+      "completion_tokens_details": {
+        "audio_tokens": 0,
+        "image_tokens": 0,
+        "reasoning_tokens": 0
+      },
+      "cost": 0.014224,
+      "cost_details": {
+        "upstream_inference_completions_cost": 0.01224,
+        "upstream_inference_cost": 0.014224,
+        "upstream_inference_prompt_cost": 0.001984
+      },
+      "is_byok": false,
+      "prompt_tokens": 992,
+      "prompt_tokens_details": {
+        "audio_tokens": 0,
+        "cache_write_tokens": 0,
+        "cached_tokens": 0,
+        "video_tokens": 0
+      },
+      "total_tokens": 2216
+    }
+  }
+}
