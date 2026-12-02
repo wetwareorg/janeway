@@ -281,13 +281,21 @@ impl Sandbox for Docker {
             "/check/check.py",
         ]);
         // The daemon owns the container, so killing the `docker run` client is not enough.
+        // Bounded: a hung daemon must not hold the worker past the check's deadline.
         let rm = || {
-            Command::new("docker")
+            if let Ok(mut ch) = Command::new("docker")
                 .args(["rm", "-f", &name])
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
-                .status()
-                .ok();
+                .spawn()
+            {
+                let end = Instant::now() + Duration::from_secs(30);
+                while matches!(ch.try_wait(), Ok(None)) && Instant::now() < end {
+                    std::thread::sleep(Duration::from_millis(100));
+                }
+                ch.kill().ok();
+                ch.wait().ok();
+            }
         };
         run_cmd(c, self.timeout + Duration::from_secs(30), &rm)
     }
