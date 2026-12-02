@@ -62,8 +62,9 @@ status, every file hash and the whole chain with its own SHA-256, without the Ru
 - `--sandbox local` runs checks on the host with no isolation. Use it only for reviewed checks.
 - Generator `~x-ai/grok-latest`, critic `~google/gemini-pro-latest` (change with `--generator`,
   `--critic`). Each is pinned by the hash of its model, parameters and charter.
-- `--replay --minds runs/x/minds` reruns a pipeline offline from stored model calls. CI replays
-  every run in `runs/` in fresh sandboxes and requires the same `spec.json`.
+- `janeway run runs/x/src --out OUT --minds runs/x/minds --charters runs/x --replay` reruns a
+  pipeline from its frozen SRC, archived charters and stored model calls, with no model access.
+  CI does this for every run in `runs/` in fresh sandboxes and requires the same `spec.json`.
 
 ## Limits
 
