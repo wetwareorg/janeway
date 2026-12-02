@@ -116,7 +116,7 @@ impl Mind {
                                 .collect::<String>()
                         );
                     }
-                    Err(ureq::Error::Status(c, _)) if c != 429 && c < 500 => {
+                    Err(ureq::Error::Status(c, _)) if c != 408 && c != 429 && c < 500 => {
                         bail!("{} ({}) failed: HTTP {c}", self.role, self.model)
                     }
                     Err(e) => last = e.to_string(),
