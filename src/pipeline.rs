@@ -1,0 +1,543 @@
+//! describe → falsify → verify → redescribe.
+
+use crate::fol;
+use crate::mind::Mind;
+use crate::rule::{self, Outcome, Status};
+use crate::sandbox::{self, Run, Sandbox, Verdict};
+use crate::trace::{Tracer, sha256_hex};
+use anyhow::{Context, Result, bail};
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+
+pub const GENERATOR: &str = include_str!("../charters/generator.md");
+pub const CRITIC: &str = include_str!("../charters/critic.md");
+const MAX_SRC_CHARS: usize = 150_000;
+
+pub struct Claim {
+    pub id: String,
+    pub nl: String,
+    pub fol: String,
+    pub canon: Option<String>,
+    pub error: Option<String>,
+    pub assembly: usize,
+    pub falsifiable: bool,
+    pub objection: String,
+    pub outcomes: Vec<Outcome>,
+    pub status: Status,
+    pub witnesses: Vec<Value>,
+}
+
+pub struct Check {
+    pub id: String,
+    pub claim: String,
+    pub attack: String,
+}
+
+/// The program as the models see it: every UTF-8 file with its path, in sorted order.
+pub fn render_src(dir: &Path, files: &[(String, String)]) -> (String, bool) {
+    let mut s = String::new();
+    let mut truncated = false;
+    for (p, _) in files {
+        let Ok(text) = std::fs::read_to_string(dir.join(p)) else {
+            continue;
+        };
+        let block = format!("=== {p} ===\n{text}\n");
+        if s.len() + block.len() > MAX_SRC_CHARS {
+            truncated = true;
+            continue;
+        }
+        s.push_str(&block);
+    }
+    (s, truncated)
+}
+
+fn str_of(v: &Value, k: &str) -> String {
+    v.get(k)
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+fn snake(s: &str) -> String {
+    let s: String = s
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() {
+                c.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let s = s.trim_matches('_').to_string();
+    if s.is_empty() {
+        "x".into()
+    } else {
+        s.chars().take(48).collect()
+    }
+}
+
+fn unique(id: String, seen: &mut BTreeSet<String>) -> String {
+    let mut k = id.clone();
+    let mut n = 2;
+    while !seen.insert(k.clone()) {
+        k = format!("{id}_{n}");
+        n += 1;
+    }
+    k
+}
+
+pub struct Config {
+    pub src: PathBuf,
+    pub out: PathBuf,
+    pub generator: Mind,
+    pub critic: Mind,
+    pub sandbox: Box<dyn Sandbox>,
+    pub jobs: usize,
+    pub max_claims: usize,
+}
+
+pub fn run(cfg: Config) -> Result<Value> {
+    let out = &cfg.out;
+    if out.join("trace.txt").exists() {
+        bail!("{} already holds a run", out.display());
+    }
+    std::fs::create_dir_all(out.join("checks"))?;
+    let src_dir = out.join("src");
+    if src_dir.exists() {
+        std::fs::remove_dir_all(&src_dir)?;
+    }
+    let (src_hash, files) = sandbox::snapshot(&cfg.src, &src_dir)?;
+    let sham = out.join("sham");
+    std::fs::create_dir_all(&sham)?;
+    std::fs::write(out.join("charter-generator.md"), &cfg.generator.charter)?;
+    std::fs::write(out.join("charter-critic.md"), &cfg.critic.charter)?;
+    let mut t = Tracer::create(&out.join("trace.txt"))?;
+    let (text, truncated) = render_src(&src_dir, &files);
+    t.emit(json!({
+        "e": "run", "janeway": env!("CARGO_PKG_VERSION"), "src": src_hash, "files": files.len(),
+        "truncated": truncated, "sandbox": cfg.sandbox.describe(),
+        "generator": {"model": cfg.generator.model, "id": cfg.generator.id(), "charter": sha256_hex(cfg.generator.charter.as_bytes())},
+        "critic": {"model": cfg.critic.model, "id": cfg.critic.id(), "charter": sha256_hex(cfg.critic.charter.as_bytes())},
+    }))?;
+    for (p, h) in &files {
+        t.emit(json!({"e": "file", "path": p, "sha256": h}))?;
+    }
+
+    // 1. describe
+    eprintln!("describe: {} files, {} chars", files.len(), text.len());
+    let r = cfg.generator.ask(&format!(
+        "Describe SRC. Reply {{\"summary\": <one paragraph: what SRC is and does>, \"claims\": [<at most {} claims>]}}.\n\nSRC:\n{text}",
+        cfg.max_claims
+    ))?;
+    let summary = str_of(&r.json, "summary");
+    t.emit(json!({"e": "describe", "request": r.request, "summary": summary}))?;
+    let mut seen = BTreeSet::new();
+    let mut claims: Vec<Claim> = Vec::new();
+    let mut sig = BTreeMap::new();
+    for c in r
+        .json
+        .get("claims")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .take(cfg.max_claims)
+    {
+        let id = unique(snake(&str_of(c, "id")), &mut seen);
+        let (nl, f) = (str_of(c, "nl"), str_of(c, "fol"));
+        let parsed = fol::parse(&f).and_then(|p| {
+            let mut s = sig.clone();
+            fol::signature(&p, &mut s)?;
+            sig = s;
+            Ok(p)
+        });
+        let (canon, error, assembly) = match &parsed {
+            Ok(p) => (Some(fol::canon(p)), None, fol::assembly_index(p)),
+            Err(e) => (None, Some(e.clone()), 0),
+        };
+        t.emit(json!({"e": "claim", "id": id, "nl": nl, "fol": f, "canon": canon, "error": error, "assembly_index": assembly, "well_formed": parsed.is_ok()}))?;
+        claims.push(Claim {
+            id,
+            nl,
+            fol: f,
+            canon,
+            error,
+            assembly,
+            falsifiable: false,
+            objection: String::new(),
+            outcomes: vec![],
+            status: Status::IllFormed,
+            witnesses: vec![],
+        });
+    }
+
+    // 2. falsify
+    let listing: Vec<Value> = claims
+        .iter()
+        .filter(|c| c.canon.is_some())
+        .map(|c| json!({"id": c.id, "nl": c.nl, "fol": c.canon}))
+        .collect();
+    eprintln!("falsify: {} well-formed claims", listing.len());
+    let mut checks: Vec<Check> = Vec::new();
+    if !listing.is_empty() {
+        let r = cfg.critic.ask(&format!(
+            "Claims:\n{}\n\nSRC:\n{text}",
+            serde_json::to_string_pretty(&listing)?
+        ))?;
+        let by_id: BTreeMap<String, Value> = r
+            .json
+            .get("critiques")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|v| (str_of(&v, "id"), v))
+            .collect();
+        let mut cseen = BTreeSet::new();
+        for c in claims.iter_mut().filter(|c| c.canon.is_some()) {
+            let k = by_id
+                .get(&c.id)
+                .cloned()
+                .unwrap_or(json!({"falsifiable": false, "objection": "critic gave no critique"}));
+            c.falsifiable = k
+                .get("falsifiable")
+                .and_then(Value::as_bool)
+                .unwrap_or(false);
+            c.objection = str_of(&k, "objection");
+            t.emit(json!({"e": "critique", "claim": c.id, "request": r.request, "falsifiable": c.falsifiable, "objection": c.objection}))?;
+            if !c.falsifiable {
+                continue;
+            }
+            for k in k
+                .get("checks")
+                .and_then(Value::as_array)
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .take(3)
+            {
+                let id = unique(format!("{}__{}", c.id, snake(&str_of(k, "id"))), &mut cseen);
+                let code = k
+                    .get("code")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string();
+                std::fs::write(out.join("checks").join(format!("{id}.py")), &code)?;
+                t.emit(json!({"e": "check", "id": id, "claim": c.id, "attack": str_of(k, "attack"), "code_sha256": sha256_hex(code.as_bytes())}))?;
+                checks.push(Check {
+                    id,
+                    claim: c.id.clone(),
+                    attack: str_of(k, "attack"),
+                });
+            }
+        }
+    }
+
+    // 3. verify: SRC, sham, and SRC again when SRC fails.
+    eprintln!("verify: {} checks", checks.len());
+    let results = execute(
+        &checks,
+        out,
+        &src_dir.canonicalize()?,
+        &sham.canonicalize()?,
+        cfg.sandbox.as_ref(),
+        cfg.jobs,
+    );
+    for (k, (real, sham_run, again)) in checks.iter().zip(&results) {
+        for (u, r) in [
+            ("src", Some(real)),
+            ("sham", Some(sham_run)),
+            ("src-again", again.as_ref()),
+        ] {
+            if let Some(r) = r {
+                t.emit(json!({"e": "exec", "check": k.id, "universe": u, "run": r.json()}))?;
+            }
+        }
+        let o = rule::outcome(
+            real.verdict,
+            again.as_ref().map(|r| r.verdict),
+            sham_run.verdict,
+        );
+        t.emit(json!({"e": "outcome", "check": k.id, "claim": k.claim, "outcome": o.as_str()}))?;
+        let c = claims.iter_mut().find(|c| c.id == k.claim).unwrap();
+        c.outcomes.push(o);
+        if o == Outcome::Refutes {
+            c.witnesses
+                .push(json!({"check": k.id, "attack": k.attack, "witness": real.witness}));
+        }
+    }
+    for c in claims.iter_mut() {
+        c.status = rule::status(c.canon.is_some(), c.falsifiable, &c.outcomes);
+        t.emit(json!({"e": "status", "claim": c.id, "status": c.status.as_str()}))?;
+    }
+
+    // 4. redescribe
+    let survivors: Vec<&Claim> = claims
+        .iter()
+        .filter(|c| c.status == Status::Corroborated)
+        .collect();
+    let verdicts: Vec<Value> = claims.iter().map(|c| json!({"id": c.id, "nl": c.nl, "status": c.status.as_str(), "objection": c.objection, "counterexamples": c.witnesses})).collect();
+    eprintln!(
+        "redescribe: {} of {} claims survived",
+        survivors.len(),
+        claims.len()
+    );
+    let r = cfg.generator.ask(&format!(
+        "Your description of SRC was:\n{summary}\n\nThe critic ran attacks in sandboxes. Results:\n{}\n\nRewrite the description so it asserts only what survived. Reply {{\"summary\": <one paragraph built only from corroborated claims; say plainly what was refuted>, \"claims\": [{{\"id\": <a corroborated id>, \"nl\": <the claim restated as tested>}}]}}. Use exactly the corroborated ids: {}.",
+        serde_json::to_string_pretty(&verdicts)?,
+        serde_json::to_string(&survivors.iter().map(|c| &c.id).collect::<Vec<_>>())?
+    ))?;
+    let restated: BTreeMap<String, String> = r
+        .json
+        .get("claims")
+        .and_then(Value::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .iter()
+        .map(|v| (str_of(v, "id"), str_of(v, "nl")))
+        .collect();
+    let dropped: Vec<&String> = restated
+        .keys()
+        .filter(|k| !survivors.iter().any(|c| &&c.id == k))
+        .collect();
+    let spec_star = json!({
+        "src": src_hash,
+        "summary": str_of(&r.json, "summary"),
+        "corroborated": survivors.iter().map(|c| json!({"id": c.id, "nl": restated.get(&c.id).filter(|s| !s.is_empty()).unwrap_or(&c.nl), "fol": c.canon, "assembly_index": c.assembly})).collect::<Vec<_>>(),
+        "refuted": claims.iter().filter(|c| c.status == Status::Refuted).map(|c| json!({"id": c.id, "nl": c.nl, "fol": c.canon, "counterexamples": c.witnesses})).collect::<Vec<_>>(),
+        "inconclusive": claims.iter().filter(|c| c.status == Status::Inconclusive).map(|c| json!({"id": c.id, "nl": c.nl})).collect::<Vec<_>>(),
+        "unfalsifiable": claims.iter().filter(|c| c.status == Status::Unfalsifiable).map(|c| json!({"id": c.id, "nl": c.nl, "objection": c.objection})).collect::<Vec<_>>(),
+        "ill_formed": claims.iter().filter(|c| c.status == Status::IllFormed).map(|c| json!({"id": c.id, "nl": c.nl, "fol": c.fol, "error": c.error})).collect::<Vec<_>>(),
+    });
+    let spec_text = serde_json::to_string_pretty(&spec_star)? + "\n";
+    std::fs::write(out.join("spec.json"), &spec_text)?;
+    t.emit(json!({"e": "redescribe", "request": r.request, "dropped": dropped, "spec_sha256": sha256_hex(spec_text.as_bytes())}))?;
+    let head = t.emit(json!({"e": "end", "claims": claims.len(), "checks": checks.len(), "corroborated": survivors.len()}))?;
+    let md = render_md(&spec_star, &head);
+    std::fs::write(out.join("SPEC.md"), md)?;
+    std::fs::remove_dir_all(&sham).ok();
+    Ok(json!({"head": head, "spec": spec_star}))
+}
+
+fn execute(
+    checks: &[Check],
+    out: &Path,
+    src: &Path,
+    sham: &Path,
+    sb: &dyn Sandbox,
+    jobs: usize,
+) -> Vec<(Run, Run, Option<Run>)> {
+    let next = Mutex::new(0usize);
+    let res: Mutex<Vec<Option<(Run, Run, Option<Run>)>>> =
+        Mutex::new((0..checks.len()).map(|_| None).collect());
+    std::thread::scope(|s| {
+        for _ in 0..jobs.max(1) {
+            s.spawn(|| {
+                loop {
+                    let i = {
+                        let mut n = next.lock().unwrap();
+                        let i = *n;
+                        *n += 1;
+                        i
+                    };
+                    if i >= checks.len() {
+                        break;
+                    }
+                    let script = out
+                        .join("checks")
+                        .join(format!("{}.py", checks[i].id))
+                        .canonicalize()
+                        .unwrap();
+                    let real = sb.run(&script, src);
+                    let sham_run = sb.run(&script, sham);
+                    let again = (real.verdict == Verdict::Fail).then(|| sb.run(&script, src));
+                    eprintln!(
+                        "  {:<60} {} / sham {}",
+                        checks[i].id,
+                        real.verdict.as_str(),
+                        sham_run.verdict.as_str()
+                    );
+                    res.lock().unwrap()[i] = Some((real, sham_run, again));
+                }
+            });
+        }
+    });
+    res.into_inner()
+        .unwrap()
+        .into_iter()
+        .map(Option::unwrap)
+        .collect()
+}
+
+pub fn render_md(s: &Value, head: &str) -> String {
+    let mut m = format!(
+        "# SPEC*\n\nSRC `{}` · trace head `{head}`\n\n{}\n",
+        s["src"].as_str().unwrap_or(""),
+        s["summary"].as_str().unwrap_or("")
+    );
+    let sec = |m: &mut String, title: &str, key: &str, extra: &dyn Fn(&Value) -> String| {
+        let a = s[key].as_array().cloned().unwrap_or_default();
+        if a.is_empty() {
+            return;
+        }
+        m.push_str(&format!("\n## {title} ({})\n\n", a.len()));
+        for c in a {
+            m.push_str(&format!(
+                "- **{}**: {}{}\n",
+                c["id"].as_str().unwrap_or(""),
+                c["nl"].as_str().unwrap_or(""),
+                extra(&c)
+            ));
+        }
+    };
+    let fol = |c: &Value| {
+        c["fol"]
+            .as_str()
+            .map(|f| format!("  \n  `{f}`"))
+            .unwrap_or_default()
+    };
+    sec(&mut m, "Corroborated", "corroborated", &fol);
+    sec(&mut m, "Refuted", "refuted", &|c: &Value| {
+        let w: Vec<String> = c["counterexamples"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .map(|w| {
+                format!(
+                    "  \n  counterexample ({}): `{}`",
+                    w["check"].as_str().unwrap_or(""),
+                    w["witness"]
+                        .to_string()
+                        .chars()
+                        .take(300)
+                        .collect::<String>()
+                )
+            })
+            .collect();
+        fol(c) + &w.concat()
+    });
+    sec(&mut m, "Inconclusive", "inconclusive", &|_| String::new());
+    sec(&mut m, "Unfalsifiable", "unfalsifiable", &|c: &Value| {
+        format!("  \n  critic: {}", c["objection"].as_str().unwrap_or(""))
+    });
+    sec(&mut m, "Ill-formed", "ill_formed", &|c: &Value| {
+        format!(
+            "  \n  `{}`: {}",
+            c["fol"].as_str().unwrap_or(""),
+            c["error"].as_str().unwrap_or("")
+        )
+    });
+    m
+}
+
+/// Re-derives a run from its directory: the chain, file hashes, pins, outcomes, statuses and SPEC*.
+pub fn audit(dir: &Path) -> Result<Value> {
+    let (head, ev) = crate::trace::read(&dir.join("trace.txt"))?;
+    let get = |e: &'static str| ev.iter().filter(move |v| v["e"] == e);
+    let run = get("run").next().context("no run event")?;
+    for (role, f) in [
+        ("generator", "charter-generator.md"),
+        ("critic", "charter-critic.md"),
+    ] {
+        let h = sha256_hex(&std::fs::read(dir.join(f))?);
+        if run[role]["charter"] != h {
+            bail!("{role} charter does not match its pin");
+        }
+    }
+    let mut manifest = String::new();
+    for f in get("file") {
+        let p = f["path"].as_str().unwrap();
+        if sha256_hex(&std::fs::read(dir.join("src").join(p))?) != f["sha256"] {
+            bail!("src/{p} does not match the trace");
+        }
+        manifest.push_str(&format!("{}  {p}\n", f["sha256"].as_str().unwrap()));
+    }
+    if run["src"] != sha256_hex(manifest.as_bytes()) {
+        bail!("SRC manifest does not match the trace");
+    }
+    let mut outcomes: BTreeMap<String, Vec<Outcome>> = BTreeMap::new();
+    for k in get("check") {
+        let id = k["id"].as_str().unwrap();
+        if sha256_hex(&std::fs::read(dir.join("checks").join(format!("{id}.py")))?)
+            != k["code_sha256"]
+        {
+            bail!("check {id} does not match the trace");
+        }
+        let v = |u: &str| {
+            get("exec")
+                .find(|x| x["check"] == id && x["universe"] == u)
+                .map(|x| match x["run"]["verdict"].as_str() {
+                    Some("pass") => Verdict::Pass,
+                    Some("fail") => Verdict::Fail,
+                    _ => Verdict::Error,
+                })
+        };
+        let o = rule::outcome(
+            v("src").context("no src run")?,
+            v("src-again"),
+            v("sham").context("no sham run")?,
+        );
+        let rec = get("outcome")
+            .find(|x| x["check"] == id)
+            .context("no outcome")?;
+        if rec["outcome"] != o.as_str() {
+            bail!(
+                "check {id}: recorded {} but the rule gives {}",
+                rec["outcome"],
+                o.as_str()
+            );
+        }
+        outcomes
+            .entry(k["claim"].as_str().unwrap().to_string())
+            .or_default()
+            .push(o);
+    }
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for c in get("claim") {
+        let id = c["id"].as_str().unwrap();
+        let wf = c["well_formed"].as_bool().unwrap_or(false);
+        if wf != fol::parse(c["fol"].as_str().unwrap_or("")).is_ok() {
+            bail!("claim {id}: well_formed disagrees with the parser");
+        }
+        let fz = get("critique")
+            .find(|x| x["claim"] == id)
+            .and_then(|x| x["falsifiable"].as_bool())
+            .unwrap_or(false);
+        let s = rule::status(wf, fz, outcomes.get(id).map(Vec::as_slice).unwrap_or(&[]));
+        let rec = get("status")
+            .find(|x| x["claim"] == id)
+            .context("no status")?;
+        if rec["status"] != s.as_str() {
+            bail!(
+                "claim {id}: recorded {} but the rule gives {}",
+                rec["status"],
+                s.as_str()
+            );
+        }
+        *counts.entry(s.as_str()).or_default() += 1;
+    }
+    let spec = std::fs::read(dir.join("spec.json"))?;
+    if get("redescribe").next().context("no redescribe")?["spec_sha256"] != sha256_hex(&spec) {
+        bail!("spec.json does not match the trace");
+    }
+    let spec: Value = serde_json::from_slice(&spec)?;
+    for c in spec["corroborated"].as_array().cloned().unwrap_or_default() {
+        if counts.is_empty()
+            || get("status")
+                .find(|x| x["claim"] == c["id"])
+                .map(|x| x["status"] != "corroborated")
+                .unwrap_or(true)
+        {
+            bail!(
+                "SPEC* lists {} as corroborated but the trace does not",
+                c["id"]
+            );
+        }
+    }
+    Ok(json!({"head": head, "events": ev.len(), "statuses": counts}))
+}

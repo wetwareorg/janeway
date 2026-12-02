@@ -1,0 +1,10 @@
+name = "janeway"
+version = "0.1.0"
+defaultTargets = ["Janeway", "janeway-audit"]
+
+[[lean_lib]]
+name = "Janeway"
+
+[[lean_exe]]
+name = "janeway-audit"
+root = "Main"
