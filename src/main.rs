@@ -77,7 +77,7 @@ enum Cmd {
         run: PathBuf,
         #[arg(long)]
         out: PathBuf,
-        /// docker or local; must match what the run used for its trace head to match.
+        /// docker (default) or local; the trace head matches only on the backend the run used.
         #[arg(long)]
         sandbox: Option<String>,
         #[arg(long)]
@@ -231,7 +231,8 @@ fn main() -> Result<()> {
                 critic: s(&r["critic"]["model"]),
                 gen_charter: read("charter-generator.md")?,
                 critic_charter: read("charter-critic.md")?,
-                sandbox: sandbox.unwrap_or_else(|| s(&r["sandbox"]["backend"])),
+                // Never take isolation from the bundle: its stored critic replies are its checks.
+                sandbox: sandbox.unwrap_or_else(|| "docker".into()),
                 dockerfile,
                 replay: true,
                 jobs,
@@ -248,6 +249,12 @@ fn main() -> Result<()> {
                 protocol,
                 skipped,
             })?;
+            let minds = out.join("minds");
+            std::fs::create_dir_all(&minds)?;
+            for e in std::fs::read_dir(run.join("minds"))? {
+                let e = e?;
+                std::fs::copy(e.path(), minds.join(e.file_name()))?;
+            }
             let same = if protocol >= 2 {
                 got["head"] == head.as_str()
             } else {
