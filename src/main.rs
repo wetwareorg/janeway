@@ -257,7 +257,7 @@ fn main() -> Result<()> {
             })?;
             let spec_same =
                 std::fs::read(run.join("spec.json"))? == std::fs::read(out.join("spec.json"))?;
-            if protocol >= 2 && got["head"] == head.as_str() {
+            if protocol >= 2 && got["head"] == head.as_str() && spec_same {
                 println!(
                     "replay of {} matches (protocol 2, trace head)",
                     run.display()
