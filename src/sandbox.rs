@@ -303,7 +303,7 @@ pub fn snapshot(src: &Path, dst: &Path, exclude: &Path) -> Result<(String, Vec<(
         let name = root.file_name().unwrap().to_string_lossy().to_string();
         mkdir(dst)?;
         copy(&root, &dst.join(&name))?;
-        files.push((name, sha256_hex(&std::fs::read(&root)?)));
+        files.push((name.clone(), sha256_hex(&std::fs::read(dst.join(&name))?)));
     } else {
         let exclude = exclude.canonicalize()?;
         mkdir(dst)?;
@@ -371,7 +371,7 @@ fn walk(
             let rel = p.strip_prefix(root)?.to_string_lossy().to_string();
             let to = dst.join(&rel);
             copy(&p, &to)?;
-            files.push((rel, sha256_hex(&std::fs::read(&p)?)));
+            files.push((rel, sha256_hex(&std::fs::read(&to)?)));
         }
     }
     Ok(())
