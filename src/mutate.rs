@@ -60,7 +60,9 @@ fn scan(path: &str, text: &str, out: &mut Vec<(u8, Site)>) {
     for (ln, line) in text.split_inclusive('\n').enumerate() {
         let b = line.as_bytes();
         let t = line.trim_start();
-        if t.starts_with("//") || t.starts_with("/*") || t.starts_with('*') || t.starts_with('#') {
+        let slash =
+            !hash_comments && (t.starts_with("//") || t.starts_with("/*") || t.starts_with('*'));
+        if slash || t.starts_with('#') {
             base += line.len();
             continue;
         }
@@ -83,7 +85,8 @@ fn scan(path: &str, text: &str, out: &mut Vec<(u8, Site)>) {
                 i += 1;
                 continue;
             }
-            if (hash_comments && c == b'#') || b[i..].starts_with(b"//") {
+            // In Python `//` is floor division, not a comment.
+            if (hash_comments && c == b'#') || (!hash_comments && b[i..].starts_with(b"//")) {
                 break;
             }
             let prev = if i > 0 { b[i - 1] } else { b' ' };
@@ -227,5 +230,18 @@ mod tests {
         let m = apply(src.as_bytes(), s).unwrap();
         assert!(String::from_utf8(m).unwrap().contains("if n < 9"));
         assert!(allowed("9", "10") && !allowed("9", "11") && !allowed("<", ">"));
+    }
+
+    #[test]
+    fn floor_division_is_not_a_comment() {
+        let lines = |path: &str, src: &str| -> Vec<String> {
+            let mut v = Vec::new();
+            scan(path, src, &mut v);
+            v.iter()
+                .map(|(_, s)| format!("{}->{}", s.from, s.to))
+                .collect()
+        };
+        assert!(lines("a.py", "    return n // 2 + 1\n").contains(&"+->-".to_string()));
+        assert!(!lines("a.c", "x = 1; // y < 2\n").contains(&"<-><=".to_string()));
     }
 }
