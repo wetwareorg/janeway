@@ -356,6 +356,8 @@ pub struct Snapshot {
 pub fn snapshot(src: &Path, dst: &Path, exclude: &Path, allow_secrets: bool) -> Result<Snapshot> {
     let mut files = Vec::new();
     let mut skipped = Vec::new();
+    // Screened before anything is written, so a credential never reaches the run directory.
+    let mut hits = (!allow_secrets).then(Vec::new);
     let root = src
         .canonicalize()
         .with_context(|| format!("SRC {}", src.display()))?;
@@ -365,23 +367,27 @@ pub fn snapshot(src: &Path, dst: &Path, exclude: &Path, allow_secrets: bool) -> 
             bail!("{name} looks like a credential file; refusing to send it to models");
         }
         mkdir(dst)?;
-        copy(&root, &dst.join(&name))?;
-        files.push((name.clone(), sha256_hex(&std::fs::read(dst.join(&name))?)));
+        if screen(&root, &name, &mut hits)? {
+            copy(&root, &dst.join(&name))?;
+            files.push((name.clone(), sha256_hex(&std::fs::read(dst.join(&name))?)));
+        }
     } else {
         let exclude = exclude.canonicalize()?;
         mkdir(dst)?;
-        walk(&root, &root, dst, &exclude, &mut files, &mut skipped)?;
+        walk(
+            &root,
+            &root,
+            dst,
+            &exclude,
+            &mut files,
+            &mut skipped,
+            &mut hits,
+        )?;
     }
     files.sort();
     skipped.sort();
-    if !allow_secrets {
-        let hits: Vec<String> = files
-            .iter()
-            .filter_map(|(p, _)| {
-                let b = std::fs::read(dst.join(p)).ok()?;
-                token(&String::from_utf8_lossy(&b)).map(|k| format!("{p} ({k})"))
-            })
-            .collect();
+    if let Some(mut hits) = hits {
+        hits.sort();
         if !hits.is_empty() {
             std::fs::remove_dir_all(dst).ok();
             bail!(
@@ -531,6 +537,21 @@ fn secret(name: &str) -> bool {
         .any(|e| lower.ends_with(e))
 }
 
+/// False, and the file noted in `hits`, when screening is on and it holds a credential.
+fn screen(p: &Path, rel: &str, hits: &mut Option<Vec<String>>) -> Result<bool> {
+    let Some(hits) = hits else {
+        return Ok(true);
+    };
+    let b = std::fs::read(p)?;
+    match token(&String::from_utf8_lossy(&b)) {
+        Some(k) => {
+            hits.push(format!("{rel} ({k})"));
+            Ok(false)
+        }
+        None => Ok(true),
+    }
+}
+
 fn walk(
     root: &Path,
     dir: &Path,
@@ -538,6 +559,7 @@ fn walk(
     exclude: &Path,
     files: &mut Vec<(String, String)>,
     skipped: &mut Vec<(String, &'static str)>,
+    hits: &mut Option<Vec<String>>,
 ) -> Result<()> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)?
         .filter_map(|e| e.ok().map(|e| e.path()))
@@ -567,8 +589,8 @@ fn walk(
         }
         if p.is_dir() {
             mkdir(&dst.join(&rel))?;
-            walk(root, &p, dst, exclude, files, skipped)?;
-        } else {
+            walk(root, &p, dst, exclude, files, skipped, hits)?;
+        } else if screen(&p, &rel, hits)? {
             let to = dst.join(&rel);
             copy(&p, &to)?;
             files.push((rel, sha256_hex(&std::fs::read(&to)?)));
