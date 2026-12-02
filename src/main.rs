@@ -229,6 +229,21 @@ fn main() -> Result<()> {
                     .collect::<Vec<_>>()
             });
             let read = |f: &str| std::fs::read_to_string(run.join(f));
+            // Protocol 1 did not record --max-claims; its describe request still states it.
+            let legacy_max = || -> Option<usize> {
+                let req = ev.iter().find(|e| e["e"] == "describe")?["request"].as_str()?;
+                let call: serde_json::Value = serde_json::from_slice(
+                    &std::fs::read(run.join("minds").join(format!("{req}.json"))).ok()?,
+                )
+                .ok()?;
+                let user = call["request"]["messages"][1]["content"].as_str()?;
+                user.split("[<at most ")
+                    .nth(1)?
+                    .split(' ')
+                    .next()?
+                    .parse()
+                    .ok()
+            };
             let got = go(Setup {
                 src: run.join("src"),
                 out: out.clone(),
@@ -243,7 +258,11 @@ fn main() -> Result<()> {
                 replay: true,
                 jobs,
                 timeout: r["sandbox"]["timeout"].as_u64().unwrap_or(60),
-                max_claims: r["max_claims"].as_u64().unwrap_or(12) as usize,
+                max_claims: r["max_claims"]
+                    .as_u64()
+                    .map(|n| n as usize)
+                    .or_else(legacy_max)
+                    .unwrap_or(12),
                 rounds: r["rounds"].as_u64().unwrap_or(1) as usize,
                 model_timeout: 900,
                 profile: if protocol >= 2 {
