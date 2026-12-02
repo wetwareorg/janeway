@@ -217,10 +217,9 @@ pub fn run(cfg: Config) -> Result<Value> {
             .collect();
         let mut cseen = BTreeSet::new();
         for c in claims.iter_mut().filter(|c| c.canon.is_some()) {
-            let k = by_id
-                .get(&c.id)
-                .cloned()
-                .unwrap_or(json!({"falsifiable": false, "objection": "critic gave no critique"}));
+            let k = by_id.get(&c.id).cloned().unwrap_or(
+                json!({"falsifiable": true, "objection": "critic gave no critique", "checks": []}),
+            );
             c.falsifiable = k
                 .get("falsifiable")
                 .and_then(Value::as_bool)
