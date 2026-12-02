@@ -128,6 +128,7 @@ fn site_table(dir: &Path, sites: &[Site]) -> String {
 
 struct Claim {
     id: String,
+    refines: Option<String>,
     nl: String,
     canon: Option<String>,
     parsed: Option<fol::F>,
@@ -182,9 +183,9 @@ fn take_claims(
             Err(e) => (None, Some(e.clone()), 0),
         };
         let mut ev = json!({"e": "claim", "id": id, "round": round, "nl": nl, "fol": f, "canon": canon, "error": error, "assembly_index": assembly, "well_formed": parsed.is_ok()});
-        let refines = str_of(c, "refines");
-        if round > 1 && refutable.contains(&refines) {
-            ev["refines"] = json!(refines);
+        let refines = Some(str_of(c, "refines")).filter(|r| round > 1 && refutable.contains(r));
+        if let Some(r) = &refines {
+            ev["refines"] = json!(r);
         }
         t.emit(ev)?;
         let (parsed, sig) = match parsed {
@@ -193,6 +194,7 @@ fn take_claims(
         };
         out.push(Claim {
             id,
+            refines,
             nl,
             canon,
             parsed,
@@ -349,6 +351,7 @@ pub fn run(cfg: Config) -> Result<Value> {
         let refuted: Vec<&Claim> = all
             .iter()
             .filter(|c| c.status == Status::Refuted && !c.witnesses.is_empty())
+            .filter(|c| !all.iter().any(|d| d.refines.as_ref() == Some(&c.id)))
             .collect();
         let refutable: BTreeSet<String> = refuted.iter().map(|c| c.id.clone()).collect();
         let r = if round == 1 {
