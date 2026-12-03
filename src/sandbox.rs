@@ -283,9 +283,14 @@ impl Sandbox for Docker {
             "-e",
             "PYTHONHASHSEED=0",
         ]);
-        c.arg("-v").arg(format!("{}:/src:ro", src.display()));
-        c.arg("-v")
-            .arg(format!("{}:/check/check.py:ro", script.display()));
+        c.arg("--mount").arg(format!(
+            "type=bind,source={},target=/src,readonly",
+            src.display()
+        ));
+        c.arg("--mount").arg(format!(
+            "type=bind,source={},target=/check/check.py,readonly",
+            script.display()
+        ));
         c.args([
             &self.image,
             "-s",

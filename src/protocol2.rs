@@ -510,7 +510,24 @@ pub fn run(cfg: Config) -> Result<Value> {
                 let adapter = k["adapter"].as_str().unwrap_or("").trim_end().to_string();
                 if !adapter.is_empty() {
                     let id = unique(format!("{}__formula", c.id), &mut cseen);
-                    let code = grounding::check(c.parsed.as_ref().unwrap(), &adapter);
+                    let f = c.parsed.as_ref().unwrap();
+                    let strict = grounding::check(f, &adapter);
+                    let code = match &cfg.reviewed {
+                        Some(dir)
+                            if std::fs::read(dir.join(format!("{id}.py"))).ok().as_deref()
+                                != Some(strict.as_bytes()) =>
+                        {
+                            let legacy = grounding::legacy_check(f, &adapter);
+                            if std::fs::read(dir.join(format!("{id}.py"))).ok().as_deref()
+                                == Some(legacy.as_bytes())
+                            {
+                                legacy
+                            } else {
+                                strict
+                            }
+                        }
+                        _ => strict,
+                    };
                     let mut mutants: Vec<String> = named.clone();
                     mutants.sort_by_key(|m| m[1..].parse::<usize>().unwrap_or(0));
                     mutants.dedup();
@@ -1240,7 +1257,7 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
             let (f, _) =
                 parse_claim(claim["canon"].as_str().unwrap_or("")).map_err(anyhow::Error::msg)?;
             if sha256_hex(adapter.as_bytes()) != k["adapter_sha256"]
-                || tail != grounding::evaluator(&f)
+                || (tail != grounding::evaluator(&f) && tail != grounding::legacy_evaluator(&f))
             {
                 bail!("formula check {id} is not the claim's formula over its adapter");
             }
@@ -1249,9 +1266,13 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         }
         let ms = list(&k["mutants"]);
         let mut universes: Vec<String> = ["src", "src-again", "sham"].map(String::from).to_vec();
+        let mut seen_mutants = BTreeSet::new();
         for m in &ms {
             if !mutants.contains_key(m) {
                 bail!("check {id} names unknown mutant {m}");
+            }
+            if !seen_mutants.insert(m.clone()) {
+                bail!("check {id} lists duplicate mutant {m}");
             }
             named.insert(m.clone());
             universes.push(format!("mutant:{m}"));
@@ -1261,7 +1282,9 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
             .collect();
         nexec += runs.len();
         let got: BTreeSet<String> = runs.iter().map(|x| str_of(x, "universe")).collect();
-        if got != universes.iter().cloned().collect::<BTreeSet<_>>() {
+        if runs.len() != universes.len()
+            || got != universes.iter().cloned().collect::<BTreeSet<_>>()
+        {
             bail!("check {id} was not run on exactly SRC, SRC again, the sham and its mutants");
         }
         if let Some(x) = runs.iter().find(|x| {

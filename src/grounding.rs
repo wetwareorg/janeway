@@ -282,13 +282,25 @@ fn existential(f: &F, positive: bool) -> bool {
 /// failing assignment can be reported as the counterexample. A failure is only a counterexample
 /// when no existential quantifier is involved; otherwise it is an error, since a witness may lie
 /// outside the sample.
-pub fn evaluator(f: &F) -> String {
+fn render_evaluator(f: &F, strict_cmp: bool) -> String {
     let (mut body, mut k) = (f, 0);
     while let F::Forall(b) = body {
         body = b;
         k += 1;
     }
     let vars: Vec<String> = (0..k).map(|d| format!("v{d}")).collect();
+    let cmp_body = if strict_cmp {
+        r#"    if type(a) is bool or type(b) is bool:
+        if type(a) is not type(b):
+            return op == "!="
+        if op not in ("=", "!="):
+            return False
+    try:
+        return bool({"=": _op.eq, "!=": _op.ne, "<": _op.lt, "<=": _op.le, ">": _op.gt, ">=": _op.ge}[op](a, b))"#
+    } else {
+        r#"    try:
+        return {"=": _op.eq, "!=": _op.ne, "<": _op.lt, "<=": _op.le, ">": _op.gt, ">=": _op.ge}[op](a, b)"#
+    };
     format!(
         r#"import builtins as _bi, itertools as _it, json as _json, operator as _op, sys as _sys
 _D = list(DOMAIN)
@@ -304,8 +316,7 @@ def _v(x):
 def _cmp(a, op, b):
     a, b = _v(a), _v(b)
     # An ordering between values of different sorts is false, as `=` is.
-    try:
-        return {{"=": _op.eq, "!=": _op.ne, "<": _op.lt, "<=": _op.le, ">": _op.gt, ">=": _op.ge}}[op](a, b)
+{cmp_body}
     except TypeError:
         return False
 def _defined(f, x):
@@ -351,9 +362,23 @@ print(_json.dumps({{"verdict": "pass", "witness": {{"assignments": _n, "domain":
     )
 }
 
+pub fn evaluator(f: &F) -> String {
+    render_evaluator(f, true)
+}
+
+/// Legacy evaluator preserved strictly for auditing pre-hardening frozen Protocol 2 traces.
+pub fn legacy_evaluator(f: &F) -> String {
+    render_evaluator(f, false)
+}
+
 /// The whole formula check: the adapter, the marker, then the evaluator.
 pub fn check(f: &F, adapter: &str) -> String {
     format!("{}{MARK}{}", adapter.trim_end(), evaluator(f))
+}
+
+/// Legacy formula check preserved strictly for replaying pre-hardening frozen Protocol 2 bundles.
+pub fn legacy_check(f: &F, adapter: &str) -> String {
+    format!("{}{MARK}{}", adapter.trim_end(), legacy_evaluator(f))
 }
 
 #[cfg(test)]
@@ -425,9 +450,15 @@ mod tests {
         let out = run(&check(&parse_closed("forall x. p(f(x))").unwrap(), inner));
         assert!(!out.contains("verdict"), "{out}");
         // NumPy-style comparisons return truthy values that are not `True`.
-        let np = "class N:\n    def __eq__(s, o): return 1\ndef f(x): return N()\nDOMAIN = [1]\n";
+        let np = "class N:\n    def __eq__(s, o): return 2\ndef f(x): return N()\nDOMAIN = [1]\n";
         let e = parse_closed("forall x. exists y. f(y) = x").unwrap();
         assert!(run(&check(&e, np)).contains("\"verdict\": \"pass\""));
+        let iff = parse_closed("forall x. (f(x) = x) <-> (x = 1)").unwrap();
+        assert!(run(&check(&iff, np)).contains("\"verdict\": \"pass\""));
+        // Python bool is an int subclass; cross-sort comparisons with ints must not coerce.
+        let b_adapter = "def b(x): return True\nDOMAIN = [1, 2]\n";
+        let beq = parse_closed("forall x. b(x) != x & ~(b(x) = x) & ~(b(x) < x)").unwrap();
+        assert!(run(&check(&beq, b_adapter)).contains("\"verdict\": \"pass\""));
         let undef = "def f(x): return None\nDOMAIN = [1, 3]\n";
         let e = parse_closed("forall x. x = 1 -> forall y. f(y) = 1").unwrap();
         let out = run(&check(&e, undef));
