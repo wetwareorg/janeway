@@ -233,7 +233,8 @@ fn term(t: &Term) -> String {
             format!("{sign}{int}{dot}{frac}")
         }
         Term::Str(s) => serde_json::to_string(s).unwrap(),
-        Term::App(f, a) => format!("{}({})", py_name(f), args(a)),
+        // An undefined argument leaves the whole atom undefined, not false.
+        Term::App(f, a) => format!("_v({}({}))", py_name(f), args(a)),
     }
 }
 
@@ -413,6 +414,9 @@ mod tests {
             &parse_closed("forall x. f(x) = f(x)").unwrap(),
             none,
         ));
+        assert!(!out.contains("verdict"), "{out}");
+        let inner = "def f(x): return None\ndef p(x): return x is not None\nDOMAIN = [1]\n";
+        let out = run(&check(&parse_closed("forall x. p(f(x))").unwrap(), inner));
         assert!(!out.contains("verdict"), "{out}");
     }
 
