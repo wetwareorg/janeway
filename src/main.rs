@@ -61,7 +61,8 @@ enum Cmd {
         api_key_env: String,
         #[arg(long, default_value_t = 4)]
         jobs: usize,
-        #[arg(long, default_value_t = 60)]
+        /// Seconds one check may run; a mutant that outlasts it counts as killed.
+        #[arg(long, default_value_t = 300)]
         timeout: u64,
         #[arg(long, default_value_t = 12)]
         max_claims: usize,
