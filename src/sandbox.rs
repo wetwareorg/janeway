@@ -386,7 +386,8 @@ pub fn snapshot(
     snapshot_excluding(src, dst, &[exclude], allow_secrets, frozen)
 }
 
-/// `snapshot`, also skipping anything at or under the existing paths in `exclude`.
+/// `snapshot`, also skipping anything at or under the existing paths in `exclude` that lie inside
+/// SRC; one holding SRC itself would skip everything, so it is ignored.
 pub fn snapshot_excluding(
     src: &Path,
     dst: &Path,
@@ -417,7 +418,10 @@ pub fn snapshot_excluding(
             .iter()
             .filter(|e| e.exists())
             .map(|e| e.canonicalize())
-            .collect::<std::io::Result<_>>()?;
+            .collect::<std::io::Result<Vec<_>>>()?
+            .into_iter()
+            .filter(|e| !root.starts_with(e))
+            .collect();
         mkdir(dst)?;
         if frozen {
             copy_tree(&root, &root, dst, &exclude, &mut files)?;
@@ -922,6 +926,17 @@ mod tests {
         )
         .unwrap();
         assert!(!s.files.is_empty() && s.files.iter().all(|(p, _)| !p.starts_with("cache")));
+        std::fs::remove_dir_all(d.join("out/src")).ok();
+        let ex = [d.join("out"), d.clone()];
+        let s = snapshot_excluding(
+            &d.join("in"),
+            &d.join("out/src"),
+            &[&ex[0], &ex[1]],
+            false,
+            false,
+        )
+        .unwrap();
+        assert!(s.files.iter().any(|(p, _)| p.starts_with("cache")));
         std::fs::remove_dir_all(&d).ok();
     }
 
