@@ -188,7 +188,15 @@ impl Mind {
                 rec["repair"] = fix;
             }
             let stored = serde_json::to_string_pretty(&rec)? + "\n";
+            // Another run's minds/ must keep exactly the calls its trace makes.
+            let bundle = self
+                .dir
+                .parent()
+                .is_some_and(|p| p.join("trace.txt").is_file());
             for (d, p) in [(&self.dir, &path), (&self.archive, &archived)] {
+                if d == &self.dir && bundle && self.dir != self.archive {
+                    continue;
+                }
                 std::fs::create_dir_all(d)?;
                 std::fs::write(p, &stored)?;
             }
