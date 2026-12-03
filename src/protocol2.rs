@@ -5,7 +5,9 @@
 //! for more rounds; SPEC* keeps tested claims verbatim and is rebuilt from the trace by `audit`.
 
 use crate::fol;
+use crate::git1::{self, Ref};
 use crate::grounding;
+use crate::membrane;
 use crate::mind::{Mind, Reply};
 use crate::mutate::{self, Site};
 use crate::pipeline::{Config, contained, list_files, prepare, snake, str_of, unique};
@@ -51,6 +53,38 @@ const BUNDLE: [&str; 11] = [
 
 pub fn fence(src_hash: &str) -> String {
     format!("SRC-{}", &src_hash[..16])
+}
+
+/// The critic's user message; both auditors rebuild it from the critic's view of SRC.
+pub fn critic_prompt(
+    listing: &str,
+    fence: &str,
+    table: &str,
+    profile_text: &str,
+    caps_note: &str,
+    src_text: &str,
+) -> String {
+    let note = data_note(fence);
+    format!(
+        "Claims:\n{listing}\n\nMutation sites (a mutant is SRC with exactly that one edit; each line ends with the SRC line it edits):\n<<<{fence}>>>\n{table}<<<end {fence}>>>\nBuild profile:\n{profile_text}{caps_note}\n{note}\n\n{src_text}"
+    )
+}
+
+fn caps_note(p3: bool, grants: &[String]) -> Result<String> {
+    Ok(if p3 {
+        format!(
+            "\nEach check may name \"caps\", the capabilities it needs from {}; it gets those the membrane grants ({}), and all of {} when it names none. `seed` puts a fresh hex seed in JANEWAY_SEED: draw random inputs from it, since SRC cannot know it in advance.\n",
+            serde_json::to_string(&membrane::DEFAULT)?,
+            serde_json::to_string(grants)?,
+            serde_json::to_string(&membrane::DEFAULT)?
+        )
+    } else {
+        String::new()
+    })
+}
+
+fn site_json(sites: &[Site]) -> Value {
+    json!(sites.iter().map(|s| json!({"id": s.id, "path": s.path, "offset": s.offset, "line": s.line, "from": s.from, "to": s.to})).collect::<Vec<_>>())
 }
 
 fn data_note(fence: &str) -> String {
@@ -139,6 +173,9 @@ struct Claim {
     formula: Vec<Outcome>,
     status: Status,
     witnesses: Vec<Value>,
+    /// Protocol 3: the claim's vertex and the vertices its status descends from.
+    node: Option<Ref>,
+    ends: Vec<Ref>,
 }
 
 struct Check {
@@ -147,10 +184,233 @@ struct Check {
     attack: String,
     mutants: Vec<String>,
     formula: bool,
+    grant: sandbox::Grant,
+    node: Option<Ref>,
 }
 
-fn mind_event(e: &str, r: &Reply) -> Value {
-    json!({"e": e, "request": r.request, "model": r.model, "provider": r.provider})
+/// Protocol 3: the seed a check gets, fresh for every run and the same in every universe, so SRC,
+/// its retry, the sham and each mutant see the same inputs and differ only by their edit.
+pub fn seed(entropy: &str, check: &str) -> String {
+    let mut b = b"janeway-seed/1\0".to_vec();
+    b.extend(git1::unhex32(entropy).unwrap_or([0; 32]));
+    b.extend(git1::lp(check.as_bytes()));
+    git1::hex(&git1::b3(&b))
+}
+
+impl Check {
+    /// The grant for one universe.
+    fn grant_in(&self, p3: bool, entropy: &str) -> sandbox::Grant {
+        let mut g = self.grant.clone();
+        if p3 && g.has("seed") {
+            g.seed = Some(seed(entropy, &self.id));
+        }
+        g
+    }
+}
+
+/// The valid, distinct capabilities `v` lists, in order; DEFAULT when it lists none.
+fn caps_of(v: &Value) -> Vec<String> {
+    let Some(a) = v.as_array() else {
+        return membrane::DEFAULT.iter().map(|c| c.to_string()).collect();
+    };
+    let mut out: Vec<String> = vec![];
+    for c in a
+        .iter()
+        .filter_map(|c| c.as_str())
+        .filter(|c| membrane::valid(c))
+    {
+        if !out.iter().any(|x| x == c) {
+            out.push(c.to_string());
+        }
+    }
+    out
+}
+
+/// What the profile's membrane grants (`"membrane"`, else DEFAULT).
+pub fn grants_of(profile: &Value) -> Vec<String> {
+    caps_of(&profile["membrane"])
+}
+
+/// Protocol 3: records the capabilities a check asked for and those the membrane let through.
+fn membrane_grant(
+    p3: bool,
+    k: &Value,
+    grants: &[String],
+    tools: &BTreeMap<String, PathBuf>,
+    ev: &mut Value,
+) -> sandbox::Grant {
+    if !p3 {
+        return sandbox::Grant::legacy();
+    }
+    let asked = caps_of(&k["caps"]);
+    let caps = membrane::attenuate(&asked, grants);
+    ev["caps"] = json!(asked);
+    ev["granted"] = json!(caps);
+    sandbox::Grant {
+        caps,
+        seed: None,
+        tools: tools.clone(),
+    }
+}
+
+/// Fail closed in fresh runs if a check is granted `tool:<name>` without a valid Unix socket.
+fn check_granted_tool_sockets(
+    id: &str,
+    grant: &sandbox::Grant,
+    tools: &BTreeMap<String, PathBuf>,
+) -> Result<()> {
+    for cap in &grant.caps {
+        if let Some(name) = cap.strip_prefix("tool:") {
+            let sock = tools.get(name).with_context(|| {
+                format!("check {id} was granted {cap}, but profile.tools has no entry for {name}")
+            })?;
+            let is_socket = std::fs::metadata(sock).is_ok_and(|m| {
+                use std::os::unix::fs::FileTypeExt;
+                m.file_type().is_socket()
+            });
+            if !is_socket {
+                bail!(
+                    "check {id} was granted {cap}, but {} is not an existing Unix socket",
+                    sock.display()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// SRC as the critic sees it: comments stripped, prose files emptied. Line breaks are kept,
+/// so line numbers still match the mutation sites.
+pub fn strip_comments(path: &str, text: &str) -> String {
+    let ext = path.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+    let (line, block): (&[&str], Option<(&str, &str)>) = match ext {
+        "py" | "sh" | "rb" | "toml" | "yaml" | "yml" | "r" | "pl" => (&["#"], None),
+        "c" | "h" | "cc" | "cpp" | "hpp" | "rs" | "js" | "mjs" | "ts" | "go" | "java" | "cs"
+        | "swift" | "kt" | "bend" => (&["//"], Some(("/*", "*/"))),
+        "lean" => (&["--"], Some(("/-", "-/"))),
+        "hs" => (&["--"], Some(("{-", "-}"))),
+        "sql" => (&["--"], Some(("/*", "*/"))),
+        "lua" => (&["--"], None),
+        "md" | "txt" | "rst" | "adoc" | "html" | "org" | "tex" => {
+            return text.chars().filter(|c| *c == '\n').collect();
+        }
+        _ => (&[], None),
+    };
+    let mut out = String::with_capacity(text.len());
+    let mut quote: Option<(char, bool)> = None;
+    let mut i = 0;
+    let b: Vec<char> = text.chars().collect();
+    let at = |i: usize, s: &str| s.chars().enumerate().all(|(k, c)| b.get(i + k) == Some(&c));
+    while i < b.len() {
+        let c = b[i];
+        if let Some((q, triple)) = quote {
+            if triple && at(i, &q.to_string().repeat(3)) {
+                out.extend([q; 3]);
+                i += 3;
+                quote = None;
+                continue;
+            }
+            out.push(c);
+            if c == '\\' && i + 1 < b.len() {
+                out.push(b[i + 1]);
+                i += 1;
+            } else if !triple && (c == q || (c == '\n' && q != '`')) {
+                quote = None;
+            }
+        } else if line.iter().any(|m| at(i, m)) {
+            while i < b.len() && b[i] != '\n' {
+                i += 1;
+            }
+            continue;
+        } else if let Some((open, close)) = block.filter(|(o, _)| at(i, o)) {
+            i += open.chars().count();
+            let nests = matches!(ext, "rs" | "lean" | "hs");
+            let (mut depth, mut nl) = (1, false);
+            while i < b.len() && depth > 0 {
+                if at(i, close) {
+                    i += close.chars().count();
+                    depth -= 1;
+                } else if nests && at(i, open) {
+                    i += open.chars().count();
+                    depth += 1;
+                } else {
+                    if b[i] == '\n' {
+                        out.push('\n');
+                        nl = true;
+                    }
+                    i += 1;
+                }
+            }
+            // A comment still separates the tokens around it.
+            if !nl {
+                out.push(' ');
+            }
+            continue;
+        } else if ext == "py" && (at(i, "\"\"\"") || at(i, "'''")) {
+            out.extend([c; 3]);
+            i += 3;
+            quote = Some((c, true));
+            continue;
+        } else {
+            let js = matches!(ext, "js" | "mjs" | "ts");
+            if c == '"' || (c == '\'' && ext != "rs" && ext != "lean") || (c == '`' && js) {
+                quote = Some((c, false));
+            }
+            out.push(c);
+        }
+        i += 1;
+    }
+    out
+}
+
+/// A file as the critic sees it: text with its comments stripped; other bytes unchanged, so
+/// `render_src` still counts them unreadable rather than showing them.
+fn critic_bytes(src: &Path, p: &str) -> Result<Vec<u8>> {
+    Ok(match String::from_utf8(std::fs::read(src.join(p))?) {
+        Ok(t) => strip_comments(p, &t).into_bytes(),
+        Err(e) => e.into_bytes(),
+    })
+}
+
+/// The critic's view of SRC: an owner-only scratch copy of every file with its comments stripped.
+fn critic_dir(src: &Path, files: &[(String, String)]) -> Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
+    let dir = std::env::temp_dir().join(format!(
+        "janeway-critic-{}-{}",
+        std::process::id(),
+        entropy()?
+    ));
+    std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+    for (p, _) in files {
+        let to = dir.join(p);
+        std::fs::create_dir_all(to.parent().unwrap())?;
+        std::fs::write(&to, critic_bytes(src, p)?)?;
+    }
+    Ok(dir)
+}
+
+/// sha256 of `<sha256(critic's view)>  <path>\n` over SRC, as the SRC manifest is.
+pub fn critic_manifest(src: &Path, files: &[(String, String)]) -> Result<String> {
+    let mut m = String::new();
+    for (p, _) in files {
+        m.push_str(&format!("{}  {p}\n", sha256_hex(&critic_bytes(src, p)?)));
+    }
+    Ok(sha256_hex(m.as_bytes()))
+}
+
+/// 32 bytes from the OS, hex.
+fn entropy() -> Result<String> {
+    let mut b = [0u8; 32];
+    std::io::Read::read_exact(&mut std::fs::File::open("/dev/urandom")?, &mut b)?;
+    Ok(git1::hex(&b))
+}
+
+fn mind_event(e: &str, r: &Reply, p3: bool) -> Value {
+    let mut ev = json!({"e": e, "request": r.request, "model": r.model, "provider": r.provider});
+    if p3 {
+        ev["minds"] = json!(r.stored);
+    }
+    ev
 }
 
 /// Parses one claim on its own: a closed formula whose symbols keep one role and arity.
@@ -169,6 +429,8 @@ fn take_claims(
     max: usize,
     seen: &mut BTreeSet<String>,
     refutable: &BTreeSet<String>,
+    after: &[Ref],
+    p3: bool,
 ) -> Result<Vec<Claim>> {
     let mut out = vec![];
     for c in r.json["claims"]
@@ -190,7 +452,10 @@ fn take_claims(
         if let Some(r) = &refines {
             ev["refines"] = json!(r);
         }
-        t.emit(ev)?;
+        if let (true, Ok((_, sig))) = (p3, &parsed) {
+            ev["symbols"] = json!(grounding::required(sig));
+        }
+        let node = t.emit_after(ev, after)?;
         let (parsed, sig) = match parsed {
             Ok((p, s)) => (Some(p), s),
             Err(_) => (None, BTreeMap::new()),
@@ -207,6 +472,8 @@ fn take_claims(
             formula: vec![],
             status: Status::IllFormed,
             witnesses: vec![],
+            node,
+            ends: node.into_iter().collect(),
         });
     }
     Ok(out)
@@ -255,7 +522,7 @@ fn materialize(src: &Path, files: &[(String, String)], s: &Site, dst: &Path) -> 
 
 /// Every (check, universe) run, `jobs` at a time.
 fn execute(
-    units: &[(PathBuf, String, PathBuf)],
+    units: &[(PathBuf, String, PathBuf, sandbox::Grant)],
     sb: &dyn sandbox::Sandbox,
     jobs: usize,
 ) -> Vec<Run> {
@@ -270,10 +537,10 @@ fn execute(
                         *n += 1;
                         *n - 1
                     };
-                    let Some((script, u, dir)) = units.get(i) else {
+                    let Some((script, u, dir, g)) = units.get(i) else {
                         break;
                     };
-                    let r = sb.run(script, dir);
+                    let r = sb.run(script, dir, g);
                     eprintln!(
                         "  {:<56} {:<12} {}",
                         script.file_stem().unwrap_or_default().to_string_lossy(),
@@ -350,20 +617,62 @@ pub fn run(cfg: Config) -> Result<Value> {
         }
         p
     };
-    let mut t = Tracer::create(&out.join("trace.txt"))?;
-    t.emit(json!({
-        "e": "run", "protocol": 2, "src": snap.hash, "files": files.len(), "coverage": coverage,
+    let p3 = cfg.protocol >= 3;
+    let grants = grants_of(&profile);
+    // A replay never mounts host paths its bundle names: the bundle's checks are untrusted.
+    let replay = cfg.critic.replay || cfg.generator.replay || cfg.reviewed.is_some();
+    let tools: BTreeMap<String, PathBuf> = profile["tools"]
+        .as_object()
+        .filter(|_| !replay)
+        .map(|o| {
+            o.iter()
+                .filter_map(|(k, v)| Some((k.clone(), PathBuf::from(v.as_str()?))))
+                .collect()
+        })
+        .unwrap_or_default();
+    let entropy = match &cfg.entropy {
+        Some(e) => e.clone(),
+        None => entropy()?,
+    };
+    // The critic sees SRC without its comments and prose, so SRC cannot address its own verifier.
+    let (critic_text, critic_table) = if p3 {
+        let d = critic_dir(&src_dir, &files)?;
+        let v = (render_src(&d, &files, &fence).0, site_table(&d, &sites));
+        std::fs::remove_dir_all(&d).ok();
+        v
+    } else {
+        (text.clone(), table.clone())
+    };
+    let mut t = if p3 {
+        Tracer::create_git1(&out.join("trace.txt"))?
+    } else {
+        Tracer::create(&out.join("trace.txt"))?
+    };
+    let mut run_ev = json!({
+        "e": "run", "protocol": if p3 { 3 } else { 2 }, "src": snap.hash, "files": files.len(), "coverage": coverage,
         "sandbox": sandbox_desc, "generator": pin(&cfg.generator), "critic": pin(&cfg.critic),
         "profile": sha256_hex(profile_text.as_bytes()), "max_claims": cfg.max_claims,
         "rounds": cfg.rounds.max(1), "mutation_sites": sites.len(), "allow_secrets": cfg.allow_secrets,
-    }))?;
+    });
+    if p3 {
+        run_ev["entropy"] = json!(entropy);
+        run_ev["membrane"] = json!(grants);
+        run_ev["critic_view"] = json!(critic_manifest(&src_dir, &files)?);
+        run_ev["sites"] = site_json(&sites);
+    }
+    let run_ref = t.emit_after(run_ev, &[])?;
     for (p, h) in &files {
-        t.emit(json!({"e": "file", "path": p, "sha256": h}))?;
+        t.emit_after(
+            json!({"e": "file", "path": p, "sha256": h}),
+            &run_ref.into_iter().collect::<Vec<_>>(),
+        )?;
     }
     let note = data_note(&fence);
     let mut seconds: BTreeMap<String, BTreeMap<String, f64>> = BTreeMap::new();
     let (mut seen, mut cseen) = (BTreeSet::new(), BTreeSet::new());
     let mut used_sites: BTreeSet<String> = BTreeSet::new();
+    let mut mutant_refs: BTreeMap<String, Option<Ref>> = BTreeMap::new();
+    let mut outcome_refs: BTreeMap<String, Vec<Ref>> = BTreeMap::new();
     let mut all: Vec<Claim> = vec![];
     let mut nchecks = 0;
     let mut summary = String::new();
@@ -383,9 +692,10 @@ pub fn run(cfg: Config) -> Result<Value> {
                 cfg.max_claims
             ), "claims")?;
             summary = str_of(&r.json, "summary");
-            let mut ev = mind_event("describe", &r);
+            let mut ev = mind_event("describe", &r, p3);
             ev["summary"] = json!(summary);
-            t.emit(ev)?;
+            let f = t.frontier();
+            t.emit_after(ev, &f)?;
             r
         } else {
             if refuted.is_empty() {
@@ -397,9 +707,10 @@ pub fn run(cfg: Config) -> Result<Value> {
                 "Round {round}. These claims about SRC were refuted by code run against it:\n{}\n\nState what SRC actually does instead, in the light of the counterexamples. Reply {{\"claims\": [<at most {} claims, each with \"refines\": <the refuted id it replaces>>]}}.\n\nBuild profile:\n{profile_text}\n{note}\n\n{text}",
                 serde_json::to_string_pretty(&listing)?, refuted.len()
             ), "claims")?;
-            let mut ev = mind_event("refine", &r);
+            let mut ev = mind_event("refine", &r, p3);
             ev["round"] = json!(round);
-            t.emit(ev)?;
+            let f = t.frontier();
+            t.emit_after(ev, &f)?;
             r
         };
         let max = if round == 1 {
@@ -407,7 +718,8 @@ pub fn run(cfg: Config) -> Result<Value> {
         } else {
             refuted.len()
         };
-        let mut claims = take_claims(&mut t, &r, round, max, &mut seen, &refutable)?;
+        let after: Vec<Ref> = t.last().into_iter().collect();
+        let mut claims = take_claims(&mut t, &r, round, max, &mut seen, &refutable, &after, p3)?;
 
         // 2. falsify
         let listing: Vec<Value> = claims
@@ -418,10 +730,15 @@ pub fn run(cfg: Config) -> Result<Value> {
         eprintln!("falsify: {} well-formed claims", listing.len());
         let mut checks: Vec<Check> = vec![];
         if !listing.is_empty() {
-            let r = cfg.critic.ask(&format!(
-                "Claims:\n{}\n\nMutation sites (a mutant is SRC with exactly that one edit; each line ends with the SRC line it edits):\n<<<{fence}>>>\n{table}<<<end {fence}>>>\nBuild profile:\n{profile_text}\n{note}\n\n{text}",
-                serde_json::to_string_pretty(&listing)?
-            ), "critiques")?;
+            let prompt = critic_prompt(
+                &serde_json::to_string_pretty(&listing)?,
+                &fence,
+                &critic_table,
+                &profile_text,
+                &caps_note(p3, &grants)?,
+                &critic_text,
+            );
+            let r = cfg.critic.ask(&prompt, "critiques")?;
             let by_id: BTreeMap<String, Value> = r.json["critiques"]
                 .as_array()
                 .cloned()
@@ -434,11 +751,12 @@ pub fn run(cfg: Config) -> Result<Value> {
                     json!({"falsifiable": true, "objection": "critic gave no critique", "checks": []}),
                 );
                 c.falsifiable = k["falsifiable"].as_bool().unwrap_or(false);
-                let mut ev = mind_event("critique", &r);
+                let mut ev = mind_event("critique", &r, p3);
                 ev["claim"] = json!(c.id);
                 ev["falsifiable"] = json!(c.falsifiable);
                 ev["objection"] = json!(str_of(&k, "objection"));
-                t.emit(ev)?;
+                let crit = t.emit_after(ev, &c.node.into_iter().collect::<Vec<_>>())?;
+                c.ends = crit.into_iter().collect();
                 if !c.falsifiable {
                     continue;
                 }
@@ -448,7 +766,7 @@ pub fn run(cfg: Config) -> Result<Value> {
                                  code: &str,
                                  mut ev: Value,
                                  mutants: &[String]|
-                 -> Result<()> {
+                 -> Result<Option<Ref>> {
                     if let Some(dir) = &cfg.reviewed
                         && std::fs::read(dir.join(format!("{id}.py"))).ok().as_deref()
                             != Some(code.as_bytes())
@@ -460,16 +778,18 @@ pub fn run(cfg: Config) -> Result<Value> {
                     let path = out.join("checks").join(format!("{id}.py"));
                     std::fs::write(&path, code)?;
                     sandbox::chmod(&path, 0o644)?;
+                    let mut parents: Vec<Ref> = crit.into_iter().collect();
                     for m in mutants {
                         if used_sites.insert(m.clone()) {
                             let s = sites.iter().find(|s| &s.id == m).unwrap();
-                            t.emit(json!({"e": "mutant", "id": s.id, "path": s.path, "offset": s.offset, "line": s.line, "from": s.from, "to": s.to}))?;
+                            let r = t.emit_after(json!({"e": "mutant", "id": s.id, "path": s.path, "offset": s.offset, "line": s.line, "from": s.from, "to": s.to}), &crit.into_iter().collect::<Vec<_>>())?;
+                            mutant_refs.insert(m.clone(), r);
                         }
+                        parents.extend(mutant_refs.get(m).copied().flatten());
                     }
                     ev["code_sha256"] = json!(sha256_hex(code.as_bytes()));
                     ev["mutants"] = json!(mutants);
-                    t.emit(ev)?;
-                    Ok(())
+                    t.emit_after(ev, &parents)
                 };
                 for k in k["checks"]
                     .as_array()
@@ -491,13 +811,12 @@ pub fn run(cfg: Config) -> Result<Value> {
                         }
                     }
                     let attack = str_of(k, "attack");
-                    write(
-                        &mut t,
-                        &id,
-                        &code,
-                        json!({"e": "check", "id": id, "claim": c.id, "kind": "attack", "attack": attack}),
-                        &mutants,
-                    )?;
+                    let mut ev = json!({"e": "check", "id": id, "claim": c.id, "kind": "attack", "attack": attack});
+                    let grant = membrane_grant(p3, k, &grants, &tools, &mut ev);
+                    if !replay {
+                        check_granted_tool_sockets(&id, &grant, &tools)?;
+                    }
+                    let node = write(&mut t, &id, &code, ev, &mutants)?;
                     named.extend(mutants.iter().cloned());
                     checks.push(Check {
                         id,
@@ -505,6 +824,8 @@ pub fn run(cfg: Config) -> Result<Value> {
                         attack,
                         mutants,
                         formula: false,
+                        grant,
+                        node,
                     });
                 }
                 let adapter = k["adapter"].as_str().unwrap_or("").trim_end().to_string();
@@ -533,19 +854,17 @@ pub fn run(cfg: Config) -> Result<Value> {
                     mutants.dedup();
                     let attack =
                         "the claim's formula evaluated over the adapter's DOMAIN".to_string();
-                    write(
-                        &mut t,
-                        &id,
-                        &code,
-                        json!({"e": "check", "id": id, "claim": c.id, "kind": "formula", "attack": attack, "adapter_sha256": sha256_hex(adapter.as_bytes())}),
-                        &mutants,
-                    )?;
+                    let mut ev = json!({"e": "check", "id": id, "claim": c.id, "kind": "formula", "attack": attack, "adapter_sha256": sha256_hex(adapter.as_bytes())});
+                    let grant = membrane_grant(p3, &json!({}), &grants, &tools, &mut ev);
+                    let node = write(&mut t, &id, &code, ev, &mutants)?;
                     checks.push(Check {
                         id,
                         claim: c.id.clone(),
                         attack,
                         mutants,
                         formula: true,
+                        grant,
+                        node,
                     });
                 }
             }
@@ -564,7 +883,12 @@ pub fn run(cfg: Config) -> Result<Value> {
                 ("src-again", &src_abs),
                 ("sham", &sham_abs),
             ] {
-                units.push((script.clone(), u.to_string(), d.clone()));
+                units.push((
+                    script.clone(),
+                    u.to_string(),
+                    d.clone(),
+                    k.grant_in(p3, &entropy),
+                ));
             }
             for m in &k.mutants {
                 let d = out.join("mutants").join(m);
@@ -574,7 +898,9 @@ pub fn run(cfg: Config) -> Result<Value> {
                     let s = sites.iter().find(|s| &s.id == m).unwrap();
                     materialize(&src_dir, &files, s, &d)?;
                 }
-                units.push((script.clone(), format!("mutant:{m}"), d.canonicalize()?));
+                let u = format!("mutant:{m}");
+                let g = k.grant_in(p3, &entropy);
+                units.push((script.clone(), u, d.canonicalize()?, g));
             }
         }
         let results = execute(&units, cfg.sandbox.as_ref(), cfg.jobs);
@@ -582,8 +908,13 @@ pub fn run(cfg: Config) -> Result<Value> {
         for k in &checks {
             let n = 3 + k.mutants.len();
             let rs = &results[i..i + n];
-            for ((_, u, _), r) in units[i..i + n].iter().zip(rs) {
-                t.emit(json!({"e": "exec", "check": k.id, "universe": u, "run": run_json(r)}))?;
+            let mut execs = vec![];
+            for ((_, u, _, g), r) in units[i..i + n].iter().zip(rs) {
+                let mut ev = json!({"e": "exec", "check": k.id, "universe": u, "run": run_json(r)});
+                if let Some(sd) = &g.seed {
+                    ev["seed"] = json!(sd);
+                }
+                execs.extend(t.emit_after(ev, &k.node.into_iter().collect::<Vec<_>>())?);
                 seconds
                     .entry(k.id.clone())
                     .or_default()
@@ -592,10 +923,17 @@ pub fn run(cfg: Config) -> Result<Value> {
             i += n;
             let ms: Vec<Verdict> = rs[3..].iter().map(|r| r.verdict).collect();
             let o = rule::outcome2(rs[0].verdict, rs[1].verdict, rs[2].verdict, &ms);
-            t.emit(
+            let decided = t.emit_after(
                 json!({"e": "outcome", "check": k.id, "claim": k.claim, "outcome": o.as_str()}),
+                &execs,
             )?;
             let c = claims.iter_mut().find(|c| c.id == k.claim).unwrap();
+            if let Some(d) = decided {
+                outcome_refs
+                    .entry(c.id.clone())
+                    .or_insert_with(Vec::new)
+                    .push(d);
+            }
             if k.formula {
                 c.formula.push(o);
             } else {
@@ -609,7 +947,14 @@ pub fn run(cfg: Config) -> Result<Value> {
         nchecks += checks.len();
         for c in claims.iter_mut() {
             c.status = rule::status2(c.parsed.is_some(), c.falsifiable, &c.outcomes, &c.formula);
-            t.emit(json!({"e": "status", "claim": c.id, "status": c.status.as_str()}))?;
+            let after = outcome_refs
+                .get(&c.id)
+                .cloned()
+                .unwrap_or_else(|| c.ends.clone());
+            t.emit_after(
+                json!({"e": "status", "claim": c.id, "status": c.status.as_str()}),
+                &after,
+            )?;
         }
         all.extend(claims);
     }
@@ -638,7 +983,7 @@ pub fn run(cfg: Config) -> Result<Value> {
         .iter()
         .filter_map(|v| v.as_str().map(String::from))
         .collect();
-    let mut ev = mind_event("redescribe", &r);
+    let mut ev = mind_event("redescribe", &r, p3);
     ev["summary"] = json!(str_of(&r.json, "summary"));
     ev["uses"] = json!(
         uses.iter()
@@ -650,11 +995,14 @@ pub fn run(cfg: Config) -> Result<Value> {
             .filter(|u| !survivors.contains(u))
             .collect::<Vec<_>>()
     );
-    t.emit(ev)?;
+    let f = t.frontier();
+    t.emit_after(ev, &f)?;
     let spec = spec_from_trace(&t.events, &profile)?;
     let spec_text = serde_json::to_string_pretty(&spec)? + "\n";
     std::fs::write(out.join("spec.json"), &spec_text)?;
-    let head = t.emit(json!({"e": "end", "claims": all.len(), "checks": nchecks, "corroborated": survivors.len(), "spec_sha256": sha256_hex(spec_text.as_bytes())}))?;
+    let f = t.frontier();
+    t.emit_after(json!({"e": "end", "claims": all.len(), "checks": nchecks, "corroborated": survivors.len(), "spec_sha256": sha256_hex(spec_text.as_bytes())}), &f)?;
+    let head = t.head();
     std::fs::write(out.join("SPEC.md"), render_md(&spec, &head))?;
     let telemetry =
         json!({"janeway": env!("CARGO_PKG_VERSION"), "image_id": image_id, "seconds": seconds});
@@ -665,6 +1013,78 @@ pub fn run(cfg: Config) -> Result<Value> {
     std::fs::remove_dir_all(&sham).ok();
     std::fs::remove_dir_all(out.join("mutants")).ok();
     Ok(json!({"head": head, "spec": spec}))
+}
+
+/// Protocol 3: each critique request's prompt, rebuilt from the critic's view of SRC and the
+/// claims of its round, so a stored request cannot have shown the critic anything else.
+fn critic_prompts(dir: &Path, ev: &[Value]) -> Result<BTreeMap<String, String>> {
+    let run = &ev[0];
+    let src = dir.join("src");
+    let files: Vec<(String, String)> = of(ev, "file")
+        .map(|f| (str_of(f, "path"), str_of(f, "sha256")))
+        .collect();
+    let fence = fence(&str_of(run, "src"));
+    let d = critic_dir(&src, &files)?;
+    let (text, table) = (
+        render_src(&d, &files, &fence).0,
+        site_table(&d, &mutate::sites(&src, &files)),
+    );
+    std::fs::remove_dir_all(&d).ok();
+    let profile_text = std::fs::read_to_string(dir.join("profile.json"))?;
+    let grants: Vec<String> = serde_json::from_value(run["membrane"].clone()).unwrap_or_default();
+    let caps = caps_note(true, &grants)?;
+    for c in of(ev, "claim").filter(|c| c["canon"].is_string()) {
+        let sig = parse_claim(c["canon"].as_str().unwrap()).map(|(_, s)| s);
+        if sig.map(|s| json!(grounding::required(&s))).ok() != Some(c["symbols"].clone()) {
+            bail!("claim {}: its symbols are not its formula's", c["id"]);
+        }
+    }
+    let mut out = BTreeMap::new();
+    for k in of(ev, "critique") {
+        let Some(c) = of(ev, "claim").find(|c| c["id"] == k["claim"]) else {
+            continue;
+        };
+        let listing: Vec<Value> = of(ev, "claim")
+            .filter(|d| d["round"] == c["round"] && d["canon"].is_string())
+            .map(|d| json!({"id": d["id"], "nl": d["nl"], "fol": d["canon"], "symbols": d["symbols"]}))
+            .collect();
+        out.insert(
+            str_of(k, "request"),
+            critic_prompt(
+                &serde_json::to_string_pretty(&listing)?,
+                &fence,
+                &table,
+                &profile_text,
+                &caps,
+                &text,
+            ),
+        );
+    }
+    Ok(out)
+}
+
+/// Protocol 3: the critic's critique of `claim`, read back from its stored reply as the run read it.
+fn critique_for(dir: &Path, ev: &[Value], claim: &str) -> Result<Value> {
+    let Some(k) = of(ev, "critique").find(|k| str_of(k, "claim") == claim) else {
+        return Ok(Value::Null);
+    };
+    let stored: Value = serde_json::from_slice(&std::fs::read(
+        dir.join("minds")
+            .join(format!("{}.json", str_of(k, "request"))),
+    )?)?;
+    let content = stored["response"]["choices"][0]["message"]["content"]
+        .as_str()
+        .unwrap_or("");
+    Ok(crate::mind::extract_object(content, "critiques")
+        .and_then(|v| {
+            v["critiques"]
+                .as_array()?
+                .iter()
+                .rev()
+                .find(|c| str_of(c, "id") == claim)
+                .cloned()
+        })
+        .unwrap_or(Value::Null))
 }
 
 fn of<'a>(ev: &'a [Value], e: &'a str) -> impl Iterator<Item = &'a Value> + 'a {
@@ -1109,6 +1529,16 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         bail!("profile.json does not match its pin");
     }
     let profile: Value = serde_json::from_slice(&profile_text)?;
+    let p3 = run["protocol"] == 3;
+    let entropy = str_of(run, "entropy");
+    if p3 {
+        if entropy.len() != 64 || git1::unhex32(&entropy).is_none() {
+            bail!("the run has no 32-byte entropy");
+        }
+        if run["membrane"] != json!(grants_of(&profile)) {
+            bail!("the run's membrane is not the profile's");
+        }
+    }
     for e in std::fs::read_dir(dir)? {
         let n = e?.file_name().to_string_lossy().to_string();
         if !BUNDLE.contains(&n.as_str()) {
@@ -1136,6 +1566,22 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
     if on_disk != listed || run["files"] != json!(listed.len()) {
         bail!("src/ does not hold exactly the files the trace lists");
     }
+    if p3 {
+        let files: Vec<(String, String)> = of(ev, "file")
+            .map(|f| (str_of(f, "path"), str_of(f, "sha256")))
+            .collect();
+        if run["critic_view"] != critic_manifest(&dir.join("src"), &files)? {
+            bail!("critic_view is not SRC with its comments stripped");
+        }
+        if run["sites"] != site_json(&mutate::sites(&dir.join("src"), &files)) {
+            bail!("the run's mutation sites are not SRC's");
+        }
+    }
+    let critic_prompts = if p3 {
+        critic_prompts(dir, ev)?
+    } else {
+        BTreeMap::new()
+    };
 
     // stored model calls
     let mut requests = BTreeSet::new();
@@ -1147,17 +1593,30 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         };
         let req = e["request"].as_str().context("request is not a string")?;
         contained(req)?;
+        let bytes = std::fs::read(dir.join("minds").join(format!("{req}.json")))
+            .with_context(|| format!("no stored call minds/{req}.json"))?;
+        if p3 && e["minds"] != json!(git1::hex(&git1::b3(&bytes))) {
+            bail!("minds/{req}.json is not the call the trace pins");
+        }
         if !requests.insert(req.to_string()) {
             if e["e"] == "critique" {
                 continue;
             }
             bail!("request {req} is used twice");
         }
-        let stored: Value = serde_json::from_slice(
-            &std::fs::read(dir.join("minds").join(format!("{req}.json")))
-                .with_context(|| format!("no stored call minds/{req}.json"))?,
-        )?;
+        let stored: Value = serde_json::from_slice(&bytes)?;
         let body = &stored["request"];
+        if let Some(want) = critic_prompts.get(req) {
+            if body["messages"].as_array().map(Vec::len) != Some(2)
+                || body["messages"][1]["content"] != json!(want)
+            {
+                bail!(
+                    "minds/{req}.json is not the critic prompt built from the critic's view of SRC"
+                );
+            }
+        } else if p3 && e["e"] == "critique" {
+            bail!("critique {req} answers no round's claims");
+        }
         if sha256_hex(serde_json::to_string(body)?.as_bytes()) != req {
             bail!("minds/{req}.json does not hash to its name");
         }
@@ -1249,6 +1708,27 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         if sha256_hex(&code) != k["code_sha256"] {
             bail!("check {id} does not match the trace");
         }
+        if p3 {
+            let said = critique_for(dir, ev, &str_of(k, "claim"))?;
+            let asked = list(&k["caps"]);
+            let ok = if k["kind"] == "formula" {
+                json!(sha256_hex(
+                    said["adapter"].as_str().unwrap_or("").trim_end().as_bytes()
+                )) == k["adapter_sha256"]
+                    && asked == caps_of(&Value::Null)
+            } else {
+                said["checks"].as_array().is_some_and(|cs| {
+                    cs.iter().take(3).any(|c| {
+                        c["code"].as_str().unwrap_or("").as_bytes() == &code[..]
+                            && str_of(c, "attack") == str_of(k, "attack")
+                            && caps_of(&c["caps"]) == asked
+                    })
+                })
+            };
+            if !ok {
+                bail!("check {id} is not what the critic returned");
+            }
+        }
         if k["kind"] == "formula" {
             let code = String::from_utf8(code)?;
             let (adapter, tail) = code
@@ -1263,6 +1743,15 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
             }
         } else if k["kind"] != "attack" {
             bail!("check {id} has unknown kind {}", k["kind"]);
+        }
+        let granted = list(&k["granted"]);
+        if p3 {
+            let asked = list(&k["caps"]);
+            if caps_of(&k["caps"]) != asked
+                || granted != membrane::attenuate(&asked, &grants_of(&profile))
+            {
+                bail!("check {id}: its grant is not its request through the membrane");
+            }
         }
         let ms = list(&k["mutants"]);
         let mut universes: Vec<String> = ["src", "src-again", "sham"].map(String::from).to_vec();
@@ -1294,6 +1783,15 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
             )
         }) {
             bail!("check {id}: the {} run has no valid verdict", x["universe"]);
+        }
+        for x in &runs {
+            let want = (p3 && granted.iter().any(|c| c == "seed")).then(|| seed(&entropy, &id));
+            if x["seed"].as_str() != want.as_deref() {
+                bail!(
+                    "check {id}: the {} run's seed is not derived from the run's entropy",
+                    x["universe"]
+                );
+            }
         }
         let v = |u: &str| verdict(runs.iter().find(|x| x["universe"] == u).unwrap());
         let mv: Vec<Verdict> = ms.iter().map(|m| v(&format!("mutant:{m}"))).collect();
@@ -1412,5 +1910,84 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
     {
         bail!("the end event miscounts");
     }
-    Ok(json!({"head": head, "protocol": 2, "events": ev.len(), "statuses": counts}))
+    Ok(json!({"head": head, "protocol": ev[0]["protocol"], "events": ev.len(), "statuses": counts}))
+}
+
+#[cfg(test)]
+mod p3_tests {
+    use super::*;
+
+    /// The same cases as the `#guard`s in lean/Janeway/Protocol3.lean.
+    #[test]
+    fn strip_comments_matches_lean() {
+        for (p, i, o) in [
+            (
+                "a.py",
+                "x = '#no'  # yes\ny = 1 # z\n",
+                "x = '#no'  \ny = 1 \n",
+            ),
+            (
+                "m.c",
+                "int a; /* one\ntwo */ int b; // c\nchar *s = \"//k\";\n",
+                "int a; \n int b; \nchar *s = \"//k\";\n",
+            ),
+            ("README.md", "# Title\ntext\n", "\n\n"),
+            (
+                "q.rs",
+                "let s = \"a // b\"; // c\n",
+                "let s = \"a // b\"; \n",
+            ),
+            (
+                "f.lean",
+                "def x := 1 -- c\n/- b\n-/ def y := 2\n",
+                "def x := 1 \n\n def y := 2\n",
+            ),
+            ("t.c", "int/**/x;\n", "int x;\n"),
+            ("q.sql", "select 1 /* x */ -- y\n", "select 1   \n"),
+            (
+                "t.js",
+                "let u = `a // b\n// c`; // d\n",
+                "let u = `a // b\n// c`; \n",
+            ),
+            ("n.rs", "a /* x /* y */ z */ b\n", "a   b\n"),
+            ("n.lean", "a /- x /- y -/ z -/ b\n", "a   b\n"),
+            ("n.c", "a /* x /* y */ z */ b\n", "a   z */ b\n"),
+            (
+                "s.py",
+                "s = \"\"\"\n# kept\n\"\"\" # gone\nt = '''it's'''\n",
+                "s = \"\"\"\n# kept\n\"\"\" \nt = '''it's'''\n",
+            ),
+        ] {
+            assert_eq!(strip_comments(p, i), o, "{p}");
+        }
+    }
+
+    #[test]
+    fn seeds_differ_by_check_and_entropy_only() {
+        let e = "ab".repeat(32);
+        let s = seed(&e, "c");
+        assert_eq!(
+            s,
+            "ecaed17032eefc1ebe72603c7258a0865a50eb2b46284e88783c200ecae6bc7e"
+        );
+        assert_ne!(s, seed(&e, "d"));
+        assert_ne!(s, seed(&"cd".repeat(32), "c"));
+        assert_eq!(s, seed(&e, "c"));
+    }
+
+    #[test]
+    fn granted_tool_requires_existing_unix_socket() {
+        let mut grant = sandbox::Grant {
+            caps: vec!["src".into(), "tool:z3".into()],
+            seed: None,
+            tools: BTreeMap::new(),
+        };
+        let mut tools = BTreeMap::new();
+        assert!(check_granted_tool_sockets("c1", &grant, &tools).is_err());
+        tools.insert("z3".into(), PathBuf::from("/etc/hosts"));
+        grant.tools = tools.clone();
+        assert!(check_granted_tool_sockets("c1", &grant, &tools).is_err());
+        grant.caps = vec!["src".into()];
+        assert!(check_granted_tool_sockets("c1", &grant, &tools).is_ok());
+    }
 }

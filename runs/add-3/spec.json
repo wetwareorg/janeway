@@ -1,0 +1,46 @@
+{
+  "contested": [],
+  "corroborated": [
+    {
+      "assembly_index": 4,
+      "checks": [
+        "add_sums__random_pairs",
+        "add_sums__no_seed"
+      ],
+      "fol": "forall x0. returned_sum(x0) = true_sum(x0)",
+      "id": "add_sums",
+      "nl": "add(a, b) returns a + b for all integers.",
+      "round": 1
+    }
+  ],
+  "coverage": {
+    "cut": null,
+    "files": 1,
+    "omitted": [],
+    "shown": 1,
+    "skipped": [],
+    "suspicious": [],
+    "truncated": false,
+    "unreadable": []
+  },
+  "flaky": [],
+  "ill_formed": [],
+  "inconclusive": [],
+  "profile": {
+    "c": "gcc -std=c17 -O0 -g (Debian bookworm), run as built; no -fsanitize",
+    "cxx": "g++ -std=c++17 -O0 -g (Debian bookworm), run as built; no -fsanitize",
+    "environment": "no network, read-only SRC, a writable working directory, LC_ALL=C.UTF-8, TZ=UTC, PYTHONHASHSEED=0",
+    "javascript": "node (Debian bookworm package), CommonJS unless SRC says otherwise",
+    "python": "python3 (Debian bookworm), with numpy; SRC imported from JANEWAY_SRC",
+    "undefined_behaviour": "A crash, sanitizer report or out-of-contract result under undefined behaviour counts as a counterexample only when the check reproduces it on SRC twice."
+  },
+  "protocol": 2,
+  "refuted": [],
+  "signature_conflicts": [],
+  "src": "dabc4d116974d3ba30ac60c64ffabcafcb20efb7da5baaecc930692c0fc539cd",
+  "summary": "add returns the sum of its arguments.",
+  "unfalsifiable": [],
+  "uses": [
+    "add_sums"
+  ]
+}

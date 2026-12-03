@@ -1,6 +1,6 @@
 name = "janeway"
 version = "0.1.0"
-defaultTargets = ["Janeway", "janeway-audit"]
+defaultTargets = ["Janeway", "janeway-audit", "janeway-vectors"]
 
 [[lean_lib]]
 name = "Janeway"
@@ -8,3 +8,7 @@ name = "Janeway"
 [[lean_exe]]
 name = "janeway-audit"
 root = "Main"
+
+[[lean_exe]]
+name = "janeway-vectors"
+root = "Vectors"

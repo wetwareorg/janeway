@@ -111,7 +111,7 @@ pub struct Config {
     pub sandbox: Box<dyn Sandbox>,
     pub jobs: usize,
     pub max_claims: usize,
-    /// 1 replays runs made before protocol 2; new runs use 2. See README.
+    /// 1 and 2 replay older runs; new runs use 3. See README.
     pub protocol: u8,
     /// Protocol 2: describe-falsify-verify rounds; later rounds refine refuted claims.
     pub rounds: usize,
@@ -123,6 +123,8 @@ pub struct Config {
     /// Bundle replay: the bundle's checks/; every regenerated check must equal its file before it
     /// runs, and `src` is the bundle's frozen SRC. `run --replay` on a live checkout leaves it unset.
     pub reviewed: Option<PathBuf>,
+    /// Protocol 3 replay: the run's entropy; new runs draw their own.
+    pub entropy: Option<String>,
 }
 
 /// Parses a claim and checks its symbols against the signature of the claims before it.
@@ -138,7 +140,7 @@ fn parse_claim(f: &str, sig: &mut BTreeMap<String, (String, usize)>) -> Result<f
 pub fn run(cfg: Config) -> Result<Value> {
     match cfg.protocol {
         1 => run_v1(cfg),
-        2 => crate::protocol2::run(cfg),
+        2 | 3 => crate::protocol2::run(cfg),
         p => bail!("unknown protocol {p}"),
     }
 }
@@ -425,9 +427,10 @@ fn execute(
                         .join(format!("{}.py", checks[i].id))
                         .canonicalize()
                         .unwrap();
-                    let real = sb.run(&script, src);
-                    let sham_run = sb.run(&script, sham);
-                    let again = (real.verdict == Verdict::Fail).then(|| sb.run(&script, src));
+                    let real = sb.run(&script, src, &crate::sandbox::Grant::legacy());
+                    let sham_run = sb.run(&script, sham, &crate::sandbox::Grant::legacy());
+                    let again = (real.verdict == Verdict::Fail)
+                        .then(|| sb.run(&script, src, &crate::sandbox::Grant::legacy()));
                     eprintln!(
                         "  {:<60} {} / sham {}",
                         checks[i].id,
@@ -542,8 +545,12 @@ pub(crate) fn contained(p: &str) -> Result<()> {
 
 pub fn audit(dir: &Path) -> Result<Value> {
     let (head, ev) = crate::trace::read(&dir.join("trace.txt"))?;
+    let git1 = crate::trace::is_git1(&std::fs::read_to_string(dir.join("trace.txt"))?);
+    if git1 != (ev.first().map(|r| &r["protocol"]) == Some(&json!(3))) {
+        bail!("the trace's encoding is not its protocol's (protocol 3 is a git/1 graph)");
+    }
     match ev.first().map(|r| r["protocol"].as_u64().unwrap_or(1)) {
-        Some(2) => return crate::protocol2::audit(dir, &head, &ev),
+        Some(2 | 3) => return crate::protocol2::audit(dir, &head, &ev),
         Some(1) | None => {}
         Some(p) => bail!("unknown protocol {p}"),
     }

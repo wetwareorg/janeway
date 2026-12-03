@@ -34,6 +34,8 @@ pub struct Reply {
     /// The model and provider that actually answered, as the API reported them.
     pub model: String,
     pub provider: String,
+    /// BLAKE3 of the stored call's bytes (`minds/<request>.json`), which protocol 3 pins.
+    pub stored: String,
 }
 
 impl Mind {
@@ -112,7 +114,7 @@ impl Mind {
                 .and_then(|c| self.extract(c, list))
                 .is_some_and(|j| j[list].is_array())
         };
-        let resp: Value = if path.is_file() {
+        let (resp, stored_bytes): (Value, Vec<u8>) = if path.is_file() {
             let bytes = std::fs::read(&path)?;
             let stored: Value = serde_json::from_slice(&bytes)
                 .with_context(|| format!("{} is not a stored call", path.display()))?;
@@ -132,7 +134,7 @@ impl Mind {
                 std::fs::create_dir_all(&self.archive)?;
                 std::fs::write(&archived, &bytes)?;
             }
-            stored["response"].clone()
+            (stored["response"].clone(), bytes)
         } else if self.replay {
             bail!(
                 "replay: no stored response for {} request {request}",
@@ -200,7 +202,7 @@ impl Mind {
                 std::fs::create_dir_all(d)?;
                 std::fs::write(p, &stored)?;
             }
-            v
+            (v, stored.into_bytes())
         };
         let text = content(&resp).context("reply has no content")?;
         let json = self
@@ -214,6 +216,7 @@ impl Mind {
             request,
             model: resp["model"].as_str().unwrap_or("").to_string(),
             provider: resp["provider"].as_str().unwrap_or("").to_string(),
+            stored: crate::git1::hex(&crate::git1::b3(&stored_bytes)),
         })
     }
 

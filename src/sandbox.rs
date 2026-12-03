@@ -171,8 +171,31 @@ impl<R: std::io::Read> TakeLimit for R {
     }
 }
 
+/// What a check may touch: the capabilities the membrane let through (`src`: SRC read-only at
+/// /src, `tmp`: a writable /tmp, `seed`: JANEWAY_SEED, `tool:<name>`: that tool's Unix socket at
+/// /run/janeway/<name>.sock), and its fresh seed.
+#[derive(Clone, Debug, Default)]
+pub struct Grant {
+    pub caps: Vec<String>,
+    pub seed: Option<String>,
+    pub tools: std::collections::BTreeMap<String, PathBuf>,
+}
+
+impl Grant {
+    /// Protocols 1-2: SRC and /tmp, no seed, no tools.
+    pub fn legacy() -> Self {
+        Grant {
+            caps: vec!["src".into(), "tmp".into()],
+            ..Default::default()
+        }
+    }
+    pub fn has(&self, c: &str) -> bool {
+        self.caps.iter().any(|x| x == c)
+    }
+}
+
 pub trait Sandbox: Sync {
-    fn run(&self, script: &Path, src: &Path) -> Run;
+    fn run(&self, script: &Path, src: &Path, g: &Grant) -> Run;
     fn describe(&self) -> Value;
 }
 
@@ -240,7 +263,7 @@ impl Docker {
 }
 
 impl Sandbox for Docker {
-    fn run(&self, script: &Path, src: &Path) -> Run {
+    fn run(&self, script: &Path, src: &Path, g: &Grant) -> Run {
         let t = self.timeout.as_secs();
         let name = format!("janeway-{}-{}", std::process::id(), unique_suffix());
         let mut c = Command::new("docker");
@@ -249,9 +272,9 @@ impl Sandbox for Docker {
             "--rm",
             "--network",
             "none",
+            "--ipc",
+            "none",
             "--read-only",
-            "--tmpfs",
-            "/tmp:rw,exec,size=256m",
             "--memory",
             "1g",
             "--pids-limit",
@@ -283,10 +306,34 @@ impl Sandbox for Docker {
             "-e",
             "PYTHONHASHSEED=0",
         ]);
-        c.arg("--mount").arg(format!(
-            "type=bind,source={},target=/src,readonly",
-            src.display()
-        ));
+        if g.has("tmp") {
+            c.args(["--tmpfs", "/tmp:rw,exec,size=256m"]);
+        } else {
+            c.args(["--tmpfs", "/tmp:ro,size=1m"]);
+        }
+        if g.has("src") {
+            c.arg("--mount").arg(format!(
+                "type=bind,source={},target=/src,readonly",
+                src.display()
+            ));
+        }
+        if let Some(seed) = g.seed.as_ref().filter(|_| g.has("seed")) {
+            c.args(["-e", &format!("JANEWAY_SEED={seed}")]);
+        }
+        for (name, sock) in &g.tools {
+            // Only a Unix socket is mounted, never a host file or directory; and --mount, unlike -v,
+            // refuses a missing path instead of creating a directory there.
+            let socket = std::fs::metadata(sock).is_ok_and(|m| {
+                use std::os::unix::fs::FileTypeExt;
+                m.file_type().is_socket()
+            });
+            if socket && g.has(&format!("tool:{name}")) {
+                c.arg("--mount").arg(format!(
+                    "type=bind,src={},dst=/run/janeway/{name}.sock",
+                    sock.display()
+                ));
+            }
+        }
         c.arg("--mount").arg(format!(
             "type=bind,source={},target=/check/check.py,readonly",
             script.display()
@@ -337,7 +384,8 @@ pub struct Local {
 }
 
 impl Sandbox for Local {
-    fn run(&self, script: &Path, src: &Path) -> Run {
+    /// Honours `src` and `seed` only: the host has no membrane for /tmp or tools.
+    fn run(&self, script: &Path, src: &Path, g: &Grant) -> Run {
         let tmp = std::env::temp_dir().join(format!(
             "janeway-local-{}",
             sha256_hex(format!("{}{:?}", script.display(), Instant::now()).as_bytes())
@@ -348,12 +396,22 @@ impl Sandbox for Local {
             .current_dir(&tmp)
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap_or_default())
-            .env("JANEWAY_SRC", src)
+            .env(
+                "JANEWAY_SRC",
+                if g.has("src") {
+                    src
+                } else {
+                    Path::new("/nonexistent")
+                },
+            )
             .env("PYTHONDONTWRITEBYTECODE", "1")
             .env("LC_ALL", "C.UTF-8")
             .env("TZ", "UTC")
             .env("PYTHONHASHSEED", "0")
             .env("HOME", &tmp);
+        if let Some(seed) = g.seed.as_ref().filter(|_| g.has("seed")) {
+            c.env("JANEWAY_SEED", seed);
+        }
         let mut r = run_cmd(c, self.timeout, &|| {});
         std::fs::remove_dir_all(&tmp).ok();
         // Name paths as the Docker backend does, so stderr does not depend on where OUT is.
@@ -737,7 +795,7 @@ mod tests {
                 let r = Local {
                     timeout: Duration::from_secs(10),
                 }
-                .run(&script, &d);
+                .run(&script, &d, &Grant::legacy());
                 std::fs::remove_dir_all(&d).ok();
                 r.stderr
             })
@@ -760,7 +818,7 @@ mod tests {
         let r = Local {
             timeout: Duration::from_secs(1),
         }
-        .run(&script, &d);
+        .run(&script, &d, &Grant::legacy());
         assert_eq!(r.verdict, Verdict::Error);
         assert!(t0.elapsed() < Duration::from_secs(10));
     }
@@ -959,7 +1017,7 @@ mod tests {
         let r = Local {
             timeout: Duration::from_secs(20),
         }
-        .run(&script, &d);
+        .run(&script, &d, &Grant::legacy());
         assert_eq!(r.verdict, Verdict::Pass);
         assert!(t0.elapsed() < Duration::from_secs(10));
     }

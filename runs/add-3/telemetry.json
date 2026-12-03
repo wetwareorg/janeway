@@ -1,0 +1,18 @@
+{
+  "image_id": "sha256:5a99ab274ac9cbcc9830d4b4d3aed22d3574fd31418119958782aa330154409d",
+  "janeway": "0.1.0",
+  "seconds": {
+    "add_sums__no_seed": {
+      "mutant:m1": 0.182,
+      "sham": 0.182,
+      "src": 0.184,
+      "src-again": 0.163
+    },
+    "add_sums__random_pairs": {
+      "mutant:m1": 0.224,
+      "sham": 0.204,
+      "src": 0.203,
+      "src-again": 0.203
+    }
+  }
+}

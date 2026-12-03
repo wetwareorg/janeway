@@ -31,6 +31,11 @@ jobs:
       - name: audit committed runs (Lean)
         working-directory: lean
         run: lake build && .lake/build/bin/janeway-audit ../runs/*/ ../harnesses/runs/*/
+      - name: reproduce the catalog git-1 and bit-1 vectors (Lean)
+        working-directory: lean
+        run: .lake/build/bin/janeway-vectors ../vectors
+      - name: protocol 3 end to end against stub minds (run, both audits, replay, join, admission, tampering)
+        run: e2e/run.sh /tmp/e2e3
       - name: install Bend and the BendTT toolchain
         run: |
           sh bend/install.sh
