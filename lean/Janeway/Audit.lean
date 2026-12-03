@@ -93,6 +93,16 @@ def checkSrc (dir : System.FilePath) (run : Json) (files : Array Json) : IO Unit
   if (← filesUnder (dir / "src")) != sorted (files.map (str · "path")) then
     fail "src/ holds files the trace does not list"
 
+/-- The mutation edits `src/mutate.rs` may make; keep the two in step. -/
+def swaps : List (String × String) :=
+  [("<=", "<"), (">=", ">"), ("==", "!="), ("!=", "=="), ("&&", "||"), ("||", "&&"), ("<", "<="),
+   (">", ">="), ("+", "-"), ("-", "+"), ("and", "or"), ("or", "and"), ("True", "False"),
+   ("False", "True"), ("true", "false"), ("false", "true")]
+
+def allowedEdit (f t : String) : Bool :=
+  swaps.contains (f, t) ||
+    (!f.isEmpty && f.length ≤ 18 && f.all Char.isDigit && toString (f.toNat! + 1) == t)
+
 /-- The key under which an event kind may appear at most once; `none` for unknown kinds. -/
 def eventKey (e : Json) : Option String :=
   let k := str e "e"
@@ -146,6 +156,16 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
   if (← filesUnder (dir / "checks")) != sorted (checks.map (str · "id" ++ ".py")) then
     fail "checks/ does not hold exactly the checks the trace lists"
   let mutants := (of "mutant").map (str · "id")
+  let listed := (of "file").map (str · "path")
+  for m in of "mutant" do
+    let (id, p, fr) := (str m "id", str m "path", str m "from")
+    let (some off, some ln) := (nat m "offset", nat m "line") | fail s!"mutant {id} has no offset or line"
+    if !listed.contains p then fail s!"mutant {id} edits a file not in SRC"
+    let text := (← IO.FS.readBinFile (dir / "src" / p)).toList
+    let fb := fr.toUTF8.toList
+    if (text.drop off).take fb.length != fb || fb.length + off > text.length || !allowedEdit fr (str m "to") then
+      fail s!"mutant {id} is not an allowed edit of SRC"
+    if 1 + ((text.take off).filter (· == 10)).length != ln then fail s!"mutant {id} names the wrong line"
   let mut outs : List (String × Bool × Outcome) := []
   let mut nexec := 0
   for k in checks do
