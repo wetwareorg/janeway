@@ -594,9 +594,10 @@ pub fn run(cfg: Config) -> Result<Value> {
     let p3 = cfg.protocol >= 3;
     let grants = grants_of(&profile);
     // A replay never mounts host paths its bundle names: the bundle's checks are untrusted.
+    let replay = cfg.critic.replay || cfg.generator.replay || cfg.reviewed.is_some();
     let tools: BTreeMap<String, PathBuf> = profile["tools"]
         .as_object()
-        .filter(|_| cfg.entropy.is_none())
+        .filter(|_| !replay)
         .map(|o| {
             o.iter()
                 .filter_map(|(k, v)| Some((k.clone(), PathBuf::from(v.as_str()?))))

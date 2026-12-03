@@ -318,8 +318,13 @@ impl Sandbox for Docker {
             c.args(["-e", &format!("JANEWAY_SEED={seed}")]);
         }
         for (name, sock) in &g.tools {
-            // --mount, unlike -v, refuses a missing socket instead of creating a directory there.
-            if g.has(&format!("tool:{name}")) {
+            // Only a Unix socket is mounted, never a host file or directory; and --mount, unlike -v,
+            // refuses a missing path instead of creating a directory there.
+            let socket = std::fs::metadata(sock).is_ok_and(|m| {
+                use std::os::unix::fs::FileTypeExt;
+                m.file_type().is_socket()
+            });
+            if socket && g.has(&format!("tool:{name}")) {
                 c.arg("--mount").arg(format!(
                     "type=bind,src={},dst=/run/janeway/{name}.sock",
                     sock.display()
