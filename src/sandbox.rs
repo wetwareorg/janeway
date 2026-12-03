@@ -318,9 +318,12 @@ impl Sandbox for Docker {
             c.args(["-e", &format!("JANEWAY_SEED={seed}")]);
         }
         for (name, sock) in &g.tools {
+            // --mount, unlike -v, refuses a missing socket instead of creating a directory there.
             if g.has(&format!("tool:{name}")) {
-                c.arg("-v")
-                    .arg(format!("{}:/run/janeway/{name}.sock", sock.display()));
+                c.arg("--mount").arg(format!(
+                    "type=bind,src={},dst=/run/janeway/{name}.sock",
+                    sock.display()
+                ));
             }
         }
         c.arg("-v")
