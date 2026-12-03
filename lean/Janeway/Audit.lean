@@ -101,10 +101,14 @@ def chainGit1 (text : String) : Except String (String × Array Json) := do
     throw "the trace has more than one event nothing descends from"
   return (Blake3.hex g.root, evs)
 
+/-- A git/1 trace's second field is a decimal rank; a chain's is a 64-hex hash. -/
+def isGit1 (text : String) : Bool :=
+  let second := ((text.splitOn "\n").headD "").splitOn " " |>.getD 1 ""
+  1 ≤ second.length && second.length ≤ 20 && second.all Char.isDigit
+
 /-- Protocol 3 traces are git/1 graphs, older ones SHA-256 chains. -/
 def readTrace (text : String) : Except String (String × Array Json) :=
-  let second := ((text.splitOn "\n").headD "").splitOn " " |>.getD 1 ""
-  if 1 ≤ second.length && second.length ≤ 20 && second.all Char.isDigit then chainGit1 text else chain text
+  if isGit1 text then chainGit1 text else chain text
 
 def fileHash (p : System.FilePath) : IO String := do
   return Sha256.digest (← IO.FS.readBinFile p)
@@ -304,9 +308,12 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
   return (head, evs.size, counts)
 
 def audit (dir : System.FilePath) : IO (String × Nat × List (String × Nat)) := do
-  let (head, evs) ← IO.ofExcept (readTrace (← IO.FS.readFile (dir / "trace.txt")))
+  let text ← IO.FS.readFile (dir / "trace.txt")
+  let (head, evs) ← IO.ofExcept (readTrace text)
   let of (e : String) := evs.filter (str · "e" == e)
   let fail {α} (m : String) : IO α := throw (IO.userError m)
+  if isGit1 text != (nat (evs.getD 0 Json.null) "protocol" == some 3) then
+    fail "the trace's encoding is not its protocol's (protocol 3 is a git/1 graph)"
   let some run := (of "run")[0]? | fail "no run event"
   match nat run "protocol" with
   | some 2 | some 3 => return ← audit2 dir head evs

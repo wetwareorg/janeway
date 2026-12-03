@@ -545,6 +545,10 @@ pub(crate) fn contained(p: &str) -> Result<()> {
 
 pub fn audit(dir: &Path) -> Result<Value> {
     let (head, ev) = crate::trace::read(&dir.join("trace.txt"))?;
+    let git1 = crate::trace::is_git1(&std::fs::read_to_string(dir.join("trace.txt"))?);
+    if git1 != (ev.first().map(|r| &r["protocol"]) == Some(&json!(3))) {
+        bail!("the trace's encoding is not its protocol's (protocol 3 is a git/1 graph)");
+    }
     match ev.first().map(|r| r["protocol"].as_u64().unwrap_or(1)) {
         Some(2 | 3) => return crate::protocol2::audit(dir, &head, &ev),
         Some(1) | None => {}

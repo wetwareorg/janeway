@@ -141,12 +141,17 @@ impl Tracer {
     }
 }
 
+/// A git/1 trace's second field is a decimal rank; a chain's is a 64-hex hash.
+pub fn is_git1(text: &str) -> bool {
+    let second = text.split(' ').nth(1).unwrap_or("");
+    (1..=20).contains(&second.len()) && second.bytes().all(|b| b.is_ascii_digit())
+}
+
 /// Checks every link and returns the head and the events in order.
 pub fn read(path: &Path) -> Result<(String, Vec<Value>)> {
     let text =
         std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-    let second = text.split(' ').nth(1).unwrap_or("");
-    if (1..=20).contains(&second.len()) && second.bytes().all(|b| b.is_ascii_digit()) {
+    if is_git1(&text) {
         return read_git1(&text);
     }
     let mut head = GENESIS.to_string();
