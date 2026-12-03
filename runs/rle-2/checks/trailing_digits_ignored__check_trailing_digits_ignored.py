@@ -1,20 +1,18 @@
-import importlib.util, json, os, random
+import importlib.util, json, os, random, subprocess, sys
 SRC = os.environ["JANEWAY_SRC"]
-spec = importlib.util.spec_from_file_location("m", os.path.join(SRC, "rle.py"))
+path = os.path.join(SRC, "rle.py")
+spec = importlib.util.spec_from_file_location("m", path)
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-
-candidates = ["", "a", "ab", "1", "9", "2b", "²"]
+cli = subprocess.run([sys.executable, path, "decode"], input="1x99", text=True, capture_output=True, check=True).stdout
+if cli != "x":
+    print(json.dumps({"verdict": "fail", "witness": {"cli": cli}}))
+    raise SystemExit(0)
 rng = random.Random(0)
-for _ in range(200):
-    candidates.append("".join(rng.choice("abc019²é") for _ in range(rng.randint(0, 10))))
-
-for s in candidates:
-    try:
-        got = m.decode(m.encode(s) + "9")
-    except Exception as e:
-        print(json.dumps({"verdict": "fail", "witness": {"input": s, "error": str(e)}}))
+digits = "0123456789\u00b2\u0661"
+cases = ["", "0", str(2**31 - 1), "\u00b2"] + ["".join(rng.choice(digits) for _ in range(rng.randint(1, 40))) for _ in range(250)]
+for s in cases:
+    got = m.decode("1x" + s)
+    if got != "x":
+        print(json.dumps({"verdict": "fail", "witness": {"suffix": s, "got": got}}))
         raise SystemExit(0)
-    if got != s:
-        print(json.dumps({"verdict": "fail", "witness": {"input": s, "encoded_plus_9": m.encode(s) + "9", "got": got}}))
-        raise SystemExit(0)
-print(json.dumps({"verdict": "pass", "witness": len(candidates)}))
+print(json.dumps({"verdict": "pass", "witness": len(cases)}))
