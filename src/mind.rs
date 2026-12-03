@@ -119,6 +119,15 @@ impl Mind {
             if stored["request"] != body {
                 bail!("{} is not the call for request {request}", path.display());
             }
+            // The body doesn't name the endpoint; the record does. Older records don't, and replay
+            // takes them as they are.
+            let from = stored["api_base"].as_str();
+            if (from.is_some() || !self.replay) && from != self.endpoint() {
+                bail!(
+                    "{} was answered by another endpoint; use a separate --minds cache",
+                    path.display()
+                );
+            }
             if archived != path {
                 std::fs::create_dir_all(&self.archive)?;
                 std::fs::write(&archived, &bytes)?;
@@ -172,6 +181,9 @@ impl Mind {
             let (v, repair) =
                 got.with_context(|| format!("{} ({}) failed: {last}", self.role, self.model))?;
             let mut rec = json!({"request": body, "response": v});
+            if let Some(e) = self.endpoint() {
+                rec["api_base"] = json!(e);
+            }
             if let Some(fix) = repair {
                 rec["repair"] = fix;
             }
@@ -334,5 +346,19 @@ mod tests {
         let local = m("http://localhost:8000/v1", 2);
         assert_ne!(local.id(), or.id());
         assert!(local.body("u").get("reasoning").is_none());
+        let d = std::env::temp_dir().join(format!("janeway-mind-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let mut other = m("http://localhost:9000/v1", 2);
+        other.dir = d.clone();
+        other.archive = d.clone();
+        let body = other.body("u");
+        let name = sha256_hex(serde_json::to_string(&body).unwrap().as_bytes());
+        let reply = json!({"choices": [{"message": {"content": "{\"list\": []}"}}]});
+        let rec =
+            json!({"request": body, "response": reply, "api_base": "http://localhost:8000/v1"});
+        std::fs::write(d.join(format!("{name}.json")), rec.to_string()).unwrap();
+        let err = other.ask("u", "list").err().unwrap().to_string();
+        assert!(err.contains("another endpoint"), "{err}");
+        std::fs::remove_dir_all(&d).ok();
     }
 }
