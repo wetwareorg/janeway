@@ -97,6 +97,9 @@ enum Cmd {
         /// Protocol 2: require the exact trace head, not only the same SPEC*.
         #[arg(long)]
         exact: bool,
+        /// Endpoint a protocol 1 run was recorded through; its trace does not say (default OpenRouter).
+        #[arg(long)]
+        api_base: Option<String>,
     },
     /// Re-check a finished run: hash chain, file hashes, pins, the decision rule and SPEC*.
     Audit { run: PathBuf },
@@ -279,6 +282,7 @@ fn main() -> Result<()> {
             dockerfile,
             jobs,
             exact,
+            api_base,
         } => {
             if resolved(&out)?.starts_with(run.canonicalize()?) {
                 anyhow::bail!("--out must be outside the replayed run, which must stay unchanged");
@@ -324,8 +328,9 @@ fn main() -> Result<()> {
                 // Replay is offline; the endpoint still shapes the request bodies and the pins.
                 api_base: r["generator"]["api_base"]
                     .as_str()
-                    .unwrap_or(mind::OPENROUTER)
-                    .into(),
+                    .map(String::from)
+                    .or(api_base)
+                    .unwrap_or_else(|| mind::OPENROUTER.into()),
                 key_env: "OPENROUTER_KEY".into(),
                 jobs,
                 timeout: r["sandbox"]["timeout"].as_u64().unwrap_or(60),
