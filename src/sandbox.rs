@@ -312,7 +312,10 @@ impl Sandbox for Docker {
             c.args(["--tmpfs", "/tmp:ro,size=1m"]);
         }
         if g.has("src") {
-            c.arg("-v").arg(format!("{}:/src:ro", src.display()));
+            c.arg("--mount").arg(format!(
+                "type=bind,source={},target=/src,readonly",
+                src.display()
+            ));
         }
         if let Some(seed) = g.seed.as_ref().filter(|_| g.has("seed")) {
             c.args(["-e", &format!("JANEWAY_SEED={seed}")]);
@@ -331,8 +334,10 @@ impl Sandbox for Docker {
                 ));
             }
         }
-        c.arg("-v")
-            .arg(format!("{}:/check/check.py:ro", script.display()));
+        c.arg("--mount").arg(format!(
+            "type=bind,source={},target=/check/check.py,readonly",
+            script.display()
+        ));
         c.args([
             &self.image,
             "-s",

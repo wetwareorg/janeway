@@ -253,6 +253,32 @@ fn membrane_grant(
     }
 }
 
+/// Fail closed in fresh runs if a check is granted `tool:<name>` without a valid Unix socket.
+fn check_granted_tool_sockets(
+    id: &str,
+    grant: &sandbox::Grant,
+    tools: &BTreeMap<String, PathBuf>,
+) -> Result<()> {
+    for cap in &grant.caps {
+        if let Some(name) = cap.strip_prefix("tool:") {
+            let sock = tools.get(name).with_context(|| {
+                format!("check {id} was granted {cap}, but profile.tools has no entry for {name}")
+            })?;
+            let is_socket = std::fs::metadata(sock).is_ok_and(|m| {
+                use std::os::unix::fs::FileTypeExt;
+                m.file_type().is_socket()
+            });
+            if !is_socket {
+                bail!(
+                    "check {id} was granted {cap}, but {} is not an existing Unix socket",
+                    sock.display()
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
 /// SRC as the critic sees it: comments stripped, prose files emptied. Line breaks are kept,
 /// so line numbers still match the mutation sites.
 pub fn strip_comments(path: &str, text: &str) -> String {
@@ -787,6 +813,9 @@ pub fn run(cfg: Config) -> Result<Value> {
                     let attack = str_of(k, "attack");
                     let mut ev = json!({"e": "check", "id": id, "claim": c.id, "kind": "attack", "attack": attack});
                     let grant = membrane_grant(p3, k, &grants, &tools, &mut ev);
+                    if !replay {
+                        check_granted_tool_sockets(&id, &grant, &tools)?;
+                    }
                     let node = write(&mut t, &id, &code, ev, &mutants)?;
                     named.extend(mutants.iter().cloned());
                     checks.push(Check {
@@ -802,7 +831,24 @@ pub fn run(cfg: Config) -> Result<Value> {
                 let adapter = k["adapter"].as_str().unwrap_or("").trim_end().to_string();
                 if !adapter.is_empty() {
                     let id = unique(format!("{}__formula", c.id), &mut cseen);
-                    let code = grounding::check(c.parsed.as_ref().unwrap(), &adapter);
+                    let f = c.parsed.as_ref().unwrap();
+                    let strict = grounding::check(f, &adapter);
+                    let code = match &cfg.reviewed {
+                        Some(dir)
+                            if std::fs::read(dir.join(format!("{id}.py"))).ok().as_deref()
+                                != Some(strict.as_bytes()) =>
+                        {
+                            let legacy = grounding::legacy_check(f, &adapter);
+                            if std::fs::read(dir.join(format!("{id}.py"))).ok().as_deref()
+                                == Some(legacy.as_bytes())
+                            {
+                                legacy
+                            } else {
+                                strict
+                            }
+                        }
+                        _ => strict,
+                    };
                     let mut mutants: Vec<String> = named.clone();
                     mutants.sort_by_key(|m| m[1..].parse::<usize>().unwrap_or(0));
                     mutants.dedup();
@@ -1664,15 +1710,18 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         }
         if p3 {
             let said = critique_for(dir, ev, &str_of(k, "claim"))?;
+            let asked = list(&k["caps"]);
             let ok = if k["kind"] == "formula" {
                 json!(sha256_hex(
                     said["adapter"].as_str().unwrap_or("").trim_end().as_bytes()
                 )) == k["adapter_sha256"]
+                    && asked == caps_of(&Value::Null)
             } else {
                 said["checks"].as_array().is_some_and(|cs| {
                     cs.iter().take(3).any(|c| {
                         c["code"].as_str().unwrap_or("").as_bytes() == &code[..]
                             && str_of(c, "attack") == str_of(k, "attack")
+                            && caps_of(&c["caps"]) == asked
                     })
                 })
             };
@@ -1688,7 +1737,7 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
             let (f, _) =
                 parse_claim(claim["canon"].as_str().unwrap_or("")).map_err(anyhow::Error::msg)?;
             if sha256_hex(adapter.as_bytes()) != k["adapter_sha256"]
-                || tail != grounding::evaluator(&f)
+                || (tail != grounding::evaluator(&f) && tail != grounding::legacy_evaluator(&f))
             {
                 bail!("formula check {id} is not the claim's formula over its adapter");
             }
@@ -1706,9 +1755,13 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         }
         let ms = list(&k["mutants"]);
         let mut universes: Vec<String> = ["src", "src-again", "sham"].map(String::from).to_vec();
+        let mut seen_mutants = BTreeSet::new();
         for m in &ms {
             if !mutants.contains_key(m) {
                 bail!("check {id} names unknown mutant {m}");
+            }
+            if !seen_mutants.insert(m.clone()) {
+                bail!("check {id} lists duplicate mutant {m}");
             }
             named.insert(m.clone());
             universes.push(format!("mutant:{m}"));
@@ -1718,7 +1771,9 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
             .collect();
         nexec += runs.len();
         let got: BTreeSet<String> = runs.iter().map(|x| str_of(x, "universe")).collect();
-        if got != universes.iter().cloned().collect::<BTreeSet<_>>() {
+        if runs.len() != universes.len()
+            || got != universes.iter().cloned().collect::<BTreeSet<_>>()
+        {
             bail!("check {id} was not run on exactly SRC, SRC again, the sham and its mutants");
         }
         if let Some(x) = runs.iter().find(|x| {
@@ -1918,5 +1973,21 @@ mod p3_tests {
         assert_ne!(s, seed(&e, "d"));
         assert_ne!(s, seed(&"cd".repeat(32), "c"));
         assert_eq!(s, seed(&e, "c"));
+    }
+
+    #[test]
+    fn granted_tool_requires_existing_unix_socket() {
+        let mut grant = sandbox::Grant {
+            caps: vec!["src".into(), "tool:z3".into()],
+            seed: None,
+            tools: BTreeMap::new(),
+        };
+        let mut tools = BTreeMap::new();
+        assert!(check_granted_tool_sockets("c1", &grant, &tools).is_err());
+        tools.insert("z3".into(), PathBuf::from("/etc/hosts"));
+        grant.tools = tools.clone();
+        assert!(check_granted_tool_sockets("c1", &grant, &tools).is_err());
+        grant.caps = vec!["src".into()];
+        assert!(check_granted_tool_sockets("c1", &grant, &tools).is_ok());
     }
 }
