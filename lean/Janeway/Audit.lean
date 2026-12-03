@@ -162,6 +162,46 @@ def allowedEdit (f t : String) : Bool :=
   swaps.contains (f, t) ||
     (!f.isEmpty && f.length ≤ 18 && f.all Char.isDigit && toString (f.toNat! + 1) == t)
 
+/-- `extract_object`: the first balanced `{...}` in `s` that parses with a `list` array. -/
+def extractObject (s list : String) : Option Json := Id.run do
+  let b := s.toUTF8
+  for a in [0:b.size] do
+    if b[a]! != 123 then continue
+    let mut depth := 0
+    let mut inStr := false
+    let mut esc := false
+    let mut fin : Option Nat := none
+    for j in [a:b.size] do
+      let c := b[j]!
+      if inStr then
+        if esc then esc := false
+        else if c == 92 then esc := true
+        else if c == 34 then inStr := false
+        continue
+      if c == 34 then inStr := true
+      else if c == 123 then depth := depth + 1
+      else if c == 125 then
+        depth := depth - 1
+        if depth == 0 then
+          fin := some j
+          break
+    let some e := fin | continue
+    let some t := String.fromUTF8? (b.extract a (e + 1)) | continue
+    if let .ok v := Json.parse t then
+      if (v.getObjValD list).getArr?.toOption.isSome then return some v
+  return none
+
+#guard (extractObject "say {x} then {\"l\": [1], \"s\": \"}\"}" "l").map (·.compress) == some "{\"l\":[1],\"s\":\"}\"}"
+
+/-- Protocol 3: the critic's critique of `claim`, read back from its stored reply. -/
+def critiqueFor (dir : System.FilePath) (evs : Array Json) (claim : String) : IO Json := do
+  let some k := evs.find? (fun e => str e "e" == "critique" && str e "claim" == claim) | return Json.null
+  let stored ← IO.ofExcept (Json.parse (← IO.FS.readFile (dir / "minds" / s!"{str k "request"}.json")))
+  let choice := (((stored.getObjValD "response").getObjValD "choices").getArrVal? 0).toOption.getD Json.null
+  let some v := extractObject (str (choice.getObjValD "message") "content") "critiques" | return Json.null
+  let cs := (v.getObjValD "critiques").getArr?.toOption.getD #[]
+  return ((cs.filter fun c => Protocol3.rustTrim (str c "id") == claim).back?).getD Json.null
+
 /-- The key under which an event kind may appear at most once; `none` for unknown kinds. -/
 def eventKey (e : Json) : Option String :=
   let k := str e "e"
@@ -267,6 +307,14 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     let id := str k "id"
     if !contained id || id.contains '/' then fail s!"check id {id} is not a file name"
     if (← fileHash (dir / "checks" / s!"{id}.py")) != str k "code_sha256" then fail s!"check {id} does not match the trace"
+    if p3 then
+      let said ← critiqueFor dir evs (str k "claim")
+      let code ← IO.FS.readFile (dir / "checks" / s!"{id}.py")
+      let adapter := String.ofList ((str said "adapter").toList.reverse.dropWhile Protocol3.rustWs).reverse
+      let ok := if str k "kind" == "formula" then Sha256.hashString adapter == str k "adapter_sha256"
+        else (((said.getObjValD "checks").getArr?.toOption.getD #[]).toList.take 3).any
+          fun c => str c "code" == code && Protocol3.rustTrim (str c "attack") == str k "attack"
+      if !ok then fail s!"check {id} is not what the critic returned"
     let granted := strs k "granted"
     if p3 && (Protocol3.capsOf k "caps" != strs k "caps" || granted != Protocol3.attenuate (strs k "caps") policy) then
       fail s!"check {id}: its grant is not its request through the membrane"

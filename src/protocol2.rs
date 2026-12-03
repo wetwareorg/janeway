@@ -1017,6 +1017,30 @@ fn critic_prompts(dir: &Path, ev: &[Value]) -> Result<BTreeMap<String, String>> 
     Ok(out)
 }
 
+/// Protocol 3: the critic's critique of `claim`, read back from its stored reply as the run read it.
+fn critique_for(dir: &Path, ev: &[Value], claim: &str) -> Result<Value> {
+    let Some(k) = of(ev, "critique").find(|k| str_of(k, "claim") == claim) else {
+        return Ok(Value::Null);
+    };
+    let stored: Value = serde_json::from_slice(&std::fs::read(
+        dir.join("minds")
+            .join(format!("{}.json", str_of(k, "request"))),
+    )?)?;
+    let content = stored["response"]["choices"][0]["message"]["content"]
+        .as_str()
+        .unwrap_or("");
+    Ok(crate::mind::extract_object(content, "critiques")
+        .and_then(|v| {
+            v["critiques"]
+                .as_array()?
+                .iter()
+                .rev()
+                .find(|c| str_of(c, "id") == claim)
+                .cloned()
+        })
+        .unwrap_or(Value::Null))
+}
+
 fn of<'a>(ev: &'a [Value], e: &'a str) -> impl Iterator<Item = &'a Value> + 'a {
     ev.iter().filter(move |v| v["e"] == e)
 }
@@ -1637,6 +1661,24 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         let code = std::fs::read(dir.join("checks").join(format!("{id}.py")))?;
         if sha256_hex(&code) != k["code_sha256"] {
             bail!("check {id} does not match the trace");
+        }
+        if p3 {
+            let said = critique_for(dir, ev, &str_of(k, "claim"))?;
+            let ok = if k["kind"] == "formula" {
+                json!(sha256_hex(
+                    said["adapter"].as_str().unwrap_or("").trim_end().as_bytes()
+                )) == k["adapter_sha256"]
+            } else {
+                said["checks"].as_array().is_some_and(|cs| {
+                    cs.iter().take(3).any(|c| {
+                        c["code"].as_str().unwrap_or("").as_bytes() == &code[..]
+                            && str_of(c, "attack") == str_of(k, "attack")
+                    })
+                })
+            };
+            if !ok {
+                bail!("check {id} is not what the critic returned");
+            }
         }
         if k["kind"] == "formula" {
             let code = String::from_utf8(code)?;

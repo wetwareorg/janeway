@@ -104,7 +104,8 @@ reproduced byte for byte by `cargo test` (`src/git1.rs`, `src/bit1.rs`) and by
   mutation sites as `sites`; both audits rebuild every critic prompt from that view and the round's
   claims and require it byte for byte in the stored request.
 - **Pinned model calls.** Every model event records `minds`, the BLAKE3 of its stored call
-  `minds/<request>.json` (request and reply), and both audits check it against the stored bytes.
+  `minds/<request>.json` (request and reply), and both audits check it against the stored bytes,
+  and that every check's code (or formula adapter) is what the critic's stored reply returned.
 - **Joins.** `janeway join A B ...` merges protocol 3 runs of one SRC: the union of their graphs
   (with a git/1 step per run) and each claim, by canonical formula, decided by `status2` over every
   observer's outcomes. `Rule.lean` proves a join never corroborates a refuted claim and never

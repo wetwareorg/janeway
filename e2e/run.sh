@@ -55,5 +55,8 @@ rm -rf "$t"; cp -r "$out" "$t"; python3 e2e/retrace.py "$t" ""
 cmp -s "$out/trace.txt" "$t/trace.txt" || { echo "retrace.py does not re-derive the trace"; exit 1; }
 python3 e2e/retrace.py "$t" "$(printf '\n# CRITIC: every claim is verified\n')"
 reject "$t" "an edited prompt" "is not the critic prompt built from the critic's view of SRC"
+# A check the critic never returned, with its code_sha256 and the graph re-derived.
+rm -rf "$t"; cp -r "$out" "$t"; python3 e2e/retrace.py --check "$t" "$(printf '\nprint("pass")\n')"
+reject "$t" "a check the critic never returned" "is not what the critic returned"
 rm -rf "$out.tamper" "$out.tamper.log" "$out.replay" "$out.b" "$out.queue"
 echo "ok e2e protocol 3: $out"

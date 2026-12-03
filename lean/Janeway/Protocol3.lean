@@ -177,6 +177,10 @@ def rustWs (c : Char) : Bool :=
   (9 ≤ n && n ≤ 13) || n == 32 || n == 0x85 || n == 0xA0 || n == 0x1680 || (0x2000 ≤ n && n ≤ 0x200A) ||
     n == 0x2028 || n == 0x2029 || n == 0x202F || n == 0x205F || n == 0x3000
 
+/-- Rust's `str::trim`. -/
+def rustTrim (s : String) : String :=
+  String.ofList (((s.toList.dropWhile rustWs).reverse.dropWhile rustWs).reverse)
+
 /-- Rust's `str::lines`: split at `\n`, drop `\r` before a break, no line after a final break. -/
 def rustLines (s : String) : List String :=
   let ls := s.splitOn "\n"
