@@ -630,11 +630,7 @@ fn take(p: &Path, to: &Path, rel: &str, hits: &mut Option<Vec<String>>) -> Resul
     }
     let b = std::fs::read(p)?;
     if let Some(hits) = hits {
-        // Paths are sent to the models too.
-        if let Some(k) = token(rel) {
-            hits.push(format!("a file whose path holds a {k}"));
-            return Ok(None);
-        } else if let Some(k) = token(&String::from_utf8_lossy(&b)) {
+        if let Some(k) = token(&String::from_utf8_lossy(&b)) {
             hits.push(format!("{rel} ({k})"));
             return Ok(None);
         }
@@ -662,6 +658,11 @@ fn walk(
             continue;
         }
         let rel = p.strip_prefix(root)?.to_string_lossy().to_string();
+        // Paths reach the trace, the models and the checks, so they are screened too.
+        if let (Some(h), Some(k)) = (hits.as_mut(), token(&rel)) {
+            h.push(format!("a path that holds a {k}"));
+            continue;
+        }
         let why = if p.is_symlink() {
             Some("symlink")
         } else if p.is_dir() && SECRET_DIRS.contains(&name.as_str()) || secret(&name) {
@@ -677,12 +678,7 @@ fn walk(
             None
         };
         if let Some(why) = why {
-            // Skipped paths are recorded in the trace, so they are screened too.
-            if let (Some(h), Some(k)) = (hits.as_mut(), token(&rel)) {
-                h.push(format!("a skipped path that holds a {k}"));
-            } else {
-                skipped.push((rel, why));
-            }
+            skipped.push((rel, why));
             continue;
         }
         if p.is_dir() {
@@ -884,6 +880,17 @@ mod tests {
             false,
         );
         assert!(skipped.is_err());
+        std::fs::remove_file(d.join(format!("in/AKIA{}", "ABCDEFGHIJKLMNOQ"))).unwrap();
+        std::fs::remove_dir_all(d.join("out/src")).ok();
+        std::fs::create_dir_all(d.join(format!("in/AKIA{}", "ABCDEFGHIJKLMNOR"))).unwrap();
+        let dir = snapshot(
+            &d.join("in"),
+            &d.join("out/src"),
+            &d.join("out"),
+            false,
+            false,
+        );
+        assert!(dir.is_err());
         std::fs::remove_dir_all(&d).ok();
     }
 
