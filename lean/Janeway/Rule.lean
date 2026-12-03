@@ -140,4 +140,25 @@ theorem refuted2_stays_refuted (as more fs : List Outcome) (h : status2 true tru
   · exact ⟨rfl, rfl, .inl h⟩
   · exact ⟨rfl, rfl, .inr ⟨List.mem_append_left _ h, h'⟩⟩
 
+/-- Protocol 3: joining another observer's outcomes (attacks and formula checks) never turns a
+refuted claim corroborated. -/
+theorem refuted2_join_never_corroborated (as fs as' fs' : List Outcome)
+    (h : status2 true true as fs = .refuted) :
+    status2 true true (as ++ as') (fs ++ fs') ≠ .corroborated := by
+  rw [refuted2_iff] at h
+  intro hc
+  rw [corroborated2_iff] at hc
+  have hm : Outcome.refutes ∈ (as ++ as') ++ (fs ++ fs') := by
+    rcases h with ⟨-, -, h | ⟨h, -⟩⟩
+    · exact List.mem_append_right _ (List.mem_append_left _ h)
+    · exact List.mem_append_left _ (List.mem_append_left _ h)
+  rw [refutation_wins _ hm] at hc
+  exact absurd hc (by decide)
+
+/-- Protocol 3: a formula refutation survives any join. -/
+theorem formula_refutation_survives_join (as fs as' fs' : List Outcome)
+    (h : Outcome.refutes ∈ fs) :
+    status2 true true (as ++ as') (fs ++ fs') = .refuted :=
+  (refuted2_iff _ _ _ _).mpr ⟨rfl, rfl, .inl (List.mem_append_left _ h)⟩
+
 end Janeway

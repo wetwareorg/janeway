@@ -29,7 +29,7 @@ target/release/janeway replay runs/program --out /tmp/again   # offline; must re
 | file | |
 |---|---|
 | `SPEC.md`, `spec.json` | SPEC*: corroborated, refuted (with counterexamples), contested, flaky, inconclusive, unfalsifiable and ill-formed claims |
-| `trace.txt` | the hash chain of every event: `<sha256(prev + " " + payload)> <prev> <payload>` |
+| `trace.txt` | every event as a vertex of a git/1 graph: `<vid> <rank> <parents> <payload>` (protocols 1-2: a SHA-256 chain, `<sha256(prev + " " + payload)> <prev> <payload>`) |
 | `src/` | the frozen copy of SRC that was tested; its manifest hash is the run's `src` |
 | `checks/*.py` | every attack, pinned by hash in the trace |
 | `minds/*.json` | every model request and reply, named by the sha256 of the request |
@@ -42,8 +42,8 @@ target/release/janeway replay runs/program --out /tmp/again   # offline; must re
 
 ## The rule
 
-A check prints `{"verdict": "pass" | "fail", "witness": ...}` as its last line. Under protocol 2
-(the default) each check runs on SRC, on SRC again, on an empty sham, and on the mutants of SRC the
+A check prints `{"verdict": "pass" | "fail", "witness": ...}` as its last line. Under protocols 2
+and 3 (the default) each check runs on SRC, on SRC again, on an empty sham, and on the mutants of SRC the
 critic named for it: single-operator edits (`<` → `<=`, `and` → `or`, `1` → `2`, ...) at sites janeway
 lists, which a check of the claim ought to notice.
 
@@ -67,10 +67,52 @@ each refuted claim and its counterexample back to the generator, which may resta
 claim (`refines`); the refuted one stays refuted.
 
 `lean/Janeway/Rule.lean` proves these properties and `janeway-audit` re-derives every outcome and
-status, every file hash, every stored model call and the whole chain with its own SHA-256, without
-the Rust code. `janeway audit` also rebuilds `spec.json` and `SPEC.md` from the trace byte for byte.
+status, every file hash, every stored model call and the whole trace with its own SHA-256 and
+BLAKE3, without the Rust code. `janeway audit` also rebuilds `spec.json` and `SPEC.md` from the trace byte for byte.
 Runs made before protocol 2 keep their own rule (`outcome`, rerun only on failure) and still audit
 and replay.
+
+## Protocol 3
+
+New runs follow protocol 3 (`--protocol 2` and `1` remain for reproducing older runs, which keep
+their own trace format and still audit and replay). It implements the formats of
+[wetwareorg/catalog](https://github.com/wetwareorg/catalog) at
+`3606bcf1c4b527dbc6f1261fe45f3a6692b38bd7` (`systems/git-1.md`, `systems/bit-1.md`,
+`lean/Catalog/Membrane.lean`); `vectors/` is that commit's `vectors/git-1` and `vectors/bit-1`,
+reproduced byte for byte by `cargo test` (`src/git1.rs`, `src/bit1.rs`) and by
+`lean/.lake/build/bin/janeway-vectors vectors` (`lean/Janeway/{Blake3,Git1,Bit1}.lean`).
+
+- **Trace.** Each event is a git/1 vertex (id: its `e`, rank: 1 + its parents' highest, payload:
+  BLAKE3 of the JSON) joined to the events it depends on by an edge labelled `e`: files hang off the
+  run, a claim off its describe, a critique off its claim, a check off its critique and mutants, an
+  exec off its check, an outcome off its execs, a status off its outcomes. The trace head is the
+  graph's Merkle root, so siblings may be written in either order and two observers' traces join
+  as a CRDT. Only the run has no parent and only the end has no child.
+- **Fresh entropy.** The run records 32 bytes from the OS; a check that holds `seed` gets
+  `JANEWAY_SEED = b3("janeway-seed/1\0" ‖ entropy ‖ lp(check) ‖ lp(universe))`, different in every
+  universe and run, so SRC cannot precompute the inputs it will be tested on. Replay reuses it.
+- **Membranes.** A check may name the capabilities it needs (`src`, `tmp`, `seed`,
+  `tool:<name>`; all of the first three if it names none). It gets their meet with the profile's
+  `membrane` (default `src`, `tmp`, `seed`) and nothing else: no SRC mount without `src`, a
+  read-only 1 MB `/tmp` without `tmp`, a tool's Unix socket (profile `tools`) only with its
+  `tool:` capability; Docker also runs with `--ipc none`. Both audits recompute every grant and
+  seed.
+- **A non-communicating critic.** The critic is shown SRC and the mutation-site table with
+  comments stripped and prose files emptied (string literals are code and stay), so text in SRC
+  cannot address its verifier. The run pins the stripped view's manifest as `critic_view`.
+- **Joins.** `janeway join A B ...` merges protocol 3 runs of one SRC: the union of their graphs
+  (with a git/1 step per run) and each claim, by canonical formula, decided by `status2` over every
+  observer's outcomes. `Rule.lean` proves a join never corroborates a refuted claim and never
+  undoes a formula refutation.
+- **Hashcash admission.** `janeway challenge --queue Q` issues a challenge;
+  `janeway mint RUN --challenge C --bits N` stamps the run's trace root (bit/1, scope
+  `janeway.submit`); `janeway admit RUN --queue Q --stamp S --bits N` audits the run and admits it
+  once per challenge, consuming the challenge only on success. Stamps live in the queue, never in a
+  trace graph.
+
+`e2e/run.sh OUT` runs protocol 3 end to end against deterministic stub minds (`e2e/stub_mind.py`,
+which refuses any critic request carrying SRC's comments) and checks both audits, replay, a join,
+admission and tampering; `runs/add-3` is such a run.
 
 ## Formulas
 

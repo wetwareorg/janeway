@@ -1,9 +1,13 @@
+mod bit1;
 mod fol;
+mod git1;
 mod grounding;
+mod membrane;
 mod mind;
 mod mutate;
 mod pipeline;
 mod protocol2;
+mod queue;
 mod rule;
 mod sandbox;
 mod trace;
@@ -78,8 +82,8 @@ enum Cmd {
         /// Send SRC to the models even if it holds what look like live credentials.
         #[arg(long)]
         allow_secrets: bool,
-        /// 2 for new runs; 1 only to reproduce runs made before protocol 2.
-        #[arg(long, default_value_t = 2)]
+        /// 3 for new runs; 1 and 2 only to reproduce older runs.
+        #[arg(long, default_value_t = 3)]
         protocol: u8,
     },
     /// Rerun a finished run from its frozen SRC, charters, profile and stored model calls, offline,
@@ -106,6 +110,37 @@ enum Cmd {
     Audit { run: PathBuf },
     /// Parse a first-order formula and print its canonical form and assembly index.
     Fol { formula: String },
+    /// Join independently observed protocol 3 runs of one SRC: the union of their git/1 trace
+    /// graphs, and each claim decided over every observer's outcomes.
+    Join {
+        #[arg(required = true)]
+        runs: Vec<PathBuf>,
+    },
+    /// Issue a fresh bit/1 challenge from a submission queue.
+    Challenge {
+        #[arg(long)]
+        queue: PathBuf,
+    },
+    /// Mint a bit/1 stamp (scope janeway.submit) over a protocol 3 run's trace root.
+    Mint {
+        run: PathBuf,
+        #[arg(long)]
+        challenge: String,
+        #[arg(long, default_value_t = 16)]
+        bits: u8,
+    },
+    /// Admit a protocol 3 run to a queue if its stamp is fresh and strong enough.
+    Admit {
+        run: PathBuf,
+        #[arg(long)]
+        queue: PathBuf,
+        /// The stamp, JSON.
+        #[arg(long)]
+        stamp: PathBuf,
+        /// The least work the queue accepts.
+        #[arg(long, default_value_t = 16)]
+        bits: u8,
+    },
 }
 
 struct Setup {
@@ -129,6 +164,7 @@ struct Setup {
     protocol: u8,
     skipped: Option<Vec<(String, String)>>,
     reviewed: Option<PathBuf>,
+    entropy: Option<String>,
     api_base: String,
     key_env: String,
 }
@@ -195,6 +231,7 @@ fn go(s: Setup) -> Result<serde_json::Value> {
         allow_secrets: s.allow_secrets,
         skipped: s.skipped,
         reviewed: s.reviewed,
+        entropy: s.entropy,
     })
 }
 
@@ -275,6 +312,7 @@ fn main() -> Result<()> {
                 protocol,
                 skipped: None,
                 reviewed: None,
+                entropy: None,
                 api_base,
                 key_env: api_key_env,
             })?;
@@ -388,12 +426,13 @@ fn main() -> Result<()> {
                 allow_secrets: r["allow_secrets"].as_bool().unwrap_or(true),
                 protocol,
                 skipped,
+                entropy: r["entropy"].as_str().map(String::from),
             })?;
             let spec_same =
                 std::fs::read(run.join("spec.json"))? == std::fs::read(out.join("spec.json"))?;
             if protocol >= 2 && got["head"] == head.as_str() && spec_same {
                 println!(
-                    "replay of {} matches (protocol 2, trace head)",
+                    "replay of {} matches (protocol {protocol}, trace head)",
                     run.display()
                 );
             } else if spec_same && (protocol < 2 || !exact) {
@@ -437,6 +476,31 @@ fn main() -> Result<()> {
         }
         Cmd::Audit { run } => {
             println!("{}", serde_json::to_string_pretty(&pipeline::audit(&run)?)?)
+        }
+        Cmd::Join { runs } => {
+            let rs: Vec<&std::path::Path> = runs.iter().map(PathBuf::as_path).collect();
+            println!("{}", serde_json::to_string_pretty(&queue::join(&rs)?)?)
+        }
+        Cmd::Challenge { queue: q } => println!("{}", queue::challenge(&q)?),
+        Cmd::Mint {
+            run,
+            challenge,
+            bits,
+        } => println!(
+            "{}",
+            serde_json::to_string(&queue::mint(&run, &challenge, bits)?)?
+        ),
+        Cmd::Admit {
+            run,
+            queue: q,
+            stamp,
+            bits,
+        } => {
+            let st: serde_json::Value = serde_json::from_slice(&std::fs::read(stamp)?)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&queue::admit(&q, &run, &st, bits)?)?
+            )
         }
         Cmd::Fol { formula } => {
             let f = fol::parse_closed(&formula).map_err(anyhow::Error::msg)?;

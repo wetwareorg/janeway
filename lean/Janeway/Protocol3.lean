@@ -1,0 +1,99 @@
+import Lean.Data.Json
+import Janeway.Sha256
+import Janeway.Git1
+import Janeway.Membrane
+import Janeway.Vectors
+open Lean
+
+/-! Protocol 3, as `src/protocol2.rs` and `src/membrane.rs` run it: capability membranes, fresh
+per-check seeds, and the comment-stripped view of SRC the critic is shown. -/
+namespace Janeway.Protocol3
+
+def defaultCaps : List String := ["src", "tmp", "seed"]
+
+def validCap (c : String) : Bool :=
+  defaultCaps.contains c ||
+    (c.startsWith "tool:" && let n := (c.drop 5).toString
+      !n.isEmpty && n.length ≤ 32 && n.all fun (x : Char) => x.isLower || x.isDigit || x == '-')
+
+/-- The valid, distinct capabilities `j[k]` lists, in order; `defaultCaps` when it lists none. -/
+def capsOf (j : Json) (k : String) : List String :=
+  match (j.getObjValD k).getArr? with
+  | .ok a => a.toList.filterMap (·.getStr?.toOption) |>.filter validCap |>.foldl
+      (fun acc c => if acc.contains c then acc else acc ++ [c]) []
+  | .error _ => defaultCaps
+
+/-- `src/membrane.rs` `attenuate`: `Membrane.attenuate` on lists, in the request's order. -/
+def attenuate (asked policy : List String) : List String := asked.filter (policy.contains ·)
+
+theorem attenuate_within (asked policy : List String) (c : String) (h : c ∈ attenuate asked policy) :
+    c ∈ asked ∧ c ∈ policy := by
+  simp [attenuate, List.mem_filter] at h
+  exact h
+
+def seed (entropy check univ : String) : String :=
+  Blake3.hex (Git1.b3 (Git1.tag "janeway-seed/1" ++ Vectors.unhex entropy ++
+    Git1.lp check.toUTF8 ++ Git1.lp univ.toUTF8))
+
+def ext (path : String) : String :=
+  match path.splitOn "." with
+  | [] | [_] => ""
+  | xs => xs.getLast!
+
+/-- `strip_comments`: comments removed, prose files emptied, line breaks kept. -/
+def stripComments (path text : String) : String := Id.run do
+  let e := ext path
+  let (line, block) : List String × Option (String × String) :=
+    if ["py", "sh", "rb", "toml", "yaml", "yml", "r", "pl"].contains e then (["#"], none)
+    else if ["c", "h", "cc", "cpp", "hpp", "rs", "js", "mjs", "ts", "go", "java", "cs", "swift", "kt", "bend"].contains e then (["//"], some ("/*", "*/"))
+    else if ["lean", "hs", "lua", "sql"].contains e then (["--"], some ("/-", "-/"))
+    else ([], none)
+  if ["md", "txt", "rst", "adoc", "html", "org", "tex"].contains e then
+    return String.ofList (text.toList.filter (· == '\n'))
+  let b := text.toList.toArray
+  let atS (i : Nat) (s : String) : Bool := (s.toList.zipIdx).all fun (c, k) => b[i + k]? == some c
+  let mut out : Array Char := #[]
+  let mut quote : Option Char := none
+  let mut i := 0
+  for _ in [0:b.size + 1] do
+    if i ≥ b.size then break
+    let c := b[i]!
+    if let some q := quote then
+      out := out.push c
+      if c == '\\' && i + 1 < b.size then
+        out := out.push b[i+1]!
+        i := i + 1
+      else if c == q || c == '\n' then
+        quote := none
+      i := i + 1
+    else if line.any (atS i) then
+      while i < b.size && b[i]! != '\n' do i := i + 1
+    else if let some (o, cl) := block.filter (fun (o, _) => atS i o) then
+      i := i + o.length
+      while i < b.size && !atS i cl do
+        if b[i]! == '\n' then out := out.push '\n'
+        i := i + 1
+      i := i + cl.length
+    else
+      if c == '"' || (c == '\'' && e != "rs" && e != "lean") then quote := some c
+      out := out.push c
+      i := i + 1
+  return String.ofList out.toList
+
+-- The same cases as `p3_tests::strip_comments_matches_lean` in src/protocol2.rs.
+#guard stripComments "a.py" "x = '#no'  # yes\ny = 1 # z\n" == "x = '#no'  \ny = 1 \n"
+#guard stripComments "m.c" "int a; /* one\ntwo */ int b; // c\nchar *s = \"//k\";\n" == "int a; \n int b; \nchar *s = \"//k\";\n"
+#guard stripComments "README.md" "# Title\ntext\n" == "\n\n"
+#guard stripComments "q.rs" "let s = \"a // b\"; // c\n" == "let s = \"a // b\"; \n"
+#guard stripComments "f.lean" "def x := 1 -- c\n/- b\n-/ def y := 2\n" == "def x := 1 \n\n def y := 2\n"
+#guard seed (String.join (List.replicate 32 "ab")) "c" "src" == "48b0acb89a9347f06a6b9626cabfbefc82d327d7863ac2e995430ea2b3cb95a1"
+
+/-- sha256 over `<sha256(stripped)>  <path>\n` for every SRC file, as `critic_manifest`. -/
+def criticManifest (src : System.FilePath) (paths : Array String) : IO String := do
+  let mut m := ""
+  for p in paths do
+    let t ← IO.FS.readFile (src / p)
+    m := m ++ s!"{Sha256.hashString (stripComments p t)}  {p}\n"
+  return Sha256.hashString m
+
+end Janeway.Protocol3

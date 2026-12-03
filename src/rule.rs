@@ -73,6 +73,17 @@ impl Status {
 }
 
 impl Outcome {
+    pub const ALL: [Outcome; 6] = [
+        Outcome::Refutes,
+        Outcome::Corroborates,
+        Outcome::Vacuous,
+        Outcome::Inconclusive,
+        Outcome::Insensitive,
+        Outcome::Flaky,
+    ];
+    pub fn parse(s: &str) -> Option<Outcome> {
+        Self::ALL.into_iter().find(|o| o.as_str() == s)
+    }
     pub fn as_str(self) -> &'static str {
         match self {
             Outcome::Refutes => "refutes",
@@ -127,6 +138,38 @@ pub fn status2(
 mod tests {
     use super::*;
     use Verdict::*;
+
+    /// lean/Janeway/Rule.lean `refuted2_join_never_corroborated`, over all short outcome lists.
+    #[test]
+    fn joins_never_corroborate_a_refuted_claim() {
+        let lists: Vec<Vec<Outcome>> = std::iter::once(vec![])
+            .chain(Outcome::ALL.iter().map(|o| vec![*o]))
+            .chain(
+                Outcome::ALL
+                    .iter()
+                    .flat_map(|a| Outcome::ALL.iter().map(move |b| vec![*a, *b])),
+            )
+            .collect();
+        for a in &lists {
+            for f in &lists {
+                if status2(true, true, a, f) != Status::Refuted {
+                    continue;
+                }
+                for a2 in &lists {
+                    for f2 in &lists {
+                        let (aa, ff) = (
+                            [a.clone(), a2.clone()].concat(),
+                            [f.clone(), f2.clone()].concat(),
+                        );
+                        assert_ne!(status2(true, true, &aa, &ff), Status::Corroborated);
+                        if f.contains(&Outcome::Refutes) {
+                            assert_eq!(status2(true, true, &aa, &ff), Status::Refuted);
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn outcomes() {

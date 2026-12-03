@@ -1,6 +1,9 @@
 import Lean.Data.Json
 import Std.Data.HashSet
 import Janeway.Sha256
+import Janeway.Git1
+import Janeway.Vectors
+import Janeway.Protocol3
 import Janeway.Rule
 /-! Re-checks a janeway run independently of the Rust code that wrote it. -/
 namespace Janeway
@@ -50,6 +53,58 @@ def chain (text : String) : Except String (String × Array Json) := do
     evs := evs.push (← Json.parse payload)
     head := h
   return (head, evs)
+
+/-- A protocol 3 trace, as `src/trace.rs` reads it: each line `<vid> <rank> <parents> <payload>`
+is the git/1 vertex `<e>` of rank 1 + max(parent ranks) over b3(payload), joined to its parents
+by an edge labelled `<e>`; parents are earlier lines, sorted; only the first line has none, only
+the last has no child, and no event repeats. The head is the graph's root. -/
+def chainGit1 (text : String) : Except String (String × Array Json) := do
+  let lines := text.splitOn "\n"
+  if lines.getLast? != some "" then throw "the trace does not end in a newline"
+  let mut vs : Array Git1.Vertex := #[]
+  let mut es : Array Git1.Edge := #[]
+  let mut refs : Array Git1.Ref := #[]
+  let mut parented : Std.HashSet String := {}
+  let mut evs := #[]
+  let mut n := 0
+  for line in lines.dropLast do
+    n := n + 1
+    let some (vid, rest) := (line.splitOn " ").head?.map (fun v => (v, (line.drop (v.length + 1)).toString)) | throw s!"line {n}: empty"
+    let rank := (rest.splitOn " ").headD ""
+    let rest := (rest.drop (rank.length + 1)).toString
+    let ps := (rest.splitOn " ").headD ""
+    let payload := (rest.drop (ps.length + 1)).toString
+    if payload.isEmpty || rank.isEmpty || !rank.all Char.isDigit then throw s!"line {n}: not <vid> <rank> <parents> <payload>"
+    let pids := if ps == "-" then [] else ps.splitOn ","
+    let mut parents : Array Git1.Ref := #[]
+    for p in pids do
+      let some r := refs.find? (Blake3.hex ·.vid == p) | throw s!"line {n}: parent is not an earlier line"
+      parents := parents.push r
+    for i in [1:parents.size] do
+      if !Git1.lt parents[i-1]!.vid parents[i]!.vid then throw s!"line {n}: parents are not sorted and distinct"
+    if parents.isEmpty != (n == 1) then throw s!"line {n}: only the first event may have no parent"
+    let ev ← Json.parse payload
+    let k := str ev "e"
+    let kind := if Git1.validId k then k else "event"
+    let r := parents.foldl (fun m p => max m (p.rank + 1)) 0
+    let v : Git1.Vertex := ⟨kind, r, Git1.b3 payload.toUTF8⟩
+    if Blake3.hex v.vid != vid || toString r != rank then throw s!"line {n}: vertex mismatch"
+    if refs.any (Blake3.hex ·.vid == vid) then throw s!"line {n}: repeats an earlier event"
+    vs := vs.push v
+    if !parents.isEmpty then es := es.push ⟨kind, parents, #[⟨v.vid, r⟩], Git1.zero32⟩
+    for p in parents do parented := parented.insert (Blake3.hex p.vid)
+    refs := refs.push ⟨v.vid, r⟩
+    evs := evs.push ev
+  let g : Git1.Graph := ⟨vs, es⟩
+  if let some e := g.validate then throw s!"git/1 refuses the trace: {e}"
+  if (refs.filter fun r => !parented.contains (Blake3.hex r.vid)).size > 1 then
+    throw "the trace has more than one event nothing descends from"
+  return (Blake3.hex g.root, evs)
+
+/-- Protocol 3 traces are git/1 graphs, older ones SHA-256 chains. -/
+def readTrace (text : String) : Except String (String × Array Json) :=
+  let second := ((text.splitOn "\n").headD "").splitOn " " |>.getD 1 ""
+  if 1 ≤ second.length && second.length ≤ 20 && second.all Char.isDigit then chainGit1 text else chain text
 
 def fileHash (p : System.FilePath) : IO String := do
   return Sha256.digest (← IO.FS.readBinFile p)
@@ -131,6 +186,17 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     keys := keys.insert k
   checkSrc dir run (of "file")
   if str run "profile" != (← fileHash (dir / "profile.json")) then fail "profile.json does not match its pin"
+  let p3 := nat run "protocol" == some 3
+  let entropy := str run "entropy"
+  let profile ← IO.ofExcept (Json.parse (← IO.FS.readFile (dir / "profile.json")))
+  let policy := Protocol3.capsOf profile "membrane"
+  if p3 then
+    if entropy.length != 64 || !entropy.all (fun (c : Char) => c.isDigit || ('a' ≤ c && c ≤ 'f')) then
+      fail "the run has no 32-byte entropy"
+    if strs run "membrane" != policy || !(run.getObjValD "membrane").getArr?.toOption.isSome then
+      fail "the run's membrane is not the profile's"
+    if str run "critic_view" != (← Protocol3.criticManifest (dir / "src") ((of "file").map (str · "path"))) then
+      fail "critic_view is not SRC with its comments stripped"
   -- stored model calls
   let mut reqs : Array String := #[]
   for e in evs do
@@ -172,6 +238,9 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     let id := str k "id"
     if !contained id || id.contains '/' then fail s!"check id {id} is not a file name"
     if (← fileHash (dir / "checks" / s!"{id}.py")) != str k "code_sha256" then fail s!"check {id} does not match the trace"
+    let granted := strs k "granted"
+    if p3 && (Protocol3.capsOf k "caps" != strs k "caps" || granted != Protocol3.attenuate (strs k "caps") policy) then
+      fail s!"check {id}: its grant is not its request through the membrane"
     let ms := strs k "mutants"
     for m in ms do
       if !mutants.contains m then fail s!"check {id} names unknown mutant {m}"
@@ -183,6 +252,9 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     for x in runs do
       if !(["pass", "fail", "error"].contains (str (x.getObjValD "run") "verdict")) then
         fail s!"check {id}: the {str x "universe"} run has no valid verdict"
+      let want := if p3 && granted.contains "seed" then some (Protocol3.seed entropy id (str x "universe")) else none
+      if (x.getObjValD "seed").getStr?.toOption != want then
+        fail s!"check {id}: the {str x "universe"} run's seed is not derived from the run's entropy"
     let v (u : String) : Verdict :=
       (runs.find? (str · "universe" == u)).map (fun x => verdict (str (x.getObjValD "run") "verdict")) |>.getD .error
     let o := outcome2 (v "src") (v "src-again") (v "sham") (ms.map (v <| "mutant:" ++ ·))
@@ -232,12 +304,12 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
   return (head, evs.size, counts)
 
 def audit (dir : System.FilePath) : IO (String × Nat × List (String × Nat)) := do
-  let (head, evs) ← IO.ofExcept (chain (← IO.FS.readFile (dir / "trace.txt")))
+  let (head, evs) ← IO.ofExcept (readTrace (← IO.FS.readFile (dir / "trace.txt")))
   let of (e : String) := evs.filter (str · "e" == e)
   let fail {α} (m : String) : IO α := throw (IO.userError m)
   let some run := (of "run")[0]? | fail "no run event"
   match nat run "protocol" with
-  | some 2 => return ← audit2 dir head evs
+  | some 2 | some 3 => return ← audit2 dir head evs
   | none | some 1 => pure ()
   | some p => fail s!"unknown protocol {p}"
   for (role, f) in [("generator", "charter-generator.md"), ("critic", "charter-critic.md")] do
