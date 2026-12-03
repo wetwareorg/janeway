@@ -14,8 +14,8 @@ critic on the train programs (harnesses/DISTILL.md). Whatever model you are, att
    Python SRC is loaded by path:
      spec = importlib.util.spec_from_file_location("m", os.path.join(SRC, "<file>.py"))
      m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-   C is compiled into the working directory with subprocess.run(["gcc", "-O2", "-o", "prog",
-   os.path.join(SRC, "<file>.c")], check=True); JavaScript is loaded with
+   C is compiled into the working directory with subprocess.run(["gcc", "-std=c17", "-O0", "-g",
+   "-o", "prog", os.path.join(SRC, "<file>.c")], check=True); JavaScript is loaded with
    subprocess.run(["node", "-e", ...]) and require(path.join(process.env.JANEWAY_SRC, "<file>.js")).
    I never use sys.getenv, importlib.import_module on a path, or an import I did not write.
 4. I compare SRC against an independent oracle written in the check (a brute-force or textbook
