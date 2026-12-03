@@ -153,7 +153,10 @@ fn resolved(p: &std::path::Path) -> Result<PathBuf> {
 fn go(s: Setup) -> Result<serde_json::Value> {
     // The endpoint is pinned in the trace, so it must not carry a credential.
     let host = s.api_base.split_once("://").map_or("", |(_, r)| r);
-    if host.split('/').next().unwrap_or("").contains('@') || s.api_base.contains(['?', '#']) {
+    if host.split('/').next().unwrap_or("").contains('@')
+        || s.api_base.contains(['?', '#'])
+        || sandbox::token(&s.api_base).is_some()
+    {
         anyhow::bail!(
             "--api-base must not hold credentials or a query; pass the key in --api-key-env"
         );
