@@ -620,8 +620,12 @@ fn copy_tree(
 fn take(p: &Path, to: &Path, rel: &str, hits: &mut Option<Vec<String>>) -> Result<Option<String>> {
     let b = std::fs::read(p)?;
     if let Some(hits) = hits {
+        // Paths are sent to the models too.
         if let Some(k) = token(&String::from_utf8_lossy(&b)) {
             hits.push(format!("{rel} ({k})"));
+            return Ok(None);
+        } else if let Some(k) = token(rel) {
+            hits.push(format!("a file whose path holds a {k}"));
             return Ok(None);
         }
     }
@@ -842,6 +846,17 @@ mod tests {
             )
             .is_ok()
         );
+        std::fs::write(d.join("in/runs/a.txt"), "kept").unwrap();
+        std::fs::write(d.join(format!("in/AKIA{}", "ABCDEFGHIJKLMNOP")), "x").unwrap();
+        std::fs::remove_dir_all(d.join("out/src")).unwrap();
+        let named = snapshot(
+            &d.join("in"),
+            &d.join("out/src"),
+            &d.join("out"),
+            false,
+            false,
+        );
+        assert!(named.is_err());
         std::fs::remove_dir_all(&d).ok();
     }
 
