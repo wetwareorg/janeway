@@ -74,8 +74,26 @@ fn expr(f: &F, depth: usize) -> String {
     }
 }
 
+/// Whether `f` quantifies existentially (an `exists`, or a `forall` under negation) when read with
+/// the given polarity. Over a sample, such a quantifier can fail only for want of a witness.
+fn existential(f: &F, positive: bool) -> bool {
+    match f {
+        F::True | F::False | F::Pred(..) => false,
+        F::Not(g) => existential(g, !positive),
+        F::And(a, b) | F::Or(a, b) => existential(a, positive) || existential(b, positive),
+        F::Implies(a, b) => existential(a, !positive) || existential(b, positive),
+        F::Iff(a, b) => [a, b]
+            .iter()
+            .any(|g| existential(g, true) || existential(g, false)),
+        F::Forall(b) => !positive || existential(b, positive),
+        F::Exists(b) => positive || existential(b, positive),
+    }
+}
+
 /// The evaluator appended to the adapter. Leading universal quantifiers are enumerated so a
-/// failing assignment can be reported as the counterexample.
+/// failing assignment can be reported as the counterexample. A failure is only a counterexample
+/// when no existential quantifier is involved; otherwise it is an error, since a witness may lie
+/// outside the sample.
 pub fn evaluator(f: &F) -> String {
     let (mut body, mut k) = (f, 0);
     while let F::Forall(b) = body {
@@ -84,14 +102,14 @@ pub fn evaluator(f: &F) -> String {
     }
     let vars: Vec<String> = (0..k).map(|d| format!("v{d}")).collect();
     format!(
-        r#"import itertools as _it, json as _json, sys as _sys
+        r#"import builtins as _bi, itertools as _it, json as _json, operator as _op, sys as _sys
 _D = list(DOMAIN)
 if not _D:
     raise SystemExit("DOMAIN is empty")
 def _cmp(a, op, b):
     # An ordering between values of different sorts (or an undefined None) is false, as `=` is.
     try:
-        return {{"<": a < b, "<=": a <= b, ">": a > b, ">=": a >= b}}[op]
+        return {{"<": _op.lt, "<=": _op.le, ">": _op.gt, ">=": _op.ge}}[op](a, b)
     except TypeError:
         return False
 def _holds({params}):
@@ -100,12 +118,17 @@ _n = 0
 for _xs in _it.product(_D, repeat={k}):
     _n += 1
     if not _holds(*_xs):
-        print(_json.dumps({{"verdict": "fail", "witness": {{"assignment": [repr(x)[:200] for x in _xs]}}}}))
-        _sys.exit(0)
-print(_json.dumps({{"verdict": "pass", "witness": {{"assignments": _n, "domain": len(_D)}}}}))
+        _a = [repr(x)[:200] for x in _xs]
+        {fail}
+print(_json.dumps({{"verdict": "pass", "witness": {{"assignments": _n, "domain": _bi.len(_D)}}}}))
 "#,
         params = vars.join(", "),
         e = expr(body, k),
+        fail = if existential(body, true) {
+            r#"_sys.exit("no witness in the sample domain at " + _json.dumps(_a))"#
+        } else {
+            r#"print(_json.dumps({"verdict": "fail", "witness": {"assignment": _a}})); _sys.exit(0)"#
+        },
     )
 }
 
@@ -134,6 +157,20 @@ mod tests {
         let mixed =
             "def size(x): return len(x) if isinstance(x, str) else None\nDOMAIN = ['', 'a', 3]\n";
         assert!(run(&check(&g, mixed)).contains("\"verdict\": \"pass\""));
+        let shadow = "def len(x): return None\nDOMAIN = [1, 2]\n";
+        let h = parse_closed("forall x. len(x) = len(x)").unwrap();
+        assert!(run(&check(&h, shadow)).contains("\"domain\": 2"));
+        let some = "def big(x): return x > 5\nDOMAIN = [1, 2]\n";
+        for e in [
+            "exists x. big(x)",
+            "~(forall x. ~big(x))",
+            "forall x. exists y. big(y) & x = x",
+        ] {
+            let out = run(&check(&parse_closed(e).unwrap(), some));
+            assert!(!out.contains("verdict"), "{e}: {out}");
+        }
+        let out = run(&check(&parse_closed("forall x. big(x)").unwrap(), some));
+        assert!(out.contains("\"verdict\": \"fail\""));
     }
 
     fn run(code: &str) -> String {

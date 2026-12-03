@@ -139,7 +139,8 @@ credentials (private keys, AWS, GitHub, OpenRouter, Anthropic, Slack or Google t
 
 Corroborated means "survived these attacks", not proved. The Lean checker verifies the record and
 the rule, not SRC itself, and it does not reparse formulas or re-render `SPEC.md` (the Rust auditor
-does). A formula check is only as faithful as its adapter and only covers its sample domain.
+does). A formula check is only as faithful as its adapter and only covers its sample domain; for that
+reason it can refute a claim only through a counterexample, never for want of an existential witness.
 Mutants are single-token edits; a check that kills one is sensitive to SRC, not necessarily to the
 claim. The Bend proofs cover formulas and their text, not whether a formula says what its
 natural-language claim says; the character lexer and the `x`/`x_` binder prefix are checked by
