@@ -1,46 +1,53 @@
 # SPEC*
 
-SRC `0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef` · trace head `ed11f3cc163fbd4d19c9fd05a74705b15e514bb6591a962d1ca5e7a1abe0f43b` · protocol 2
+SRC `0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef` · trace head `b7274146d7a24ffb7461624234dd693b0f636dcd7e59490e323a72d247c9f34e` · protocol 2
 
 > Summary written by the generator from the results. Only the claims below were tested, and they are given exactly as tested.
 
-Nothing was refuted. Encode and decode are inverses only in one direction and only when the source has no digit characters: the empty string is the unique encode of empty and decodes to empty, documented cases such as aaab and ab round-trip through their count-prefixed forms, and a single non-digit character encodes as a leading 1 plus that character (including a leading-zero count that still decodes to it). Every non-empty encoding is at least two characters and starts with a digit. Decode is permissive: a missing leading count raises ValueError, but trailing digits are dropped, a zero or split run is accepted rather than rejected, and some successful decodings are not canonical encodings, so encode after decode need not recover the input. A string that contains a digit can fail the encode-then-decode round trip.
+rle.py run-length encodes by writing a decimal count then the character for each maximal run, so documented cases such as "aaab", a single non-digit, and the empty string encode as expected, and two digit-free strings that share a boundary character do not encode as the concatenation of their encodings because the touching run merges. Decoding accumulates digit characters into a count parsed with int (so leading zeros are accepted) and repeats the next non-digit that many times; leftover digits, including an all-digit or empty input, are discarded, and appending trailing digits to a digit-free encoding does not change the result. Strings with no digit characters round-trip, but an ASCII digit in the payload does not, and encoding a superscript digit such as in "²a" produces a string whose decode raises ValueError because that character is folded into the count. A lone non-digit likewise raises ValueError with the message invalid literal for int() with base 10: ''. The claim that any non-encode CLI mode always writes a successful decode of stdin was refuted: an unrecognized mode still attempts decode and can exit non-zero when that decode raises.
 
 ## Corroborated (11)
 
-- **encode_empty_iff**: encode returns the empty string if and only if its input is empty.  
-  `forall x0. (encode(x0) = "" <-> x0 = "")`  
-  checks: encode_empty_iff__encode_empty_input, encode_empty_iff__encode_nonempty_inputs, encode_empty_iff__formula
-- **decode_empty**: decode of the empty string is the empty string and does not raise.  
-  `decode("") = ""`  
-  checks: decode_empty__decode_empty_str, decode_empty__formula
-- **doc_examples**: encode("aaab") is "3a1b", decode of that is "aaab", and encode("ab") is "1a1b".  
-  `(encode("aaab") = "3a1b" & decode("3a1b") = "aaab") & encode("ab") = "1a1b"`  
-  checks: doc_examples__doc_examples_exact, doc_examples__formula
-- **roundtrip_without_digits**: If no character in s has str.isdigit true, decode(encode(s)) equals s.  
-  `forall x0. (~has_digit(x0) -> decode(encode(x0)) = x0)`  
-  checks: roundtrip_without_digits__roundtrip_nondigit_strings, roundtrip_without_digits__formula
-- **single_nondigit_char**: A one-character string whose character is not a digit encodes as the character "1" concatenated with that character, and a leading zero count drops it while "01" plus that character decodes to it.  
-  `forall x0. ((one_char(x0) & ~digit_char(x0)) -> ((encode(x0) = concat("1", x0) & decode(concat("0", x0)) = "") & decode(concat("01", x0)) = x0))`  
-  checks: single_nondigit_char__single_nondigit_char_cases, single_nondigit_char__formula
-- **trailing_digits_ignored**: If decode(s) succeeds, appending a (possibly empty) all-digit string does not change the decoded result; trailing digits are discarded.  
-  `forall x0. (forall x1. ((decode_ok(x0) & all_digits(x1)) -> decode(concat(x0, x1)) = decode(x0)))`  
-  checks: trailing_digits_ignored__formula
-- **missing_count_raises**: If s is non-empty and its first character is not a digit, decode raises ValueError.  
-  `forall x0. (first_nondigit(x0) -> decode_fails(x0))`  
-  checks: missing_count_raises__missing_count_raises_value_error, missing_count_raises__formula
-- **digit_breaks_roundtrip**: There exists a string containing a digit character for which decode(encode(s)) is not s.  
-  `exists x0. (has_digit(x0) & decode(encode(x0)) != x0)`  
-  checks: digit_breaks_roundtrip__formula
-- **not_left_inverse**: decode is permissive: some successfully decoded string is not a canonical encoding, so encode(decode(s)) differs from s.  
-  `exists x0. (decode_ok(x0) & encode(decode(x0)) != x0)`  
-  checks: not_left_inverse__non_canonical_decode_witness, not_left_inverse__formula
-- **nonempty_encode_min_len**: Every non-empty string encodes to a string of length at least 2 whose first character is a digit.  
-  `forall x0. (x0 != "" -> (len(encode(x0)) >= 2 & first_digit(encode(x0))))`  
-  checks: nonempty_encode_min_len__nonempty_encode_len_and_digit, nonempty_encode_min_len__formula
-- **zero_and_split_runs**: decode("2a3") ignores the trailing count and returns "aa", and decode("2a2a") returns four a's rather than rejecting a non-canonical split.  
-  `decode("2a3") = "aa" & decode("2a2a") = "aaaa"`  
-  checks: zero_and_split_runs__decode_trailing_and_split_runs, zero_and_split_runs__formula
+- **documented_examples**: Encoding "aaab" produces "3a1b", encoding "a" produces "1a", and encoding the empty string produces the empty string.  
+  `(encode("aaab") = "3a1b" & encode("a") = "1a") & encode("") = ""`  
+  checks: documented_examples__check_documented_examples, documented_examples__formula
+- **single_nondigit**: Encoding a one-character string that is not a digit (str.isdigit is false) yields the character 1 followed by that character.  
+  `forall x0. ((len(x0) = 1 & nondigit(x0)) -> encode(x0) = concat("1", x0))`  
+  checks: single_nondigit__check_single_nondigit
+- **roundtrip_without_digits**: If no character in the string has str.isdigit true, decoding its encoding returns the original string.  
+  `forall x0. (no_digit(x0) -> decode(encode(x0)) = x0)`  
+  checks: roundtrip_without_digits__check_roundtrip_nondigits, roundtrip_without_digits__formula
+- **ascii_digit_breaks_roundtrip**: If the string contains an ASCII digit from 0 to 9, decoding its encoding returns a different string rather than the original.  
+  `forall x0. (has_ascii_digit(x0) -> decode(encode(x0)) != x0)`  
+  checks: ascii_digit_breaks_roundtrip__formula
+- **digits_only_decode_empty**: Decoding a string whose every character is a digit, including the empty string, yields the empty string because leftover digits are discarded.  
+  `forall x0. (digits_only(x0) -> decode(x0) = "")`  
+  checks: digits_only_decode_empty__check_digits_only_decode, digits_only_decode_empty__formula
+- **trailing_digits_ignored**: Appending the digits 42 to the encoding of a string with no digit characters does not change what decode returns.  
+  `forall x0. (no_digit(x0) -> decode(concat(encode(x0), "42")) = x0)`  
+  checks: trailing_digits_ignored__check_trailing_digits_ignored, trailing_digits_ignored__formula
+- **leading_zeros_accepted**: Prepending 00 to the encoding of a string with no digit characters does not change the decoded result, because the count is parsed with int which accepts leading zeros.  
+  `forall x0. (no_digit(x0) -> decode(concat("00", encode(x0))) = x0)`  
+  checks: leading_zeros_accepted__check_leading_zeros_accepted, leading_zeros_accepted__formula
+- **missing_count_message**: Decoding a one-character non-digit string raises ValueError whose message is exactly invalid literal for int() with base 10: ''.  
+  `forall x0. ((len(x0) = 1 & nondigit(x0)) -> error_message(x0) = "invalid literal for int() with base 10: ''")`  
+  checks: missing_count_message__check_missing_count_message
+- **adjacent_runs_merge**: Encoding the concatenation of two non-empty digit-free strings that share a boundary character is not the concatenation of the two encodings, because the touching run is merged.  
+  `forall x0. (forall x1. (((((no_digit(x0) & no_digit(x1)) & x0 != "") & x1 != "") & last(x0) = first(x1)) -> encode(concat(x0, x1)) != concat(encode(x0), encode(x1))))`  
+  checks: adjacent_runs_merge__check_adjacent_runs_merge, adjacent_runs_merge__formula
+- **decode_examples**: Decoding "3a1b" yields "aaab", decoding "0a3b" yields "bbb", and decoding "003a" yields "aaa".  
+  `(decode("3a1b") = "aaab" & decode("0a3b") = "bbb") & decode("003a") = "aaa"`  
+  checks: decode_examples__check_decode_examples, decode_examples__formula
+- **unicode_digit_poisons_count**: Encoding "²a" produces "1²1a", and decoding that result raises ValueError because the superscript digit is accumulated into the count and int cannot parse it.  
+  `encode("²a") = "1²1a" & raises_value_error(encode("²a"))`  
+  checks: unicode_digit_poisons_count__check_unicode_digit_poisons_count, unicode_digit_poisons_count__formula
+
+## Contested (1)
+
+- **cli_mode_dispatch**: When run as a script, mode encode writes the encoding of stdin, while any other mode string writes the decoding of stdin and adds no extra newline.  
+  `forall x0. (stdout("encode", x0) = encode(x0) & stdout("xyz", x0) = decode(x0))`  
+  attack counterexample (cli_mode_dispatch__check_cli_invalid_rle_input): `{"cli_rc":1,"decode_error":"ValueError","input":"aaab","mode":"xyz"}`  
+  the formula itself holds: cli_mode_dispatch__formula
 
 ## Build profile
 
