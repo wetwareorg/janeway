@@ -625,11 +625,11 @@ fn take(p: &Path, to: &Path, rel: &str, hits: &mut Option<Vec<String>>) -> Resul
     let b = std::fs::read(p)?;
     if let Some(hits) = hits {
         // Paths are sent to the models too.
-        if let Some(k) = token(&String::from_utf8_lossy(&b)) {
-            hits.push(format!("{rel} ({k})"));
-            return Ok(None);
-        } else if let Some(k) = token(rel) {
+        if let Some(k) = token(rel) {
             hits.push(format!("a file whose path holds a {k}"));
+            return Ok(None);
+        } else if let Some(k) = token(&String::from_utf8_lossy(&b)) {
+            hits.push(format!("{rel} ({k})"));
             return Ok(None);
         }
     }
