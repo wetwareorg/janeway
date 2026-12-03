@@ -396,7 +396,9 @@ pub fn snapshot(
             bail!("{name} looks like a credential file; refusing to send it to models");
         }
         mkdir(dst)?;
-        if let Some(h) = take(&root, &dst.join(&name), &name, &mut hits)? {
+        if let (Some(h), Some(k)) = (hits.as_mut(), token(&name)) {
+            h.push(format!("a path that holds a {k}"));
+        } else if let Some(h) = take(&root, &dst.join(&name), &name, &mut hits)? {
             files.push((name.clone(), h));
         }
     } else {
