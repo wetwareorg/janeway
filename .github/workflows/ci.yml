@@ -22,13 +22,8 @@ jobs:
       - run: cargo build --release
       - name: audit committed runs (Rust)
         run: for r in runs/*/ harnesses/runs/*/; do target/release/janeway audit "$r"; done
-      - name: replay committed runs from their frozen SRC and charters
-        run: |
-          for r in runs/*/; do
-            n=$(basename "$r")
-            target/release/janeway run "$r/src" --out /tmp/replay/$n --minds "$r/minds" --charters "$r" --replay > /dev/null
-            cmp "$r/spec.json" /tmp/replay/$n/spec.json
-          done
+      - name: replay committed runs offline from their frozen SRC, charters and model calls
+        run: for r in runs/*/; do target/release/janeway replay "$r" --out "/tmp/replay/$(basename "$r")" > /dev/null; done
       - name: install Lean
         run: |
           curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none

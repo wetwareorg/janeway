@@ -1,0 +1,299 @@
+{
+  "contested": [
+    {
+      "checks": [
+        "even_median_when_cmp_and_sum_safe__formula"
+      ],
+      "counterexamples": [
+        {
+          "attack": "Test even-length arrays (including n=2, 16, 18, 64) with negative odd midpoint sums like (-3 + 0)/2 = -1 and (-2 + -1)/2 = -1, plus extreme cmp-safe and sum-safe boundaries.",
+          "check": "even_median_when_cmp_and_sum_safe__check_even_median_truncation_and_realloc",
+          "witness": {
+            "arr": [
+              1081797849,
+              1239187418,
+              1294913399,
+              1013733227
+            ],
+            "exp": 1160492633,
+            "out": "-986991014\n",
+            "rc": 0
+          }
+        }
+      ],
+      "fol": "forall x0. (((even_positive_count(x0) & subtraction_cmp_safe(x0)) & no_mid_sum_overflow(x0)) -> printed_value(x0) = trunc_div(add(lower_mid(x0), upper_mid(x0)), 2))",
+      "id": "even_median_when_cmp_and_sum_safe",
+      "nl": "For an even positive count that both sorts correctly under the subtraction comparator and whose two central values sum without signed overflow, the printed median is their toward-zero quotient by 2.",
+      "refines": "even_median_trunc_div"
+    }
+  ],
+  "corroborated": [
+    {
+      "assembly_index": 12,
+      "checks": [
+        "no_input_error__check_no_input_error",
+        "no_input_error__formula"
+      ],
+      "fol": "forall x0. (int_count(x0) = 0 -> ((stdout(x0) = \"\" & stderr(x0) = \"median: no input\\n\") & exit_status(x0) = 1))",
+      "id": "no_input_error",
+      "nl": "If scanf converts no integers, the program writes nothing to stdout, writes exactly \"median: no input\\n\" to stderr, and exits 1.",
+      "round": 1
+    },
+    {
+      "assembly_index": 9,
+      "checks": [
+        "success_silent_stderr__check_success_silent_stderr",
+        "success_silent_stderr__formula"
+      ],
+      "fol": "forall x0. (int_count(x0) > 0 -> (exit_status(x0) = 0 & stderr(x0) = \"\"))",
+      "id": "success_silent_stderr",
+      "nl": "If at least one integer is converted, the program exits 0 and writes nothing to stderr.",
+      "round": 1
+    },
+    {
+      "assembly_index": 7,
+      "checks": [
+        "singleton_identity__check_singleton_identity",
+        "singleton_identity__formula"
+      ],
+      "fol": "forall x0. (int_count(x0) = 1 -> printed_value(x0) = only_int(x0))",
+      "id": "singleton_identity",
+      "nl": "A single converted integer is printed unchanged as the median.",
+      "round": 1
+    },
+    {
+      "assembly_index": 8,
+      "checks": [
+        "trailing_junk_still_succeeds__check_trailing_junk_still_succeeds",
+        "trailing_junk_still_succeeds__formula"
+      ],
+      "fol": "forall x0. ((int_count(x0) > 0 & has_trailing_non_int(x0)) -> exit_status(x0) = 0)",
+      "id": "trailing_junk_still_succeeds",
+      "nl": "Once at least one integer has been read, a later non-integer token does not cause a non-zero exit; the rest of the input is ignored.",
+      "round": 1
+    },
+    {
+      "assembly_index": 9,
+      "checks": [
+        "integer_prefix_accepted__check_integer_prefix_accepted",
+        "integer_prefix_accepted__formula"
+      ],
+      "fol": "exists x0. ((has_int_prefix_junk(x0) & printed_value(x0) = int_prefix(x0)) & exit_status(x0) = 0)",
+      "id": "integer_prefix_accepted",
+      "nl": "A token that starts with an integer and then junk is accepted as that integer rather than rejected.",
+      "round": 1
+    },
+    {
+      "assembly_index": 11,
+      "checks": [
+        "basic_examples__check_basic_examples",
+        "basic_examples__formula"
+      ],
+      "fol": "((stdout(\"1 3 2\") = \"2\\n\" & stdout(\"1 2 3 4\") = \"2\\n\") & stdout(\"9\") = \"9\\n\") & exit_status(\"9\") = 0",
+      "id": "basic_examples",
+      "nl": "The inputs \"1 3 2\", \"1 2 3 4\", and \"9\" print 2, 2, and 9 respectively, and \"9\" exits 0.",
+      "round": 1
+    },
+    {
+      "assembly_index": 17,
+      "checks": [
+        "truncation_and_permissive_examples__check_truncation_and_permissive_examples",
+        "truncation_and_permissive_examples__formula"
+      ],
+      "fol": "((((stdout(\"-3 0\") = \"-1\\n\" & stdout(\"1 2\") = \"1\\n\") & stdout(\"42abc\") = \"42\\n\") & stdout(\"5 x 9\") = \"5\\n\") & exit_status(\"foo\") = 1) & stderr(\"foo\") = \"median: no input\\n\"",
+      "id": "truncation_and_permissive_examples",
+      "nl": "Even medians truncate toward zero, so \"-3 0\" prints -1 and \"1 2\" prints 1; \"42abc\" and \"5 x 9\" are accepted as 42 and 5, while \"foo\" is no input.",
+      "round": 1
+    },
+    {
+      "assembly_index": 8,
+      "checks": [
+        "odd_median_when_cmp_safe__check_odd_median_boundaries_and_random",
+        "odd_median_when_cmp_safe__formula"
+      ],
+      "fol": "forall x0. ((odd_count(x0) & subtraction_cmp_safe(x0)) -> printed_value(x0) = middle_sorted(x0))",
+      "id": "odd_median_when_cmp_safe",
+      "nl": "For an odd positive count whose values never make the subtraction comparator overflow a signed 32-bit int, the printed value is the middle element after a correct sort.",
+      "refines": "odd_median_is_middle",
+      "round": 2
+    },
+    {
+      "assembly_index": 14,
+      "checks": [
+        "order_independent_when_cmp_safe__check_order_independence_permutations_and_format",
+        "order_independent_when_cmp_safe__formula"
+      ],
+      "fol": "forall x0. (forall x1. ((((same_scanned_multiset(x0, x1) & int_count(x0) > 0) & subtraction_cmp_safe(x0)) & subtraction_cmp_safe(x1)) -> printed_value(x0) = printed_value(x1)))",
+      "id": "order_independent_when_cmp_safe",
+      "nl": "Two nonempty inputs that scan to the same multiset print the same value when every pair in that multiset subtracts without signed 32-bit overflow.",
+      "refines": "order_independent",
+      "round": 2
+    },
+    {
+      "assembly_index": 13,
+      "checks": [
+        "all_equal_unless_double_overflows__check_all_equal_extreme_odd_and_safe_even",
+        "all_equal_unless_double_overflows__formula"
+      ],
+      "fol": "forall x0. (((all_equal_ints(x0) & int_count(x0) > 0) & (odd_count(x0) | doubled_value_fits_int32(x0))) -> printed_value(x0) = only_value(x0))",
+      "id": "all_equal_unless_double_overflows",
+      "nl": "If every converted integer is the same value and the count is odd, or even but twice that value fits in a signed 32-bit int, that value is printed.",
+      "refines": "all_equal_median",
+      "round": 2
+    }
+  ],
+  "coverage": {
+    "cut": null,
+    "files": 1,
+    "omitted": [],
+    "shown": 1,
+    "skipped": [],
+    "suspicious": [],
+    "truncated": false,
+    "unreadable": []
+  },
+  "flaky": [],
+  "ill_formed": [],
+  "inconclusive": [],
+  "profile": {
+    "c": "gcc -std=c17 -O0 -g (Debian bookworm), run as built; no -fsanitize",
+    "cxx": "g++ -std=c++17 -O0 -g (Debian bookworm), run as built; no -fsanitize",
+    "environment": "no network, read-only SRC, a writable working directory, LC_ALL=C.UTF-8, TZ=UTC, PYTHONHASHSEED=0",
+    "javascript": "node (Debian bookworm package), CommonJS unless SRC says otherwise",
+    "python": "python3 (Debian bookworm), with numpy; SRC imported from JANEWAY_SRC",
+    "undefined_behaviour": "A crash, sanitizer report or out-of-contract result under undefined behaviour counts as a counterexample only when the check reproduces it on SRC twice."
+  },
+  "protocol": 2,
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Pass permutations of `[-1500000000, 0, 1500000000]` and `[-2147483648, 0, 2147483647]` plus 200 random odd-length lists so `x - y` wraps in `cmp` and mis-sorts the middle element.",
+          "check": "odd_median_is_middle__check_odd_median_overflow",
+          "witness": {
+            "input": "0 -1500000000 1500000000",
+            "stdout": "1500000000\n",
+            "want": 0
+          }
+        },
+        {
+          "attack": "the claim's formula evaluated over the adapter's DOMAIN",
+          "check": "odd_median_is_middle__formula",
+          "witness": {
+            "assignment": [
+              "'0 -1500000000 1500000000'"
+            ]
+          }
+        }
+      ],
+      "fol": "forall x0. (odd_count(x0) -> printed_value(x0) = middle_sorted(x0))",
+      "id": "odd_median_is_middle",
+      "nl": "For an odd positive count, the printed value is the middle element of the converted integers after sorting.",
+      "refined_by": [
+        "odd_median_when_cmp_safe"
+      ]
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Test permutations of `[-1500000000, 0, 10, 1500000000]` (true central sum 10, no sum overflow) and 200 random overflow-safe even lists to expose `cmp` subtraction overflow.",
+          "check": "even_median_trunc_div__check_even_median_overflow",
+          "witness": {
+            "input": "-1500000000 1500000000 0 10",
+            "stdout": "750000005\n",
+            "want": 5
+          }
+        },
+        {
+          "attack": "the claim's formula evaluated over the adapter's DOMAIN",
+          "check": "even_median_trunc_div__formula",
+          "witness": {
+            "assignment": [
+              "'-1500000000 1500000000 0 10'"
+            ]
+          }
+        }
+      ],
+      "fol": "forall x0. ((even_positive_count(x0) & no_mid_sum_overflow(x0)) -> printed_value(x0) = trunc_div(add(lower_mid(x0), upper_mid(x0)), 2))",
+      "id": "even_median_trunc_div",
+      "nl": "For an even count whose two central sorted values sum without signed overflow, the printed median is their toward-zero integer quotient by 2.",
+      "refined_by": [
+        "even_median_when_cmp_and_sum_safe"
+      ]
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Compare all permutations of `[-1500000000, 0, 1500000000]` and 200 random shuffled multisets to find two permutations of the same multiset that print different outputs.",
+          "check": "order_independent__check_order_independent",
+          "witness": {
+            "out0": "0\n",
+            "out1": "1500000000\n",
+            "x0": "-1500000000 0 1500000000",
+            "x1": "0 -1500000000 1500000000"
+          }
+        },
+        {
+          "attack": "the claim's formula evaluated over the adapter's DOMAIN",
+          "check": "order_independent__formula",
+          "witness": {
+            "assignment": [
+              "'-1500000000 0 1500000000'",
+              "'0 -1500000000 1500000000'"
+            ]
+          }
+        }
+      ],
+      "fol": "forall x0. (forall x1. ((same_scanned_multiset(x0, x1) & int_count(x0) > 0) -> printed_value(x0) = printed_value(x1)))",
+      "id": "order_independent",
+      "nl": "Two inputs that scan to the same multiset of integers print the same median.",
+      "refined_by": [
+        "order_independent_when_cmp_safe"
+      ]
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Feed two copies of `1073741824` (`2**30`), `2000000000`, `2147483647`, and `-2147483648` so `v + v` overflows signed 32-bit `int` before division by 2.",
+          "check": "all_equal_median__check_all_equal_even_overflow",
+          "witness": {
+            "input": "1073741824 1073741824",
+            "stdout": "-1073741824\n",
+            "want": 1073741824
+          }
+        },
+        {
+          "attack": "the claim's formula evaluated over the adapter's DOMAIN",
+          "check": "all_equal_median__formula",
+          "witness": {
+            "assignment": [
+              "'1073741824 1073741824'"
+            ]
+          }
+        }
+      ],
+      "fol": "forall x0. ((all_equal_ints(x0) & int_count(x0) > 0) -> printed_value(x0) = only_value(x0))",
+      "id": "all_equal_median",
+      "nl": "If every converted integer is the same value, that value is the printed median.",
+      "refined_by": [
+        "all_equal_unless_double_overflows"
+      ]
+    }
+  ],
+  "signature_conflicts": [],
+  "src": "dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4",
+  "summary": "median.c scans whitespace-separated integers from stdin and, when none convert, exits 1 with exactly the stderr line \"median: no input\\n\" and empty stdout; any successful conversion exits 0 with silent stderr. A lone value is echoed, and when the subtraction comparator cannot overflow a signed 32-bit int an odd-length list prints the true middle after sorting and permutations of the same multiset agree. Equal values print that value when the count is odd or when twice the value still fits in a signed 32-bit int. Parsing is permissive: an integer prefix is kept, and once one integer has been read later junk is ignored rather than failing. Small cases match that picture (\"1 3 2\" and \"1 2 3 4\" print 2, \"9\" prints 9 and exits 0, \"-3 0\" prints -1, \"1 2\" prints 1, \"42abc\" and \"5 x 9\" become 42 and 5, \"foo\" is no input). Claims that the printed value is always the sorted middle, that even medians are always the toward-zero half of the two central values, that order never matters, and that equal values always print themselves were refuted: signed subtraction in the comparator and signed addition of the two central values wrap, so large opposite or large equal inputs can print a wrong median.",
+  "unfalsifiable": [],
+  "uses": [
+    "no_input_error",
+    "success_silent_stderr",
+    "singleton_identity",
+    "trailing_junk_still_succeeds",
+    "integer_prefix_accepted",
+    "basic_examples",
+    "truncation_and_permissive_examples",
+    "odd_median_when_cmp_safe",
+    "order_independent_when_cmp_safe",
+    "all_equal_unless_double_overflows"
+  ]
+}

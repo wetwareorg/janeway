@@ -1,0 +1,198 @@
+{
+  "image_id": "sha256:125620079d8427ee381ff08262cc67ee3a294d5bd299b8371dbe2c496fa14a82",
+  "janeway": "0.1.0",
+  "seconds": {
+    "all_digits_dropped__check_all_digits_dropped": {
+      "mutant:m7": 0.223,
+      "mutant:m8": 0.202,
+      "mutant:m9": 0.162,
+      "sham": 0.182,
+      "src": 0.182,
+      "src-again": 0.182
+    },
+    "all_digits_dropped__formula": {
+      "mutant:m7": 0.203,
+      "mutant:m8": 0.203,
+      "mutant:m9": 0.164,
+      "sham": 0.162,
+      "src": 0.163,
+      "src-again": 0.162
+    },
+    "decode_examples__check_decode_examples": {
+      "mutant:m7": 0.162,
+      "mutant:m8": 0.162,
+      "mutant:m9": 0.182,
+      "sham": 0.162,
+      "src": 0.203,
+      "src-again": 0.205
+    },
+    "decode_examples__formula": {
+      "mutant:m7": 0.162,
+      "mutant:m8": 0.162,
+      "mutant:m9": 0.182,
+      "sham": 0.142,
+      "src": 0.162,
+      "src-again": 0.162
+    },
+    "decode_not_injective__check_decode_not_injective": {
+      "mutant:m7": 0.183,
+      "mutant:m8": 0.183,
+      "mutant:m9": 0.182,
+      "sham": 0.142,
+      "src": 0.163,
+      "src-again": 0.164
+    },
+    "decode_not_injective__formula": {
+      "mutant:m7": 0.164,
+      "mutant:m8": 0.184,
+      "mutant:m9": 0.162,
+      "sham": 0.142,
+      "src": 0.162,
+      "src-again": 0.165
+    },
+    "digit_roundtrip_fails__check_digit_roundtrip_fails": {
+      "mutant:m1": 0.142,
+      "mutant:m2": 0.183,
+      "mutant:m4": 0.163,
+      "sham": 0.165,
+      "src": 0.162,
+      "src-again": 0.144
+    },
+    "digit_roundtrip_fails__formula": {
+      "mutant:m1": 0.162,
+      "mutant:m2": 0.162,
+      "mutant:m4": 0.203,
+      "sham": 0.162,
+      "src": 0.202,
+      "src-again": 0.187
+    },
+    "encode_can_shrink__check_encode_can_shrink": {
+      "mutant:m2": 0.163,
+      "mutant:m5": 2.958,
+      "mutant:m6": 0.182,
+      "sham": 0.205,
+      "src": 0.204,
+      "src-again": 0.203
+    },
+    "encode_can_shrink__formula": {
+      "mutant:m2": 0.182,
+      "mutant:m5": 2.795,
+      "mutant:m6": 0.163,
+      "sham": 0.183,
+      "src": 0.182,
+      "src-again": 0.184
+    },
+    "encode_empty_iff__check_encode_empty_iff": {
+      "mutant:m1": 0.162,
+      "mutant:m2": 0.162,
+      "mutant:m3": 0.183,
+      "sham": 0.182,
+      "src": 0.163,
+      "src-again": 0.162
+    },
+    "encode_empty_iff__formula": {
+      "mutant:m1": 0.163,
+      "mutant:m2": 0.183,
+      "mutant:m3": 0.182,
+      "sham": 0.202,
+      "src": 0.202,
+      "src-again": 0.182
+    },
+    "encode_examples__check_encode_examples": {
+      "mutant:m1": 0.204,
+      "mutant:m2": 0.184,
+      "mutant:m5": 3.046,
+      "sham": 0.224,
+      "src": 0.203,
+      "src-again": 0.224
+    },
+    "encode_examples__formula": {
+      "mutant:m1": 0.183,
+      "mutant:m2": 0.183,
+      "mutant:m5": 3.239,
+      "sham": 0.182,
+      "src": 0.182,
+      "src-again": 0.183
+    },
+    "missing_count_raises__check_missing_count_raises": {
+      "mutant:m7": 0.191,
+      "mutant:m8": 0.223,
+      "mutant:m9": 0.222,
+      "sham": 0.202,
+      "src": 0.206,
+      "src-again": 0.247
+    },
+    "missing_count_raises__formula": {
+      "mutant:m7": 0.182,
+      "mutant:m8": 0.183,
+      "mutant:m9": 0.184,
+      "sham": 0.184,
+      "src": 0.204,
+      "src-again": 0.223
+    },
+    "permissive_decode_examples__check_permissive_decode_examples": {
+      "mutant:m7": 0.182,
+      "mutant:m8": 0.183,
+      "mutant:m9": 0.182,
+      "sham": 0.185,
+      "src": 0.186,
+      "src-again": 0.203
+    },
+    "permissive_decode_examples__formula": {
+      "mutant:m7": 0.164,
+      "mutant:m8": 0.162,
+      "mutant:m9": 0.183,
+      "sham": 0.163,
+      "src": 0.165,
+      "src-again": 0.183
+    },
+    "roundtrip_without_digits__check_roundtrip_unicode_and_runs": {
+      "mutant:m1": 0.183,
+      "mutant:m5": 2.797,
+      "mutant:m6": 0.165,
+      "sham": 0.182,
+      "src": 0.202,
+      "src-again": 0.203
+    },
+    "roundtrip_without_digits__formula": {
+      "mutant:m1": 0.142,
+      "mutant:m5": 3.339,
+      "mutant:m6": 0.142,
+      "sham": 0.162,
+      "src": 0.163,
+      "src-again": 0.162
+    },
+    "singleton_encode__check_singleton_encode": {
+      "mutant:m1": 0.162,
+      "mutant:m3": 0.163,
+      "mutant:m6": 0.183,
+      "sham": 0.162,
+      "src": 0.162,
+      "src-again": 0.183
+    },
+    "singleton_encode__formula": {
+      "mutant:m1": 0.162,
+      "mutant:m3": 0.183,
+      "mutant:m6": 0.182,
+      "sham": 0.162,
+      "src": 0.162,
+      "src-again": 0.162
+    },
+    "trailing_digits_ignored__check_trailing_digits_ignored": {
+      "mutant:m7": 0.183,
+      "mutant:m8": 0.203,
+      "mutant:m9": 0.167,
+      "sham": 0.163,
+      "src": 0.183,
+      "src-again": 0.183
+    },
+    "trailing_digits_ignored__formula": {
+      "mutant:m7": 0.162,
+      "mutant:m8": 0.182,
+      "mutant:m9": 0.182,
+      "sham": 0.202,
+      "src": 0.183,
+      "src-again": 0.183
+    }
+  }
+}

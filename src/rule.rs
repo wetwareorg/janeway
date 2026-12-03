@@ -1,5 +1,6 @@
 //! The decision rule. Mirrored in lean/Janeway/Rule.lean, which proves its properties and
-//! re-derives every verdict in a trace.
+//! re-derives every verdict in a trace. `outcome` and `status` are protocol 1; `outcome2` and
+//! `status2` are protocol 2.
 
 use crate::sandbox::Verdict;
 
@@ -13,6 +14,11 @@ pub enum Outcome {
     Vacuous,
     /// A crash, a timeout, or a failure that did not reproduce.
     Inconclusive,
+    /// Protocol 2: SRC passed twice but the check passed every mutant it named (or named none),
+    /// so it cannot tell SRC from a changed SRC.
+    Insensitive,
+    /// Protocol 2: SRC passed once and failed once under the same check.
+    Flaky,
 }
 
 pub fn outcome(real: Verdict, again: Option<Verdict>, sham: Verdict) -> Outcome {
@@ -24,6 +30,21 @@ pub fn outcome(real: Verdict, again: Option<Verdict>, sham: Verdict) -> Outcome 
     }
 }
 
+/// Protocol 2. Every check runs on SRC twice, on the empty sham and on the mutants it names.
+/// A check decides nothing unless it crashed on the sham (it could not reach a verdict without
+/// SRC). It corroborates only if SRC passes twice and at least one mutant does not pass.
+pub fn outcome2(real: Verdict, again: Verdict, sham: Verdict, mutants: &[Verdict]) -> Outcome {
+    use Verdict::*;
+    match (real, again, sham) {
+        (_, _, Pass | Fail) => Outcome::Vacuous,
+        (Fail, Fail, Error) => Outcome::Refutes,
+        (Pass, Pass, Error) if mutants.iter().any(|m| *m != Pass) => Outcome::Corroborates,
+        (Pass, Pass, Error) => Outcome::Insensitive,
+        (Pass, Fail, Error) | (Fail, Pass, Error) => Outcome::Flaky,
+        _ => Outcome::Inconclusive,
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Status {
     Corroborated,
@@ -31,6 +52,10 @@ pub enum Status {
     Inconclusive,
     Unfalsifiable,
     IllFormed,
+    /// Protocol 2: some check passed and failed on the same SRC; never corroborated.
+    Flaky,
+    /// Protocol 2: an attack refuted the claim but its own formula check corroborated it.
+    Contested,
 }
 
 impl Status {
@@ -41,6 +66,8 @@ impl Status {
             Status::Inconclusive => "inconclusive",
             Status::Unfalsifiable => "unfalsifiable",
             Status::IllFormed => "ill-formed",
+            Status::Flaky => "flaky",
+            Status::Contested => "contested",
         }
     }
 }
@@ -52,12 +79,15 @@ impl Outcome {
             Outcome::Corroborates => "corroborates",
             Outcome::Vacuous => "vacuous",
             Outcome::Inconclusive => "inconclusive",
+            Outcome::Insensitive => "insensitive",
+            Outcome::Flaky => "flaky",
         }
     }
 }
 
 /// A claim survives only if it is well formed, the critic accepted its premise, no check
-/// refutes it and at least one check corroborates it.
+/// refutes it or is flaky on it, and at least one check corroborates it. Protocol 1 never
+/// produces a flaky outcome, so this is also its rule.
 pub fn status(well_formed: bool, falsifiable: bool, outcomes: &[Outcome]) -> Status {
     if !well_formed {
         Status::IllFormed
@@ -65,10 +95,31 @@ pub fn status(well_formed: bool, falsifiable: bool, outcomes: &[Outcome]) -> Sta
         Status::Unfalsifiable
     } else if outcomes.contains(&Outcome::Refutes) {
         Status::Refuted
+    } else if outcomes.contains(&Outcome::Flaky) {
+        Status::Flaky
     } else if outcomes.contains(&Outcome::Corroborates) {
         Status::Corroborated
     } else {
         Status::Inconclusive
+    }
+}
+
+/// Protocol 2. The claim's own formula check outranks the critic's attacks: if it refutes, the
+/// claim is refuted; if an attack refutes while the formula check corroborates, the claim is
+/// contested, neither refuted nor corroborated. Otherwise as `status`.
+pub fn status2(
+    well_formed: bool,
+    falsifiable: bool,
+    attacks: &[Outcome],
+    formula: &[Outcome],
+) -> Status {
+    let all: Vec<Outcome> = attacks.iter().chain(formula).copied().collect();
+    if !well_formed || !falsifiable || formula.contains(&Outcome::Refutes) {
+        status(well_formed, falsifiable, &all)
+    } else if attacks.contains(&Outcome::Refutes) && formula.contains(&Outcome::Corroborates) {
+        Status::Contested
+    } else {
+        status(well_formed, falsifiable, &all)
     }
 }
 
@@ -102,6 +153,54 @@ mod tests {
         assert_eq!(
             status(true, false, &[Outcome::Corroborates]),
             Status::Unfalsifiable
+        );
+    }
+
+    #[test]
+    fn protocol2_outcomes() {
+        assert_eq!(outcome2(Fail, Fail, Error, &[]), Outcome::Refutes);
+        assert_eq!(outcome2(Fail, Fail, Fail, &[]), Outcome::Vacuous);
+        assert_eq!(outcome2(Pass, Pass, Pass, &[Fail]), Outcome::Vacuous);
+        assert_eq!(
+            outcome2(Pass, Pass, Error, &[Pass, Error]),
+            Outcome::Corroborates
+        );
+        assert_eq!(
+            outcome2(Pass, Pass, Error, &[Pass, Pass]),
+            Outcome::Insensitive
+        );
+        assert_eq!(outcome2(Pass, Pass, Error, &[]), Outcome::Insensitive);
+        assert_eq!(outcome2(Pass, Fail, Error, &[Fail]), Outcome::Flaky);
+        assert_eq!(outcome2(Error, Pass, Error, &[Fail]), Outcome::Inconclusive);
+        assert_eq!(
+            status(true, true, &[Outcome::Corroborates, Outcome::Flaky]),
+            Status::Flaky
+        );
+    }
+
+    #[test]
+    fn formula_check_contests_an_attack() {
+        use Outcome::*;
+        assert_eq!(
+            status2(true, true, &[Refutes, Inconclusive], &[Corroborates]),
+            Status::Contested
+        );
+        assert_eq!(
+            status2(true, true, &[Corroborates], &[Refutes]),
+            Status::Refuted
+        );
+        assert_eq!(status2(true, true, &[Refutes], &[]), Status::Refuted);
+        assert_eq!(
+            status2(true, true, &[Refutes], &[Inconclusive]),
+            Status::Refuted
+        );
+        assert_eq!(
+            status2(true, true, &[Corroborates], &[Corroborates]),
+            Status::Corroborated
+        );
+        assert_eq!(
+            status2(false, true, &[Refutes], &[Corroborates]),
+            Status::IllFormed
         );
     }
 }
