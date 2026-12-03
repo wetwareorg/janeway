@@ -100,7 +100,11 @@ reproduced byte for byte by `cargo test` (`src/git1.rs`, `src/bit1.rs`) and by
   seed.
 - **A non-communicating critic.** The critic is shown SRC and the mutation-site table with
   comments stripped and prose files emptied (string literals are code and stay), so text in SRC
-  cannot address its verifier. The run pins the stripped view's manifest as `critic_view`.
+  cannot address its verifier. The run pins the stripped view's manifest as `critic_view` and its
+  mutation sites as `sites`; both audits rebuild every critic prompt from that view and the round's
+  claims and require it byte for byte in the stored request.
+- **Pinned model calls.** Every model event records `minds`, the BLAKE3 of its stored call
+  `minds/<request>.json` (request and reply), and both audits check it against the stored bytes.
 - **Joins.** `janeway join A B ...` merges protocol 3 runs of one SRC: the union of their graphs
   (with a git/1 step per run) and each claim, by canonical formula, decided by `status2` over every
   observer's outcomes. `Rule.lean` proves a join never corroborates a refuted claim and never
@@ -113,7 +117,8 @@ reproduced byte for byte by `cargo test` (`src/git1.rs`, `src/bit1.rs`) and by
 
 `e2e/run.sh OUT` runs protocol 3 end to end against deterministic stub minds (`e2e/stub_mind.py`,
 which refuses any critic request carrying SRC's comments) and checks both audits, replay, a join,
-admission and tampering; `runs/add-3` is such a run.
+admission and tampering (including an edited reply, and an edited critic prompt whose hashes
+`e2e/retrace.py` re-derives); `runs/add-3` is such a run.
 
 ## Formulas
 

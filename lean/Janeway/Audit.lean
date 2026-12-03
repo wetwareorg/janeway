@@ -201,12 +201,31 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
       fail "the run's membrane is not the profile's"
     if str run "critic_view" != (← Protocol3.criticManifest (dir / "src") ((of "file").map (str · "path"))) then
       fail "critic_view is not SRC with its comments stripped"
+  -- protocol 3: the critic prompts, rebuilt from the critic's view of SRC
+  let sites := if p3 then (run.getObjValD "sites").getArr?.toOption.getD #[] else #[]
+  let mut prompts : Std.HashMap String String := {}
+  if p3 then
+    let f := Protocol3.fence (str run "src")
+    let paths := (of "file").map (str · "path")
+    let view ← Protocol3.renderSrc (dir / "src") paths f
+    let table ← Protocol3.siteTable (dir / "src") sites
+    let profileText ← IO.FS.readFile (dir / "profile.json")
+    let caps := Protocol3.capsNote (run.getObjValD "membrane")
+    let claims := of "claim"
+    for k in of "critique" do
+      let some c := claims.find? (str · "id" == str k "claim") | continue
+      let cs := (claims.filter fun d => nat d "round" == nat c "round" && (d.getObjValD "canon").getStr?.toOption.isSome).map
+        fun d => (str d "id", str d "nl", str d "canon", strs d "symbols")
+      prompts := prompts.insert (str k "request")
+        (Protocol3.criticPrompt (Protocol3.listing cs) f table profileText caps view)
   -- stored model calls
   let mut reqs : Array String := #[]
   for e in evs do
     let some r := (e.getObjValD "request").getStr?.toOption | continue
     let role := if str e "e" == "critique" then "critic" else "generator"
     if !contained r || r.contains '/' then fail s!"request {r} is not a file name"
+    if p3 && str e "minds" != Blake3.hex (Blake3.hash (← IO.FS.readBinFile (dir / "minds" / s!"{r}.json"))) then
+      fail s!"minds/{r}.json is not the call the trace pins"
     if reqs.contains r then
       if str e "e" == "critique" then continue
       fail s!"request {r} is used twice"
@@ -214,6 +233,12 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     let stored ← IO.ofExcept (Json.parse (← IO.FS.readFile (dir / "minds" / s!"{r}.json")))
     let body := stored.getObjValD "request"
     if Sha256.hashString body.compress != r then fail s!"minds/{r}.json does not hash to its name"
+    let msgs := (body.getObjValD "messages").getArr?.toOption.getD #[]
+    match prompts.get? r with
+    | some want =>
+      if msgs.size != 2 || ((msgs[1]!).getObjValD "content").getStr?.toOption != some want then
+        fail s!"minds/{r}.json is not the critic prompt built from the critic's view of SRC"
+    | none => if p3 && str e "e" == "critique" then fail s!"critique {r} answers no round's claims"
     let system := ((body.getObjValD "messages").getArrVal? 0).toOption.getD Json.null
     let charter ← IO.FS.readFile (dir / s!"charter-{role}.md")
     if str body "model" != str (run.getObjValD role) "model" || (system.getObjValD "content").getStr?.toOption != some charter then
@@ -227,7 +252,7 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     fail "checks/ does not hold exactly the checks the trace lists"
   let mutants := (of "mutant").map (str · "id")
   let listed := (of "file").map (str · "path")
-  for m in of "mutant" do
+  for m in of "mutant" ++ sites do
     let (id, p, fr) := (str m "id", str m "path", str m "from")
     let (some off, some ln) := (nat m "offset", nat m "line") | fail s!"mutant {id} has no offset or line"
     if !listed.contains p then fail s!"mutant {id} edits a file not in SRC"

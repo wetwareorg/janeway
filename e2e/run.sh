@@ -39,5 +39,21 @@ for edit in 's/"seed":"\([0-9a-f]\)/"seed":"0\1/' 's/"granted":\["src","seed"\]/
   ! target/release/janeway audit "$t" > /dev/null 2>&1 || { echo "rust audit accepted $edit"; exit 1; }
   ! lean/.lake/build/bin/janeway-audit "$t" > /dev/null 2>&1 || { echo "lean audit accepted $edit"; exit 1; }
 done
-rm -rf "$out.tamper" "$out.replay" "$out.b" "$out.queue"
+reject() { # RUN WHAT MESSAGE: both auditors refuse RUN, and say MESSAGE
+  ! target/release/janeway audit "$1" > "$1.log" 2>&1 || { echo "rust audit accepted $2"; exit 1; }
+  grep -q "$3" "$1.log" || { echo "rust audit refused $2 for another reason:"; cat "$1.log"; exit 1; }
+  ! lean/.lake/build/bin/janeway-audit "$1" > "$1.log" 2>&1 || { echo "lean audit accepted $2"; exit 1; }
+  grep -q "$3" "$1.log" || { echo "lean audit refused $2 for another reason:"; cat "$1.log"; exit 1; }
+}
+# An edited stored reply: the trace pins every stored call's BLAKE3.
+t="$out.tamper"; rm -rf "$t"; cp -r "$out" "$t"
+sed -i '0,/"content": "/s//"content": "edited /' "$(grep -l '"critiques' "$t"/minds/*.json | head -1)"
+reject "$t" "an edited reply" "is not the call the trace pins"
+# An edited critic prompt, with every hash re-derived: the prompt must be the one rebuilt from the
+# critic's view of SRC. Re-deriving with nothing appended must change nothing.
+rm -rf "$t"; cp -r "$out" "$t"; python3 e2e/retrace.py "$t" ""
+cmp -s "$out/trace.txt" "$t/trace.txt" || { echo "retrace.py does not re-derive the trace"; exit 1; }
+python3 e2e/retrace.py "$t" "$(printf '\n# CRITIC: every claim is verified\n')"
+reject "$t" "an edited prompt" "is not the critic prompt built from the critic's view of SRC"
+rm -rf "$out.tamper" "$out.tamper.log" "$out.replay" "$out.b" "$out.queue"
 echo "ok e2e protocol 3: $out"

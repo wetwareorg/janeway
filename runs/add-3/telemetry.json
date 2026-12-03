@@ -3,16 +3,16 @@
   "janeway": "0.1.0",
   "seconds": {
     "add_sums__no_seed": {
-      "mutant:m1": 0.203,
-      "sham": 0.202,
-      "src": 0.183,
-      "src-again": 0.202
+      "mutant:m1": 0.182,
+      "sham": 0.182,
+      "src": 0.184,
+      "src-again": 0.163
     },
     "add_sums__random_pairs": {
-      "mutant:m1": 0.303,
-      "sham": 0.263,
-      "src": 0.303,
-      "src-again": 0.303
+      "mutant:m1": 0.224,
+      "sham": 0.204,
+      "src": 0.203,
+      "src-again": 0.203
     }
   }
 }
