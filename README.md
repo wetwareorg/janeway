@@ -80,6 +80,29 @@ ill-formed. `janeway fol 'forall s. decode(encode(s)) = s'` prints the canonical
 variables renamed by depth) and the assembly index (distinct compound sub-formulas and terms),
 which SPEC* reports per claim.
 
+## The formulas, in Bend
+
+`bend/` proves the layer between what the generator writes and what janeway shows: the canonical
+text of a claim's formula. `fol.bend` models `src/fol.rs`'s formulas, its printer (`canon`) and a
+fuel-bounded reader; `LAWS.bend` states and `PROOF.bend` proves, checked by Bend and by the
+Lean-proven BendTT kernel:
+
+- `canon_read`: with enough fuel, reading `canon(f)` gives back `f`.
+- `canon_inj`: two formulas with the same canonical text are the same formula.
+
+`bend/link.mjs` ties the proof to recorded AI I/O: for every claim in a run's trace it lexes Rust's
+canonical text, reads it with the compiled Bend model and requires the Bend printer to give the
+same text back.
+
+```sh
+sh bend/install.sh                              # the release in bend/bend.pin, sha256-checked
+(cd bend && bend PROOF.bend --verdict)          # needs Lean v4.34.0
+bend bend/fol.bend -o /tmp/fol.mjs && node bend/link.mjs /tmp/fol.mjs runs/*/ harnesses/runs/*/
+```
+
+CI proves with the pinned release. Each week `bend-release.yml` reads the latest release from
+bend-lang.com, proves and links under it, and opens an issue with the new pin and the result.
+
 ## Sandboxes and minds
 
 - `--sandbox docker` (default): `container/Dockerfile` (Python 3, numpy, gcc, node) run with
@@ -118,4 +141,6 @@ Corroborated means "survived these attacks", not proved. The Lean checker verifi
 the rule, not SRC itself, and it does not reparse formulas or re-render `SPEC.md` (the Rust auditor
 does). A formula check is only as faithful as its adapter and only covers its sample domain.
 Mutants are single-token edits; a check that kills one is sensitive to SRC, not necessarily to the
-claim.
+claim. The Bend proofs cover formulas and their text, not whether a formula says what its
+natural-language claim says; the character lexer and the `x`/`x_` binder prefix are checked by
+`link.mjs`, not proved.

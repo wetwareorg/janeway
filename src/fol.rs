@@ -536,28 +536,15 @@ fn collect_names(f: &F, out: &mut Vec<String>) {
 }
 
 /// Canonical text: bound variables renamed by depth, binary connectives and quantifiers parenthesised.
+/// The outer parentheses of a top-level connective or quantifier are dropped (bend/fol.bend `canon`).
 pub fn canon(f: &F) -> String {
     let s = render(f, 0, &binder(f));
-    if s.starts_with('(') && s.ends_with(')') && balanced_inner(&s) {
-        s[1..s.len() - 1].to_string()
-    } else {
-        s
-    }
-}
-
-fn balanced_inner(s: &str) -> bool {
-    let mut d = 0i32;
-    for (i, ch) in s.char_indices() {
-        if ch == '(' {
-            d += 1;
-        } else if ch == ')' {
-            d -= 1;
-            if d == 0 && i != s.len() - 1 {
-                return false;
-            }
+    match f {
+        F::And(..) | F::Or(..) | F::Implies(..) | F::Iff(..) | F::Forall(_) | F::Exists(_) => {
+            s[1..s.len() - 1].to_string()
         }
+        _ => s,
     }
-    true
 }
 
 /// Symbols with their arity and sort ("pred" or "fun"), used to check a spec for consistent use.
@@ -679,10 +666,21 @@ mod tests {
             "~forall x. P(x)",
             "terminates(run(\"x y\"))",
             "out(x) = \"no input\\n\" | out(x) = \"say \\\"hi\\\"\"",
+            "P(\")\") & Q",
+            "P(\"(\") & Q",
+            "f(\")(\") = a | ~(g(\"(\") = b)",
         ] {
             let c = canon(&parse(s).unwrap());
             assert_eq!(canon(&parse(&c).unwrap()), c, "{s}");
         }
+    }
+
+    #[test]
+    fn outer_parens_do_not_depend_on_string_contents() {
+        assert_eq!(canon(&parse("P(\")\") & Q").unwrap()), "P(\")\") & Q");
+        assert_eq!(canon(&parse("P(\"(\") & Q").unwrap()), "P(\"(\") & Q");
+        assert_eq!(canon(&parse("(P(\"(\")) & Q").unwrap()), "P(\"(\") & Q");
+        assert_eq!(canon(&parse("P(\"(\")").unwrap()), "P(\"(\")");
     }
 
     #[test]

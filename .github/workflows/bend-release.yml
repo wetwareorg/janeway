@@ -1,0 +1,50 @@
+name: bend-release
+on:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  next:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: read the latest release from bend-lang.com
+        id: latest
+        run: |
+          curl -fsSL https://bend-lang.com/install.sh > /tmp/install.sh
+          ver=$(sed -n 's/^VER="\(.*\)"$/\1/p' /tmp/install.sh)
+          sha=$(sed -n 's/^SHA_LINUX_X64="\(.*\)"$/\1/p' /tmp/install.sh)
+          echo "$ver" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'
+          echo "$sha" | grep -Eq '^[0-9a-f]{64}$'
+          . bend/bend.pin
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          [ "$ver" = "$VER" ] || printf 'VER=%s\nSHA_LINUX_X64=%s\n' "$ver" "$sha" > /tmp/next.pin
+      - name: prove and link under the latest release
+        id: check
+        run: |
+          [ -f /tmp/next.pin ] || { echo "bend.pin is the latest release"; exit 0; }
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          export PATH="$HOME/.elan/bin:$HOME/.bend/bin:$PATH"
+          sh bend/install.sh /tmp/next.pin
+          elan toolchain install leanprover/lean4:v4.34.0
+          set +e
+          { (cd bend && bend PROOF.bend --verdict) && bend bend/fol.bend -o /tmp/fol.mjs && node bend/link.mjs /tmp/fol.mjs runs/*/ harnesses/runs/*/; } > /tmp/log 2>&1
+          echo "ok=$?" >> "$GITHUB_OUTPUT"
+      - name: open an issue with the next pin
+        if: steps.check.outputs.ok != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ steps.latest.outputs.ver }}
+          OK: ${{ steps.check.outputs.ok }}
+        run: |
+          title="Bend v$VER released"
+          [ -z "$(gh issue list --state all --search "in:title \"$title\"" --json number -q '.[].number')" ] || exit 0
+          [ "$OK" = 0 ] && verdict="The proofs and the run link pass under it." || verdict="The proofs or the run link FAIL under it; see the log below."
+          { echo "$verdict Put this in \`bend/bend.pin\` (the sha256 is the one bend-lang.com/install.sh vouches for):"
+            echo; echo '```'; cat /tmp/next.pin; echo '```'
+            echo; echo '<details><summary>log</summary>'; echo; echo '```'; tail -c 60000 /tmp/log; echo '```'; echo '</details>'
+          } > /tmp/body.md
+          gh issue create --title "$title" --body-file /tmp/body.md

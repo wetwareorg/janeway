@@ -1,0 +1,4 @@
+# The Bend release CI proves with. .github/workflows/bend-release.yml checks
+# bend-lang.com weekly and opens an issue with the next pin when one is out.
+VER=2.0.40
+SHA_LINUX_X64=c9ff8d67bd903fb6ad9a26b43d8a62c01021de82a44d55ce4a3dcd4732113d6b
