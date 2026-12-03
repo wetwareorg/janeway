@@ -459,9 +459,27 @@ pub fn token(text: &str) -> Option<&'static str> {
         };
         let label = &rest[..end];
         // A real newline, or the `\n` escape of a key kept in a JSON or env string.
-        let body = rest[end + 5..].trim_start_matches('\r');
-        let body = body.trim_start_matches("\\r");
-        let body = body.strip_prefix('\n').or_else(|| body.strip_prefix("\\n"));
+        let next = |s: &str| -> Option<(usize, usize)> {
+            [s.find('\n').map(|i| (i, 1)), s.find("\\n").map(|i| (i, 2))]
+                .into_iter()
+                .flatten()
+                .min()
+        };
+        let line = |s: &str| s.trim_end_matches('\r').trim_end_matches("\\r").to_string();
+        let mut body = next(&rest[end + 5..])
+            .filter(|(i, _)| line(&rest[end + 5..end + 5 + i]).is_empty())
+            .map(|(i, k)| &rest[end + 5 + i + k..]);
+        // Traditional encrypted keys put `Proc-Type:` and `DEK-Info:` lines, then a blank line,
+        // before the Base64 body.
+        while let Some((i, k)) = body.and_then(next) {
+            let b = body.unwrap();
+            let l = line(&b[..i]);
+            if l.is_empty() || l.contains(':') {
+                body = Some(&b[i + k..]);
+            } else {
+                break;
+            }
+        }
         label.ends_with("PRIVATE KEY")
             && label.bytes().all(|c| c.is_ascii_uppercase() || c == b' ')
             && body.is_some_and(|b| {
@@ -686,6 +704,15 @@ mod tests {
             "MIIE".repeat(16)
         );
         assert_eq!(token(&json), Some("private key"));
+        let enc =
+            "Proc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,0123456789ABCDEF0123456789ABCDEF\n\n";
+        let real = format!(
+            "-----BEGIN RSA PRIVATE KEY-----\n{enc}{}\n",
+            "MIIE".repeat(16)
+        );
+        assert_eq!(token(&real), Some("private key"));
+        assert_eq!(token(&real.replace('\n', "\\n")), Some("private key"));
+        assert_eq!(token(&real.replace('\n', "\r\n")), Some("private key"));
         assert_eq!(token("-----BEGIN OPENSSH PRIVATE KEY-----"), None);
         for src in [include_str!("sandbox.rs"), include_str!("main.rs")] {
             assert_eq!(token(src), None);
