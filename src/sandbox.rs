@@ -725,6 +725,12 @@ mod tests {
             token(&format!("t=ghp_{}", "a1".repeat(18))),
             Some("GitHub token")
         );
+        for p in ["ghu_", "ghr_"] {
+            assert_eq!(
+                token(&format!("t={p}{}", "a1".repeat(18))),
+                Some("GitHub token")
+            );
+        }
         let pem = format!(
             "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n",
             "b3Bl".repeat(16)
