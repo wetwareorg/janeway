@@ -383,6 +383,17 @@ pub fn snapshot(
     allow_secrets: bool,
     frozen: bool,
 ) -> Result<Snapshot> {
+    snapshot_excluding(src, dst, &[exclude], allow_secrets, frozen)
+}
+
+/// `snapshot`, also skipping anything at or under the existing paths in `exclude`.
+pub fn snapshot_excluding(
+    src: &Path,
+    dst: &Path,
+    exclude: &[&Path],
+    allow_secrets: bool,
+    frozen: bool,
+) -> Result<Snapshot> {
     let mut files = Vec::new();
     let mut skipped = Vec::new();
     // Screened before anything is written, so a credential never reaches the run directory.
@@ -402,7 +413,11 @@ pub fn snapshot(
             files.push((name.clone(), h));
         }
     } else {
-        let exclude = exclude.canonicalize()?;
+        let exclude: Vec<PathBuf> = exclude
+            .iter()
+            .filter(|e| e.exists())
+            .map(|e| e.canonicalize())
+            .collect::<std::io::Result<_>>()?;
         mkdir(dst)?;
         if frozen {
             copy_tree(&root, &root, dst, &exclude, &mut files)?;
@@ -601,12 +616,12 @@ fn copy_tree(
     root: &Path,
     dir: &Path,
     dst: &Path,
-    exclude: &Path,
+    exclude: &[PathBuf],
     files: &mut Vec<(String, String)>,
 ) -> Result<()> {
     for e in std::fs::read_dir(dir)? {
         let p = e?.path();
-        if p.starts_with(exclude) {
+        if exclude.iter().any(|e| p.starts_with(e)) {
             continue;
         }
         let rel = p.strip_prefix(root)?.to_string_lossy().to_string();
@@ -645,7 +660,7 @@ fn walk(
     root: &Path,
     dir: &Path,
     dst: &Path,
-    exclude: &Path,
+    exclude: &[PathBuf],
     files: &mut Vec<(String, String)>,
     skipped: &mut Vec<(String, &'static str)>,
     hits: &mut Option<Vec<String>>,
@@ -656,7 +671,7 @@ fn walk(
     entries.sort();
     for p in entries {
         let name = p.file_name().unwrap().to_string_lossy().to_string();
-        if p.starts_with(exclude) {
+        if exclude.iter().any(|e| p.starts_with(e)) {
             continue;
         }
         let rel = p.strip_prefix(root)?.to_string_lossy().to_string();
@@ -893,6 +908,20 @@ mod tests {
             false,
         );
         assert!(dir.is_err());
+        std::fs::remove_dir(d.join(format!("in/AKIA{}", "ABCDEFGHIJKLMNOR"))).unwrap();
+        std::fs::remove_dir_all(d.join("out/src")).ok();
+        std::fs::create_dir_all(d.join("in/cache")).unwrap();
+        std::fs::write(d.join("in/cache/x.json"), "{}").unwrap();
+        let ex = [d.join("out"), d.join("in/cache")];
+        let s = snapshot_excluding(
+            &d.join("in"),
+            &d.join("out/src"),
+            &[&ex[0], &ex[1]],
+            false,
+            false,
+        )
+        .unwrap();
+        assert!(!s.files.is_empty() && s.files.iter().all(|(p, _)| !p.starts_with("cache")));
         std::fs::remove_dir_all(&d).ok();
     }
 

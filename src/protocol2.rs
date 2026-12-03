@@ -300,10 +300,11 @@ pub fn run(cfg: Config) -> Result<Value> {
     let out = &cfg.out;
     prepare(out)?;
     let src_dir = out.join("src");
-    let snap = sandbox::snapshot(
+    // A shared --minds cache inside SRC is not SRC: its transcripts would change every prompt.
+    let snap = sandbox::snapshot_excluding(
         &cfg.src,
         &src_dir,
-        out,
+        &[out, &cfg.generator.dir, &cfg.critic.dir],
         cfg.allow_secrets,
         cfg.reviewed.is_some(),
     )
