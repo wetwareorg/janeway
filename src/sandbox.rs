@@ -428,12 +428,14 @@ pub fn token(text: &str) -> Option<&'static str> {
         _ => c.is_ascii_alphanumeric(),
     };
     // (prefix, kind, minimum run of class characters after the prefix, class)
-    let kinds: [(&str, &str, usize, u8); 12] = [
+    let kinds: [(&str, &str, usize, u8); 14] = [
         ("AKIA", "AWS access key", 16, b'A'),
         ("ASIA", "AWS access key", 16, b'A'),
         ("ghp_", "GitHub token", 36, b'a'),
         ("gho_", "GitHub token", 36, b'a'),
         ("ghs_", "GitHub token", 36, b'a'),
+        ("ghu_", "GitHub token", 36, b'a'),
+        ("ghr_", "GitHub token", 36, b'a'),
         ("github_pat_", "GitHub token", 40, b'w'),
         ("sk-or-v1-", "OpenRouter key", 40, b'a'),
         ("sk-ant-", "Anthropic key", 40, b'w'),

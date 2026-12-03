@@ -20,10 +20,13 @@ pub fn py_name(s: &str) -> String {
     // Names ending in `_` get one more, so `class` and `class_` stay distinct; `v<n>` would hide
     // the evaluator's quantified variables.
     let var = s.len() > 1 && s.starts_with('v') && s[1..].bytes().all(|c| c.is_ascii_digit());
+    // A formula prime (`f'`) becomes U+02B9 MODIFIER LETTER PRIME, which Python accepts in names
+    // and nothing else maps to.
+    let p = s.replace('\'', "\u{2b9}");
     if KEYWORDS.contains(&s) || s.starts_with('_') || s.ends_with('_') || s == "DOMAIN" || var {
-        format!("{s}_")
+        format!("{p}_")
     } else {
-        s.to_string()
+        p
     }
 }
 
@@ -39,7 +42,15 @@ fn term(t: &Term) -> String {
     match t {
         Term::Var(d) => format!("v{d}"),
         Term::Sym(s) => py_name(s),
-        Term::Num(n) => n.clone(),
+        Term::Num(n) => {
+            // Python rejects leading zeros in an integer literal (`007`).
+            let (sign, n) = n.strip_prefix('-').map_or(("", n.as_str()), |m| ("-", m));
+            let (int, frac) = n.split_once('.').map_or((n, ""), |(i, f)| (i, f));
+            let int = int.trim_start_matches('0');
+            let int = if int.is_empty() { "0" } else { int };
+            let dot = if n.contains('.') { "." } else { "" };
+            format!("{sign}{int}{dot}{frac}")
+        }
         Term::Str(s) => serde_json::to_string(s).unwrap(),
         Term::App(f, a) => format!("{}({})", py_name(f), args(a)),
     }
@@ -195,6 +206,10 @@ mod tests {
             out.contains("\"verdict\": \"fail\"") && out.contains("[\"1\"]"),
             "{out}"
         );
+        let primed = parse_closed("forall x. f'(x) = 007 & f'(x) > -00.50").unwrap();
+        let out = run(&check(&primed, "def f\u{2b9}(x): return 7\nDOMAIN = [1]\n"));
+        assert!(out.contains("\"verdict\": \"pass\""), "{out}");
+        assert_eq!(py_name("f'"), "f\u{2b9}");
         let none = "def f(x): return None\nDOMAIN = [1]\n";
         let out = run(&check(
             &parse_closed("forall x. f(x) = f(x)").unwrap(),
