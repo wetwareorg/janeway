@@ -36,3 +36,13 @@ jobs:
       - name: audit committed runs (Lean)
         working-directory: lean
         run: lake build && .lake/build/bin/janeway-audit ../runs/*/ ../harnesses/runs/*/
+      - name: install Bend and the BendTT toolchain
+        run: |
+          sh bend/install.sh
+          echo "$HOME/.bend/bin" >> "$GITHUB_PATH"
+          elan toolchain install leanprover/lean4:v4.34.0
+      - name: prove the formula layer (Bend, BendTT kernel)
+        working-directory: bend
+        run: bend PROOF.bend --verdict | tee /tmp/verdict && grep -q "ALL PROOFS CHECK" /tmp/verdict
+      - name: link committed runs to the Bend model
+        run: bend bend/fol.bend -o /tmp/fol.mjs && node bend/link.mjs /tmp/fol.mjs runs/*/ harnesses/runs/*/
