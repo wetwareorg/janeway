@@ -75,8 +75,8 @@ fn expr(f: &F, depth: usize) -> String {
         F::Or(a, b) => format!("({} or {})", expr(a, depth), expr(b, depth)),
         F::Implies(a, b) => format!("((not {}) or {})", expr(a, depth), expr(b, depth)),
         F::Iff(a, b) => format!("({} == {})", expr(a, depth), expr(b, depth)),
-        F::Forall(b) => format!("all({} for v{depth} in _D)", expr(b, depth + 1)),
-        F::Exists(b) => format!("any({} for v{depth} in _D)", expr(b, depth + 1)),
+        F::Forall(b) => format!("_all(lambda v{depth}: {})", expr(b, depth + 1)),
+        F::Exists(b) => format!("_any(lambda v{depth}: {})", expr(b, depth + 1)),
     }
 }
 
@@ -126,6 +126,16 @@ def _cmp(a, op, b):
         return {{"=": _op.eq, "!=": _op.ne, "<": _op.lt, "<=": _op.le, ">": _op.gt, ">=": _op.ge}}[op](a, b)
     except TypeError:
         return False
+def _defined(f, x):
+    try:
+        return f(x)
+    except _Undef:
+        return None
+# A sample that reaches an undefined value is left out of a nested quantifier, whatever its order.
+def _all(f):
+    return all(_defined(f, x) is not False for x in _D)
+def _any(f):
+    return any(_defined(f, x) is True for x in _D)
 def _holds({params}):
     return {e}
 _n = 0
@@ -210,6 +220,11 @@ mod tests {
         let out = run(&check(&primed, "def f\u{2b9}(x): return 7\nDOMAIN = [1]\n"));
         assert!(out.contains("\"verdict\": \"pass\""), "{out}");
         assert_eq!(py_name("f'"), "f\u{2b9}");
+        for d in ["[3, 1]", "[1, 3]"] {
+            let a = format!("def f(x, y): return None if y == 3 else 1\nDOMAIN = {d}\n");
+            let e = parse_closed("forall x. exists y. f(x, y) = 1").unwrap();
+            assert!(run(&check(&e, &a)).contains("\"verdict\": \"pass\""), "{d}");
+        }
         let none = "def f(x): return None\nDOMAIN = [1]\n";
         let out = run(&check(
             &parse_closed("forall x. f(x) = f(x)").unwrap(),
