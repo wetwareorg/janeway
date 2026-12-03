@@ -308,7 +308,9 @@ fn main() -> Result<()> {
             // Fresh and private: `create` fails on an existing path, so nothing planted is followed.
             std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700)
                 .create(&scratch)?;
-            let snap = sandbox::snapshot(&run.join("src"), &scratch, &scratch, true, true);
+            // Copied one level down: `snapshot` opens its destination to the sandbox user.
+            let snap =
+                sandbox::snapshot(&run.join("src"), &scratch.join("src"), &scratch, true, true);
             std::fs::remove_dir_all(&scratch).ok();
             if Some(snap?.hash.as_str()) != r["src"].as_str() {
                 anyhow::bail!("replay: src/ does not match the SRC hash in the trace");
