@@ -125,27 +125,51 @@ pub fn mint(run: &Path, challenge: &str, bits: u8) -> Result<Value> {
 }
 
 /// Admits `run` if `stamp` is a valid bit/1 stamp of at least `bits` over its trace root, under
-/// an issued and unused challenge, which it then consumes. Records the admission in
+/// an issued and unused challenge, which it then consumes. Consuming is atomic (creating
+/// `queue/used/<challenge>` fails if it exists), so concurrent admissions cannot both spend one
+/// challenge, and is undone if the admission cannot be recorded. Records the admission in
 /// `queue/admitted` (`<root> <challenge>`), beside the graph rather than in it.
 pub fn admit(queue: &Path, run: &Path, stamp: &Value, bits: u8) -> Result<Value> {
     let root = payload(run)?;
     let known = set(&queue.join("challenges"))?;
-    let mut used = set(&queue.join("used"))?;
+    let used_dir = queue.join("used");
+    let mut used = BTreeSet::new();
+    if let Ok(rd) = std::fs::read_dir(&used_dir) {
+        for e in rd {
+            if let Some(h) = git1::unhex32(&e?.file_name().to_string_lossy()) {
+                used.insert(h);
+            }
+        }
+    }
     let s = bit1::verify(stamp, bits, &known, &mut used)
         .map_err(|r| anyhow::anyhow!("refused: {r}"))?;
     if s.scope != SCOPE || s.payload != root {
         // The challenge stays unused: verify consumed it only in memory.
         bail!("refused: stamp_mismatch (the stamp is not over this run's trace root)");
     }
-    for (f, line) in [
-        ("used", s.challenge.clone()),
-        ("admitted", format!("{root} {}", s.challenge)),
-    ] {
-        let mut o = std::fs::OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(queue.join(f))?;
-        std::io::Write::write_all(&mut o, format!("{line}\n").as_bytes())?;
+    std::fs::create_dir_all(&used_dir)?;
+    let mark = used_dir.join(&s.challenge);
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&mark)
+    {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            bail!("refused: stale_challenge (spent by a concurrent admission)")
+        }
+        Err(e) => return Err(e.into()),
+    }
+    let logged = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(queue.join("admitted"))
+        .and_then(|mut o| {
+            std::io::Write::write_all(&mut o, format!("{root} {}\n", s.challenge).as_bytes())
+        });
+    if let Err(e) = logged {
+        let _ = std::fs::remove_file(&mark);
+        return Err(e.into());
     }
     Ok(json!({"admitted": root, "challenge": s.challenge, "bits": s.bits}))
 }
