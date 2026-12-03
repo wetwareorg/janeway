@@ -667,7 +667,12 @@ fn walk(
             None
         };
         if let Some(why) = why {
-            skipped.push((rel, why));
+            // Skipped paths are recorded in the trace, so they are screened too.
+            if let (Some(h), Some(k)) = (hits.as_mut(), token(&rel)) {
+                h.push(format!("a skipped path that holds a {k}"));
+            } else {
+                skipped.push((rel, why));
+            }
             continue;
         }
         if p.is_dir() {
@@ -857,6 +862,18 @@ mod tests {
             false,
         );
         assert!(named.is_err());
+        std::fs::remove_file(d.join(format!("in/AKIA{}", "ABCDEFGHIJKLMNOP"))).unwrap();
+        std::fs::remove_dir_all(d.join("out/src")).ok();
+        let link = d.join(format!("in/AKIA{}", "ABCDEFGHIJKLMNOQ"));
+        std::os::unix::fs::symlink("/etc/passwd", link).unwrap();
+        let skipped = snapshot(
+            &d.join("in"),
+            &d.join("out/src"),
+            &d.join("out"),
+            false,
+            false,
+        );
+        assert!(skipped.is_err());
         std::fs::remove_dir_all(&d).ok();
     }
 
