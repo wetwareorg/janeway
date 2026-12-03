@@ -263,19 +263,27 @@ pub fn strip_comments(path: &str, text: &str) -> String {
             continue;
         } else if let Some((open, close)) = block.filter(|(o, _)| at(i, o)) {
             i += open.chars().count();
-            let mut nl = false;
-            while i < b.len() && !at(i, close) {
-                if b[i] == '\n' {
-                    out.push('\n');
-                    nl = true;
+            let nests = ext == "rs" || ext == "lean";
+            let (mut depth, mut nl) = (1, false);
+            while i < b.len() && depth > 0 {
+                if at(i, close) {
+                    i += close.chars().count();
+                    depth -= 1;
+                } else if nests && at(i, open) {
+                    i += open.chars().count();
+                    depth += 1;
+                } else {
+                    if b[i] == '\n' {
+                        out.push('\n');
+                        nl = true;
+                    }
+                    i += 1;
                 }
-                i += 1;
             }
             // A comment still separates the tokens around it.
             if !nl {
                 out.push(' ');
             }
-            i += close.chars().count();
             continue;
         } else if ext == "py" && (at(i, "\"\"\"") || at(i, "'''")) {
             out.extend([c; 3]);
@@ -541,8 +549,10 @@ pub fn run(cfg: Config) -> Result<Value> {
     };
     let p3 = cfg.protocol >= 3;
     let grants = grants_of(&profile);
+    // A replay never mounts host paths its bundle names: the bundle's checks are untrusted.
     let tools: BTreeMap<String, PathBuf> = profile["tools"]
         .as_object()
+        .filter(|_| cfg.entropy.is_none())
         .map(|o| {
             o.iter()
                 .filter_map(|(k, v)| Some((k.clone(), PathBuf::from(v.as_str()?))))
@@ -905,7 +915,7 @@ pub fn run(cfg: Config) -> Result<Value> {
     std::fs::write(out.join("spec.json"), &spec_text)?;
     let f = t.frontier();
     t.emit_after(json!({"e": "end", "claims": all.len(), "checks": nchecks, "corroborated": survivors.len(), "spec_sha256": sha256_hex(spec_text.as_bytes())}), &f)?;
-    let head = t.head.clone();
+    let head = t.head();
     std::fs::write(out.join("SPEC.md"), render_md(&spec, &head))?;
     let telemetry =
         json!({"janeway": env!("CARGO_PKG_VERSION"), "image_id": image_id, "seconds": seconds});
@@ -1726,6 +1736,9 @@ mod p3_tests {
                 "def x := 1 \n\n def y := 2\n",
             ),
             ("t.c", "int/**/x;\n", "int x;\n"),
+            ("n.rs", "a /* x /* y */ z */ b\n", "a   b\n"),
+            ("n.lean", "a /- x /- y -/ z -/ b\n", "a   b\n"),
+            ("n.c", "a /* x /* y */ z */ b\n", "a   z */ b\n"),
             (
                 "s.py",
                 "s = \"\"\"\n# kept\n\"\"\" # gone\nt = '''it's'''\n",

@@ -76,14 +76,22 @@ def stripComments (path text : String) : String := Id.run do
       while i < b.size && b[i]! != '\n' do i := i + 1
     else if let some (o, cl) := block.filter (fun (o, _) => atS i o) then
       i := i + o.length
+      let nests := e == "rs" || e == "lean"
+      let mut depth := 1
       let mut nl := false
-      while i < b.size && !atS i cl do
-        if b[i]! == '\n' then
-          out := out.push '\n'
-          nl := true
-        i := i + 1
+      while i < b.size && depth > 0 do
+        if atS i cl then
+          i := i + cl.length
+          depth := depth - 1
+        else if nests && atS i o then
+          i := i + o.length
+          depth := depth + 1
+        else
+          if b[i]! == '\n' then
+            out := out.push '\n'
+            nl := true
+          i := i + 1
       if !nl then out := out.push ' '
-      i := i + cl.length
     else if e == "py" && (atS i "\"\"\"" || atS i "'''") then
       out := out ++ #[c, c, c]
       i := i + 3
@@ -101,6 +109,9 @@ def stripComments (path text : String) : String := Id.run do
 #guard stripComments "q.rs" "let s = \"a // b\"; // c\n" == "let s = \"a // b\"; \n"
 #guard stripComments "f.lean" "def x := 1 -- c\n/- b\n-/ def y := 2\n" == "def x := 1 \n\n def y := 2\n"
 #guard stripComments "t.c" "int/**/x;\n" == "int x;\n"
+#guard stripComments "n.rs" "a /* x /* y */ z */ b\n" == "a   b\n"
+#guard stripComments "n.lean" "a /- x /- y -/ z -/ b\n" == "a   b\n"
+#guard stripComments "n.c" "a /* x /* y */ z */ b\n" == "a   z */ b\n"
 #guard stripComments "s.py" "s = \"\"\"\n# kept\n\"\"\" # gone\nt = '''it's'''\n" == "s = \"\"\"\n# kept\n\"\"\" \nt = '''it's'''\n"
 #guard seed (String.join (List.replicate 32 "ab")) "c" == "ecaed17032eefc1ebe72603c7258a0865a50eb2b46284e88783c200ecae6bc7e"
 

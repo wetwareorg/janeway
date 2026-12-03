@@ -76,11 +76,19 @@ impl Tracer {
         self.dag.as_ref().map(|d| d.2.clone()).unwrap_or_default()
     }
 
+    /// The chain head, or the graph's root.
+    pub fn head(&self) -> String {
+        match &self.dag {
+            Some((g, ..)) => git1::hex(&g.root()),
+            None => self.head.clone(),
+        }
+    }
+
     /// After the previous event.
     pub fn emit(&mut self, event: Value) -> Result<String> {
         let p: Vec<Ref> = self.last().into_iter().collect();
         self.emit_after(event, &p)?;
-        Ok(self.head.clone())
+        Ok(self.head())
     }
 
     /// After `parents` (a chain ignores them); returns the event's vertex.
@@ -102,12 +110,18 @@ impl Tracer {
                     bail!("the trace already holds this event");
                 }
                 let r = v.r#ref();
-                let mut delta = Graph::default();
-                delta.add_vertex(v)?;
-                if let Some(e) = e {
-                    delta.add_edge(e);
+                // Only the new edge needs checking: the graph already was valid, and line_graph
+                // ranks the vertex above its parents.
+                if ps
+                    .iter()
+                    .any(|p| g.vertices.get(&p.vid).map(|v| v.rank) != Some(p.rank))
+                {
+                    bail!("an event's parent is not in the trace");
                 }
-                *g = g.join_validated(&delta)?;
+                g.add_vertex(v)?;
+                if let Some(e) = e {
+                    g.add_edge(e);
+                }
                 let cs: Vec<String> = ps.iter().map(|p| git1::hex(&p.vid)).collect();
                 let cs = if cs.is_empty() {
                     "-".into()
@@ -118,7 +132,6 @@ impl Tracer {
                 frontier.retain(|f| !ps.contains(f));
                 frontier.push(r);
                 lines.push(r);
-                self.head = git1::hex(&g.root());
                 Some(r)
             }
         };
@@ -285,7 +298,7 @@ mod tests {
         let h = t.emit_after(json!({"e": "end"}), &f).unwrap();
         assert_eq!(h.unwrap().rank, 2);
         let (head, ev) = read(&p).unwrap();
-        assert_eq!((head, ev.len()), (t.head.clone(), 4));
+        assert_eq!((head, ev.len()), (t.head(), 4));
         let good = std::fs::read_to_string(&p).unwrap();
         let lines: Vec<&str> = good.lines().collect();
         let dangling = format!("{}\n{}\n{}\n", lines[0], lines[1], lines[2]);
@@ -301,7 +314,7 @@ mod tests {
         }
         // Siblings may be serialised in either order: the graph, and so the head, is the same.
         std::fs::write(&p, swapped).unwrap();
-        assert_eq!(read(&p).unwrap().0, t.head);
+        assert_eq!(read(&p).unwrap().0, t.head());
     }
 
     #[test]
