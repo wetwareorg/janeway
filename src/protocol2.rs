@@ -306,7 +306,11 @@ pub fn run(cfg: Config) -> Result<Value> {
         out,
         cfg.allow_secrets,
         cfg.reviewed.is_some(),
-    )?;
+    )
+    .inspect_err(|_| {
+        // Leave OUT as empty as it was, so a corrected run can reuse it.
+        std::fs::remove_dir(out.join("checks")).ok();
+    })?;
     let files = snap.files;
     let skipped: Vec<Value> = match &cfg.skipped {
         Some(s) => s
