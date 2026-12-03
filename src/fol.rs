@@ -601,7 +601,10 @@ pub fn compounds(f: &F, depth: usize, out: &mut Vec<String>) {
 
 fn walk_compounds(f: &F, depth: usize, x: &str, out: &mut Vec<String>) {
     fn term(t: &Term, x: &str, out: &mut Vec<String>) {
-        if let Term::App(_, a) = t {
+        // `c()` is a constant: a leaf, like a variable.
+        if let Term::App(_, a) = t
+            && !a.is_empty()
+        {
             out.push(term_str(t, x));
             a.iter().for_each(|t| term(t, x, out));
         }
@@ -746,5 +749,10 @@ mod tests {
         let mut v = Vec::new();
         compounds(&f, 0, &mut v);
         assert_eq!(v.len(), 6);
+        // forall x. p(x, c()): the predicate and the quantifier; `c()` is a leaf.
+        assert_eq!(
+            assembly_index(&parse_closed("forall x. p(x, c())").unwrap()),
+            2
+        );
     }
 }
