@@ -129,6 +129,23 @@ struct Setup {
     key_env: String,
 }
 
+/// `p` with symlinks resolved, though its last components need not exist yet.
+fn resolved(p: &std::path::Path) -> Result<PathBuf> {
+    let a = std::path::absolute(p)?;
+    let mut base = a.as_path();
+    let mut rest = vec![];
+    while !base.exists() {
+        let (Some(name), Some(up)) = (base.file_name(), base.parent()) else {
+            break;
+        };
+        rest.push(name);
+        base = up;
+    }
+    let mut r = base.canonicalize()?;
+    r.extend(rest.into_iter().rev());
+    Ok(r)
+}
+
 fn go(s: Setup) -> Result<serde_json::Value> {
     let archive = s.out.join("minds");
     let mind = |role, model: String, charter: &str, max_tokens| mind::Mind {
@@ -213,6 +230,12 @@ fn main() -> Result<()> {
                 Some(p) => std::fs::read_to_string(p)?,
                 None => protocol2::PROFILE.to_string(),
             };
+            if let Some(m) = &minds {
+                let (m, o) = (resolved(m)?, resolved(&out)?);
+                if m.starts_with(&o) && m != o.join("minds") {
+                    anyhow::bail!("--minds inside --out must be OUT/minds, or the run won't audit");
+                }
+            }
             let r = go(Setup {
                 minds: minds.unwrap_or_else(|| out.join("minds")),
                 src,
@@ -257,7 +280,7 @@ fn main() -> Result<()> {
             jobs,
             exact,
         } => {
-            if std::path::absolute(&out)?.starts_with(run.canonicalize()?) {
+            if resolved(&out)?.starts_with(run.canonicalize()?) {
                 anyhow::bail!("--out must be outside the replayed run, which must stay unchanged");
             }
             let (head, ev) = trace::read(&run.join("trace.txt"))?;
