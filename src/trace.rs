@@ -53,7 +53,11 @@ pub fn read(path: &Path) -> Result<(String, Vec<Value>)> {
         std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
     let mut head = GENESIS.to_string();
     let mut events = Vec::new();
-    for (n, line) in text.lines().enumerate() {
+    // As the Lean auditor reads it: every line ends in '\n', none is blank.
+    if !text.is_empty() && !text.ends_with('\n') {
+        bail!("the trace does not end in a newline");
+    }
+    for (n, line) in text.split_terminator('\n').enumerate() {
         let mut it = line.splitn(3, ' ');
         let hex =
             |s: &str| s.len() == 64 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
