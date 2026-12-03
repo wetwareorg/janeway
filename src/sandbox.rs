@@ -333,8 +333,12 @@ impl Sandbox for Local {
             .env("TZ", "UTC")
             .env("PYTHONHASHSEED", "0")
             .env("HOME", &tmp);
-        let r = run_cmd(c, self.timeout, &|| {});
+        let mut r = run_cmd(c, self.timeout, &|| {});
         std::fs::remove_dir_all(&tmp).ok();
+        // Name paths as the Docker backend does, so stderr does not depend on where OUT is.
+        for (p, as_docker) in [(script, "/check/check.py"), (src, "/src"), (&tmp, "/tmp")] {
+            r.stderr = r.stderr.replace(&p.display().to_string(), as_docker);
+        }
         r
     }
     fn describe(&self) -> Value {
@@ -659,6 +663,31 @@ fn walk(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_stderr_names_paths_as_docker_does() {
+        let errs: Vec<String> = ["a", "b"]
+            .iter()
+            .map(|n| {
+                let d = std::env::temp_dir().join(format!("janeway-test-paths-{n}"));
+                std::fs::create_dir_all(&d).unwrap();
+                let script = d.join("check.py");
+                std::fs::write(
+                    &script,
+                    "import os, sys\nsys.exit(__file__ + ' ' + os.environ['JANEWAY_SRC'])\n",
+                )
+                .unwrap();
+                let r = Local {
+                    timeout: Duration::from_secs(10),
+                }
+                .run(&script, &d);
+                std::fs::remove_dir_all(&d).ok();
+                r.stderr
+            })
+            .collect();
+        assert_eq!(errs[0], errs[1]);
+        assert!(errs[0].contains("/check/check.py /src"), "{}", errs[0]);
+    }
 
     #[test]
     fn local_timeout_kills_launched_programs() {
