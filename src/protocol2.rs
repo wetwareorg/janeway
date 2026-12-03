@@ -156,21 +156,21 @@ struct Check {
     node: Option<Ref>,
 }
 
-/// Protocol 3: the seed a check gets in one universe, fresh for every run.
-pub fn seed(entropy: &str, check: &str, universe: &str) -> String {
+/// Protocol 3: the seed a check gets, fresh for every run and the same in every universe, so SRC,
+/// its retry, the sham and each mutant see the same inputs and differ only by their edit.
+pub fn seed(entropy: &str, check: &str) -> String {
     let mut b = b"janeway-seed/1\0".to_vec();
     b.extend(git1::unhex32(entropy).unwrap_or([0; 32]));
     b.extend(git1::lp(check.as_bytes()));
-    b.extend(git1::lp(universe.as_bytes()));
     git1::hex(&git1::b3(&b))
 }
 
 impl Check {
-    /// The grant for one universe; protocol 3 gives each universe its own seed.
-    fn grant_in(&self, p3: bool, entropy: &str, universe: &str) -> sandbox::Grant {
+    /// The grant for one universe.
+    fn grant_in(&self, p3: bool, entropy: &str) -> sandbox::Grant {
         let mut g = self.grant.clone();
         if p3 && g.has("seed") {
-            g.seed = Some(seed(entropy, &self.id, universe));
+            g.seed = Some(seed(entropy, &self.id));
         }
         g
     }
@@ -767,7 +767,7 @@ pub fn run(cfg: Config) -> Result<Value> {
                     script.clone(),
                     u.to_string(),
                     d.clone(),
-                    k.grant_in(p3, &entropy, u),
+                    k.grant_in(p3, &entropy),
                 ));
             }
             for m in &k.mutants {
@@ -779,7 +779,7 @@ pub fn run(cfg: Config) -> Result<Value> {
                     materialize(&src_dir, &files, s, &d)?;
                 }
                 let u = format!("mutant:{m}");
-                let g = k.grant_in(p3, &entropy, &u);
+                let g = k.grant_in(p3, &entropy);
                 units.push((script.clone(), u, d.canonicalize()?, g));
             }
         }
@@ -1543,8 +1543,7 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
             bail!("check {id}: the {} run has no valid verdict", x["universe"]);
         }
         for x in &runs {
-            let want = (p3 && granted.iter().any(|c| c == "seed"))
-                .then(|| seed(&entropy, &id, &str_of(x, "universe")));
+            let want = (p3 && granted.iter().any(|c| c == "seed")).then(|| seed(&entropy, &id));
             if x["seed"].as_str() != want.as_deref() {
                 bail!(
                     "check {id}: the {} run's seed is not derived from the run's entropy",
@@ -1707,16 +1706,15 @@ mod p3_tests {
     }
 
     #[test]
-    fn seeds_differ_by_check_universe_and_entropy() {
+    fn seeds_differ_by_check_and_entropy_only() {
         let e = "ab".repeat(32);
-        let s = seed(&e, "c", "src");
+        let s = seed(&e, "c");
         assert_eq!(
             s,
-            "48b0acb89a9347f06a6b9626cabfbefc82d327d7863ac2e995430ea2b3cb95a1"
+            "ecaed17032eefc1ebe72603c7258a0865a50eb2b46284e88783c200ecae6bc7e"
         );
-        assert_ne!(s, seed(&e, "c", "src-again"));
-        assert_ne!(s, seed(&e, "d", "src"));
-        assert_ne!(s, seed(&"cd".repeat(32), "c", "src"));
-        assert_eq!(s, seed(&e, "c", "src"));
+        assert_ne!(s, seed(&e, "d"));
+        assert_ne!(s, seed(&"cd".repeat(32), "c"));
+        assert_eq!(s, seed(&e, "c"));
     }
 }

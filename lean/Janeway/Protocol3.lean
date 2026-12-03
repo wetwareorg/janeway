@@ -31,9 +31,10 @@ theorem attenuate_within (asked policy : List String) (c : String) (h : c ∈ at
   simp [attenuate, List.mem_filter] at h
   exact h
 
-def seed (entropy check univ : String) : String :=
+/-- The same in every universe of a check, so universes differ only by their edit. -/
+def seed (entropy check : String) : String :=
   Blake3.hex (Git1.b3 (Git1.tag "janeway-seed/1" ++ Vectors.unhex entropy ++
-    Git1.lp check.toUTF8 ++ Git1.lp univ.toUTF8))
+    Git1.lp check.toUTF8))
 
 def ext (path : String) : String :=
   match path.splitOn "." with
@@ -86,7 +87,7 @@ def stripComments (path text : String) : String := Id.run do
 #guard stripComments "README.md" "# Title\ntext\n" == "\n\n"
 #guard stripComments "q.rs" "let s = \"a // b\"; // c\n" == "let s = \"a // b\"; \n"
 #guard stripComments "f.lean" "def x := 1 -- c\n/- b\n-/ def y := 2\n" == "def x := 1 \n\n def y := 2\n"
-#guard seed (String.join (List.replicate 32 "ab")) "c" "src" == "48b0acb89a9347f06a6b9626cabfbefc82d327d7863ac2e995430ea2b3cb95a1"
+#guard seed (String.join (List.replicate 32 "ab")) "c" == "ecaed17032eefc1ebe72603c7258a0865a50eb2b46284e88783c200ecae6bc7e"
 
 /-- sha256 over `<sha256(stripped)>  <path>\n` for every SRC file, as `critic_manifest`. -/
 def criticManifest (src : System.FilePath) (paths : Array String) : IO String := do

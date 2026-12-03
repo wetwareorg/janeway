@@ -252,7 +252,7 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     for x in runs do
       if !(["pass", "fail", "error"].contains (str (x.getObjValD "run") "verdict")) then
         fail s!"check {id}: the {str x "universe"} run has no valid verdict"
-      let want := if p3 && granted.contains "seed" then some (Protocol3.seed entropy id (str x "universe")) else none
+      let want := if p3 && granted.contains "seed" then some (Protocol3.seed entropy id) else none
       if (x.getObjValD "seed").getStr?.toOption != want then
         fail s!"check {id}: the {str x "universe"} run's seed is not derived from the run's entropy"
     let v (u : String) : Verdict :=

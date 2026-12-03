@@ -86,11 +86,12 @@ reproduced byte for byte by `cargo test` (`src/git1.rs`, `src/bit1.rs`) and by
   BLAKE3 of the JSON) joined to the events it depends on by an edge labelled `e`: files hang off the
   run, a claim off its describe, a critique off its claim, a check off its critique and mutants, an
   exec off its check, an outcome off its execs, a status off its outcomes. The trace head is the
-  graph's Merkle root, so siblings may be written in either order and two observers' traces join
-  as a CRDT. Only the run has no parent and only the end has no child.
+  graph's Merkle root, independent of the order siblings were written in, so two observers' traces
+  join as a CRDT (the auditors still check the recorded file, in its recorded order). Only the run has no parent and only the end has no child.
 - **Fresh entropy.** The run records 32 bytes from the OS; a check that holds `seed` gets
-  `JANEWAY_SEED = b3("janeway-seed/1\0" ‖ entropy ‖ lp(check) ‖ lp(universe))`, different in every
-  universe and run, so SRC cannot precompute the inputs it will be tested on. Replay reuses it.
+  `JANEWAY_SEED = b3("janeway-seed/1\0" ‖ entropy ‖ lp(check))`: new every run, so SRC cannot
+  precompute the inputs it will be tested on, and the same in every universe, so a retry repeats a
+  counterexample and a mutant differs from SRC only by its edit. Replay reuses it.
 - **Membranes.** A check may name the capabilities it needs (`src`, `tmp`, `seed`,
   `tool:<name>`; all of the first three if it names none). It gets their meet with the profile's
   `membrane` (default `src`, `tmp`, `seed`) and nothing else: no SRC mount without `src`, a
