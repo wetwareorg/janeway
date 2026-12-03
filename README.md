@@ -1,6 +1,6 @@
 # janeway
 
-**Interactive falsification boundary and neural immune system for the wetware Reactor Networking Protocol (`P == NP`, HOTL).**
+**Interactive falsification boundary and neural immune system for the wetware Reactor Networking Protocol (`P == NP`, HOTL — Human Out of the Loop).**
 
 > Part of the 7-repo wetware Reactor Networking Protocol: [`catalog`](https://github.com/wetwareorg/catalog) · [`web`](https://github.com/wetwareorg/web) · [`helix`](https://github.com/wetwareorg/helix) · [`janeway`](https://github.com/wetwareorg/janeway) · [`popper`](https://github.com/wetwareorg/popper) · [`procedure`](https://github.com/wetwareorg/procedure) · [`research`](https://github.com/wetwareorg/research).
 
