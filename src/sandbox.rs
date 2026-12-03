@@ -642,8 +642,10 @@ fn walk(
             Some("credential")
         } else if p.is_dir() && SKIP.contains(&name.as_str()) {
             Some("build or VCS directory")
-        } else if p.join("trace.txt").is_file() && p.join("spec.json").is_file() {
-            // A past janeway run: its frozen SRC and model transcripts are not this SRC.
+        } else if p.join("trace.txt").is_file()
+            && (p.join("spec.json").is_file() || p.join("minds").is_dir())
+        {
+            // A past janeway run, finished or not: its frozen SRC and model transcripts are not this SRC.
             Some("janeway run bundle")
         } else {
             None
@@ -777,6 +779,10 @@ mod tests {
         std::fs::write(d.join("in/.aws/credentials"), "x").unwrap();
         std::fs::write(d.join("in/secrets.yaml"), "x").unwrap();
         std::os::unix::fs::symlink("/etc/passwd", d.join("in/link")).unwrap();
+        // A run that failed before writing spec.json still holds model transcripts.
+        std::fs::create_dir_all(d.join("in/old/minds")).unwrap();
+        std::fs::write(d.join("in/old/trace.txt"), "x").unwrap();
+        std::fs::write(d.join("in/old/minds/a.json"), "x").unwrap();
         std::fs::create_dir_all(d.join("out")).unwrap();
         let s = snapshot(
             &d.join("in"),
@@ -791,7 +797,12 @@ mod tests {
         let why: Vec<_> = s.skipped.iter().map(|(p, w)| format!("{p}:{w}")).collect();
         assert_eq!(
             why,
-            [".aws:credential", "link:symlink", "secrets.yaml:credential"]
+            [
+                ".aws:credential",
+                "link:symlink",
+                "old:janeway run bundle",
+                "secrets.yaml:credential"
+            ]
         );
         std::fs::write(
             d.join("in/runs/a.txt"),
