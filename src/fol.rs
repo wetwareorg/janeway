@@ -376,6 +376,9 @@ impl P {
             Some(Tok::Id(n)) if n != "forall" && n != "exists" && n != "true" && n != "false" => {
                 self.i += 1;
                 if self.eat("(") {
+                    if self.scope.contains(&n) {
+                        return Err(format!("variable {n} applied as a function"));
+                    }
                     if self.closed && self.eat(")") {
                         return Ok(Term::App(n, vec![]));
                     }
@@ -384,9 +387,6 @@ impl P {
                         args.push(self.term()?);
                     }
                     self.expect(")")?;
-                    if self.scope.contains(&n) {
-                        return Err(format!("variable {n} applied as a function"));
-                    }
                     return Ok(Term::App(n, args));
                 }
                 if let Some(d) = self.scope.iter().rposition(|v| *v == n) {
@@ -754,5 +754,6 @@ mod tests {
             assembly_index(&parse_closed("forall x. p(x, c())").unwrap()),
             2
         );
+        assert!(parse_closed("forall x. x = x()").is_err());
     }
 }
