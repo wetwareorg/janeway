@@ -256,7 +256,7 @@ fn expr(f: &F, depth: usize) -> String {
         F::And(a, b) => format!("({} and {})", expr(a, depth), expr(b, depth)),
         F::Or(a, b) => format!("({} or {})", expr(a, depth), expr(b, depth)),
         F::Implies(a, b) => format!("((not {}) or {})", expr(a, depth), expr(b, depth)),
-        F::Iff(a, b) => format!("({} == {})", expr(a, depth), expr(b, depth)),
+        F::Iff(a, b) => format!("(bool({}) == bool({}))", expr(a, depth), expr(b, depth)),
         F::Forall(b) => format!("_all(lambda v{depth}: {})", expr(b, depth + 1)),
         F::Exists(b) => format!("_any(lambda v{depth}: {})", expr(b, depth + 1)),
     }
