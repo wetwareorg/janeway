@@ -2,197 +2,229 @@
   "image_id": "sha256:125620079d8427ee381ff08262cc67ee3a294d5bd299b8371dbe2c496fa14a82",
   "janeway": "0.1.0",
   "seconds": {
-    "even_trunc_average__check_even_overflow_and_trunc": {
-      "mutant:m16": 0.223,
-      "mutant:m18": 0.205,
-      "mutant:m3": 0.222,
-      "sham": 0.203,
-      "src": 0.205,
-      "src-again": 0.204
+    "above_initial_cap__check_above_initial_cap": {
+      "mutant:m13": 0.323,
+      "mutant:m21": 0.182,
+      "mutant:m8": 0.283,
+      "sham": 0.162,
+      "src": 0.326,
+      "src-again": 0.323
     },
-    "even_trunc_average__formula": {
-      "mutant:m16": 0.244,
-      "mutant:m18": 0.223,
-      "mutant:m3": 0.223,
-      "sham": 0.203,
-      "src": 0.225,
-      "src-again": 0.203
+    "above_initial_cap__formula": {
+      "mutant:m13": 0.182,
+      "mutant:m21": 0.203,
+      "mutant:m8": 0.263,
+      "sham": 0.162,
+      "src": 0.184,
+      "src-again": 0.182
     },
-    "examples_basic__check_examples_basic": {
-      "mutant:m14": 0.284,
-      "mutant:m18": 0.264,
-      "mutant:m3": 0.285,
-      "sham": 0.203,
-      "src": 0.243,
-      "src-again": 0.226
+    "canonical_decimal__check_canonical_decimal": {
+      "mutant:m11": 0.224,
+      "mutant:m21": 0.243,
+      "mutant:m7": 0.223,
+      "sham": 0.183,
+      "src": 0.424,
+      "src-again": 0.403
     },
-    "examples_basic__formula": {
-      "mutant:m14": 0.223,
-      "mutant:m18": 0.222,
-      "mutant:m3": 0.223,
-      "sham": 0.203,
-      "src": 0.263,
-      "src-again": 0.223
-    },
-    "examples_signs_ws_dups__check_examples_signs_ws_dups": {
-      "mutant:m12": 0.243,
-      "mutant:m14": 0.223,
-      "mutant:m18": 0.222,
+    "canonical_decimal__formula": {
+      "mutant:m11": 0.222,
+      "mutant:m21": 0.223,
+      "mutant:m7": 0.202,
       "sham": 0.205,
       "src": 0.223,
-      "src-again": 0.202
+      "src-again": 0.263
     },
-    "examples_signs_ws_dups__formula": {
-      "mutant:m12": 0.244,
-      "mutant:m14": 0.204,
-      "mutant:m18": 0.202,
+    "even_median__check_even_median": {
+      "mutant:m15": 0.223,
+      "mutant:m18": 0.244,
+      "mutant:m3": 0.204,
+      "sham": 0.183,
+      "src": 0.344,
+      "src-again": 0.343
+    },
+    "even_median__formula": {
+      "mutant:m15": 0.263,
+      "mutant:m18": 0.203,
+      "mutant:m3": 0.282,
       "sham": 0.202,
-      "src": 0.223,
-      "src-again": 0.223
+      "src": 0.224,
+      "src-again": 0.222
     },
-    "examples_trunc_and_permissive__check_examples_trunc_and_permissive": {
-      "mutant:m16": 0.222,
-      "mutant:m19": 0.223,
-      "mutant:m5": 0.233,
+    "examples__check_examples": {
+      "mutant:m13": 0.202,
+      "mutant:m15": 0.183,
+      "mutant:m3": 0.203,
+      "sham": 0.162,
+      "src": 0.184,
+      "src-again": 0.203
+    },
+    "examples__formula": {
+      "mutant:m13": 0.203,
+      "mutant:m15": 0.204,
+      "mutant:m3": 0.202,
+      "sham": 0.162,
+      "src": 0.203,
+      "src-again": 0.182
+    },
+    "junk_after_success_ignored__check_junk_after_and_before": {
+      "mutant:m11": 0.203,
+      "mutant:m21": 0.222,
+      "mutant:m7": 0.243,
+      "sham": 0.182,
+      "src": 0.505,
+      "src-again": 0.486
+    },
+    "junk_after_success_ignored__formula": {
+      "mutant:m11": 0.223,
+      "mutant:m21": 0.222,
+      "mutant:m7": 0.243,
       "sham": 0.203,
-      "src": 0.225,
-      "src-again": 0.223
+      "src": 0.288,
+      "src-again": 0.286
     },
-    "examples_trunc_and_permissive__formula": {
-      "mutant:m16": 0.224,
+    "leading_non_int_is_no_input__check_leading_non_int": {
+      "mutant:m10": 0.284,
+      "mutant:m12": 0.223,
+      "mutant:m5": 0.305,
+      "sham": 0.205,
+      "src": 0.303,
+      "src-again": 0.366
+    },
+    "leading_non_int_is_no_input__formula": {
+      "mutant:m10": 0.243,
+      "mutant:m12": 0.264,
+      "mutant:m5": 0.244,
+      "sham": 0.203,
+      "src": 0.243,
+      "src-again": 0.244
+    },
+    "neg_trunc_mean__check_neg_trunc_mean": {
+      "mutant:m16": 0.223,
+      "mutant:m18": 0.224,
+      "mutant:m19": 0.203,
+      "sham": 0.202,
+      "src": 0.366,
+      "src-again": 0.365
+    },
+    "neg_trunc_mean__formula": {
+      "mutant:m16": 0.242,
+      "mutant:m18": 0.244,
       "mutant:m19": 0.244,
-      "mutant:m5": 0.164,
       "sham": 0.243,
       "src": 0.243,
-      "src-again": 0.245
+      "src-again": 0.222
     },
-    "no_int_errors__check_no_int_errors": {
-      "mutant:m10": 0.243,
-      "mutant:m11": 0.223,
+    "no_integers__check_no_integers": {
+      "mutant:m10": 0.265,
       "mutant:m12": 0.243,
-      "sham": 0.183,
-      "src": 0.385,
-      "src-again": 0.363
+      "mutant:m5": 0.224,
+      "sham": 0.205,
+      "src": 0.386,
+      "src-again": 0.385
     },
-    "no_int_errors__formula": {
-      "mutant:m10": 0.242,
-      "mutant:m11": 0.203,
-      "mutant:m12": 0.205,
-      "sham": 0.184,
+    "no_integers__formula": {
+      "mutant:m10": 0.223,
+      "mutant:m12": 0.202,
+      "mutant:m5": 0.222,
+      "sham": 0.185,
+      "src": 0.222,
+      "src-again": 0.222
+    },
+    "odd_median__check_odd_median_overflow_and_random": {
+      "mutant:m13": 0.205,
+      "mutant:m14": 0.205,
+      "mutant:m3": 0.203,
+      "sham": 0.182,
+      "src": 0.245,
+      "src-again": 0.204
+    },
+    "odd_median__formula": {
+      "mutant:m13": 0.223,
+      "mutant:m14": 0.244,
+      "mutant:m3": 0.223,
+      "sham": 0.182,
       "src": 0.202,
       "src-again": 0.202
     },
-    "odd_middle__check_odd_cmp_overflow_and_random": {
-      "mutant:m13": 0.265,
-      "mutant:m14": 0.223,
-      "mutant:m3": 0.206,
+    "order_irrelevant__check_order_irrelevant": {
+      "mutant:m17": 0.485,
+      "mutant:m3": 0.205,
+      "mutant:m8": 10.687,
       "sham": 0.203,
-      "src": 0.244,
-      "src-again": 0.245
+      "src": 0.466,
+      "src-again": 0.487
     },
-    "odd_middle__formula": {
-      "mutant:m13": 0.204,
-      "mutant:m14": 0.245,
-      "mutant:m3": 0.242,
-      "sham": 0.223,
-      "src": 0.223,
+    "order_irrelevant__formula": {
+      "mutant:m17": 0.222,
+      "mutant:m3": 0.223,
+      "mutant:m8": 0.223,
+      "sham": 0.183,
+      "src": 0.222,
+      "src-again": 0.222
+    },
+    "permissive_signs__check_permissive_signs": {
+      "mutant:m10": 0.182,
+      "mutant:m12": 0.184,
+      "mutant:m5": 0.182,
+      "sham": 0.162,
+      "src": 0.185,
+      "src-again": 0.224
+    },
+    "permissive_signs__formula": {
+      "mutant:m10": 0.202,
+      "mutant:m12": 0.243,
+      "mutant:m5": 0.182,
+      "sham": 0.162,
+      "src": 0.182,
       "src-again": 0.203
     },
-    "one_stdout_line__check_one_stdout_line": {
-      "mutant:m10": 0.204,
+    "single_value__check_single_formatting_and_values": {
       "mutant:m11": 0.223,
-      "mutant:m6": 0.245,
-      "sham": 0.203,
-      "src": 0.384,
-      "src-again": 0.324
+      "mutant:m21": 0.202,
+      "mutant:m5": 0.183,
+      "sham": 0.222,
+      "src": 0.263,
+      "src-again": 0.243
     },
-    "one_stdout_line__formula": {
-      "mutant:m10": 0.263,
-      "mutant:m11": 0.223,
-      "mutant:m6": 0.223,
-      "sham": 0.204,
-      "src": 0.224,
-      "src-again": 0.204
+    "single_value__formula": {
+      "mutant:m11": 0.246,
+      "mutant:m21": 0.222,
+      "mutant:m5": 0.264,
+      "sham": 0.183,
+      "src": 0.202,
+      "src-again": 0.183
     },
-    "order_irrelevant_safe__check_order_irrelevant_overflow_and_perms": {
-      "mutant:m18": 0.204,
-      "mutant:m3": 0.225,
-      "mutant:m5": 0.244,
+    "success_quiet__check_int_after_text": {
+      "mutant:m10": 0.242,
+      "mutant:m11": 0.243,
+      "mutant:m21": 0.223,
       "sham": 0.183,
       "src": 0.223,
-      "src-again": 0.243
-    },
-    "order_irrelevant_safe__formula": {
-      "mutant:m18": 0.244,
-      "mutant:m3": 0.224,
-      "mutant:m5": 0.263,
-      "sham": 0.223,
-      "src": 0.243,
-      "src-again": 0.243
-    },
-    "pair_average__check_pair_average": {
-      "mutant:m16": 0.224,
-      "mutant:m18": 0.246,
-      "mutant:m19": 0.223,
-      "sham": 0.163,
-      "src": 0.344,
-      "src-again": 0.363
-    },
-    "pair_average__formula": {
-      "mutant:m16": 0.244,
-      "mutant:m18": 0.223,
-      "mutant:m19": 0.242,
-      "sham": 0.203,
-      "src": 0.285,
-      "src-again": 0.305
-    },
-    "singleton_median__check_singleton_overflow_and_bounds": {
-      "mutant:m11": 0.224,
-      "mutant:m13": 0.244,
-      "mutant:m5": 0.223,
-      "sham": 0.242,
-      "src": 0.263,
-      "src-again": 0.245
-    },
-    "singleton_median__formula": {
-      "mutant:m11": 0.243,
-      "mutant:m13": 0.243,
-      "mutant:m5": 0.244,
-      "sham": 0.205,
-      "src": 0.223,
-      "src-again": 0.244
-    },
-    "success_quiet__check_success_quiet": {
-      "mutant:m10": 0.243,
-      "mutant:m11": 0.265,
-      "mutant:m6": 0.202,
-      "sham": 0.165,
-      "src": 0.345,
-      "src-again": 0.324
+      "src-again": 0.222
     },
     "success_quiet__formula": {
-      "mutant:m10": 0.203,
-      "mutant:m11": 0.243,
-      "mutant:m6": 0.204,
-      "sham": 0.185,
-      "src": 0.226,
-      "src-again": 0.242
+      "mutant:m10": 0.243,
+      "mutant:m11": 0.202,
+      "mutant:m21": 0.243,
+      "sham": 0.184,
+      "src": 0.205,
+      "src-again": 0.223
     },
-    "trailing_junk_still_ok__check_trailing_junk_exists": {
-      "mutant:m10": 0.226,
-      "mutant:m21": 0.224,
-      "mutant:m6": 0.223,
-      "sham": 0.223,
-      "src": 0.243,
-      "src-again": 0.206
-    },
-    "trailing_junk_still_ok__formula": {
-      "mutant:m10": 0.263,
-      "mutant:m21": 0.224,
-      "mutant:m6": 0.202,
+    "trailing_junk__check_trailing_junk": {
+      "mutant:m10": 0.204,
+      "mutant:m21": 0.204,
+      "mutant:m6": 18.055,
       "sham": 0.224,
-      "src": 0.228,
-      "src-again": 0.244
+      "src": 0.223,
+      "src-again": 0.223
+    },
+    "trailing_junk__formula": {
+      "mutant:m10": 0.183,
+      "mutant:m21": 0.183,
+      "mutant:m6": 17.998,
+      "sham": 0.183,
+      "src": 0.203,
+      "src-again": 0.202
     }
   }
 }

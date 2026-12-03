@@ -1,12 +1,13 @@
-import json, os, importlib.util
+import importlib.util, json, os
 SRC = os.environ["JANEWAY_SRC"]
 spec = importlib.util.spec_from_file_location("m", os.path.join(SRC, "rle.py"))
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-cases = [("aaab", "3a1b"), ("a", "1a"), ("", "")]
-for inp, exp in cases:
-    res = m.encode(inp)
-    if res != exp:
-        print(json.dumps({"verdict": "fail", "witness": {"input": inp, "got": res, "expected": exp}}))
-        break
-else:
-    print(json.dumps({"verdict": "pass", "witness": len(cases)}))
+tests = [("encode", "aaab", "3a1b"), ("encode", "a", "1a"), ("decode", "3a1b", "aaab")]
+for fn, arg, exp in tests:
+    try:
+        got = getattr(m, fn)(arg)
+    except Exception as exc:
+        print(json.dumps({"verdict": "fail", "witness": {"fn": fn, "arg": arg, "error": repr(exc)}})); raise SystemExit
+    if got != exp:
+        print(json.dumps({"verdict": "fail", "witness": {"fn": fn, "arg": arg, "got": got, "exp": exp}})); raise SystemExit
+print(json.dumps({"verdict": "pass", "witness": len(tests)}))
