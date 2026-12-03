@@ -618,6 +618,10 @@ fn copy_tree(
 /// Copies `p` to `to` from one read, so the bytes screened are the bytes written. None, and the
 /// file noted in `hits`, when screening is on and it holds a credential; else the copy's hash.
 fn take(p: &Path, to: &Path, rel: &str, hits: &mut Option<Vec<String>>) -> Result<Option<String>> {
+    // A FIFO or device would block the read.
+    if !std::fs::symlink_metadata(p)?.is_file() {
+        bail!("{rel} is not a regular file");
+    }
     let b = std::fs::read(p)?;
     if let Some(hits) = hits {
         // Paths are sent to the models too.
