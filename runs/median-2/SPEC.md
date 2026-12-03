@@ -1,71 +1,58 @@
 # SPEC*
 
-SRC `dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4` · trace head `32bd22a0062c8f1cc27c626556712296b1c55da03d20fb90d5810e1c39b90eb1` · protocol 2
+SRC `dc1efe0f58c2fc87b0dc53eec9856e59da312e04be207738e13c8d3f8b71dbb4` · trace head `7e2ff272bd6fe16977920fd3408b2430ae60b2c7ac95dd9682804535ea15f5a7` · protocol 2
 
 > Summary written by the generator from the results. Only the claims below were tested, and they are given exactly as tested.
 
-With no integer on stdin, including a lone plus, the program emits nothing on stdout, writes the no-input line to stderr, and exits 1. Otherwise a successful scan exits 0: a lone value is reprinted in canonical %d form (leading zeros and a plus dropped, -0 becoming 0) plus a newline; an even modest count prints the toward-zero half of the two central sorted values, including negatives that are not floored; order of the same multiset does not matter; lists of ones past the initial capacity of 16 still print 1; and the documented cases 1 3 2, 1 2 3 4, and 1.9 100 print 2, 2, and 1. Trailing junk is ignored only after an integer has already been converted. Refuted were the claims that any short input containing a modest integer exits 0 with empty stderr, that a single integer is echoed unchanged, and that trailing non-numeric text after a modest integer always leaves stdout unchanged and exits 0.
+median reads whitespace-separated integers (spaces and newlines are equivalent; a leading plus is accepted) and, when at least one integer is read, exits 0 with nothing on stderr. With no integer at all—empty input, whitespace only, or a non-numeric token—it writes exactly "median: no input" plus a newline to stderr, writes nothing to stdout, and exits 1. A single integer in the safe range is echoed unchanged. Three safe integers print the middle value after sorting, independent of input order. Two safe integers print the toward-zero truncating quotient of their sum divided by 2; four print that same quotient of the second and third values in sorted order. After one or more integers, a token scanf cannot start (letters, or the remainder of a token such as the dot in 1.5) is ignored. On the integer examples, 1 3 2 prints 2, 1 and 2 print 1, and -4 and -1 print -2; 1.5 is read only as 1, so the printed median is 1, not 5. The claim that 1.5 together with 9 yields 5 was refuted.
 
-## Corroborated (9)
+## Corroborated (12)
 
-- **no_integers**: If stdin yields no integer, the program writes nothing to stdout, writes "median: no input" plus a newline to stderr, and exits 1.  
-  `forall x0. (no_int(x0) -> ((stdout(x0) = "" & stderr(x0) = "median: no input\n") & exit_status(x0) = 1))`  
-  checks: no_integers__check_no_integers, no_integers__formula
-- **even_median**: For an even count of modest integers, stdout is the toward-zero quotient of the sum of the two central sorted values, divided by 2, followed by a newline.  
-  `forall x0. ((even_count(x0) & safe_ints(x0)) -> stdout(x0) = concat(str(trunc_div(add(lower_mid(x0), upper_mid(x0)), 2)), "\n"))`  
-  checks: even_median__check_even_median
-- **neg_trunc_mean**: For two integers in [-1000, 0) and [-1000, 0], the printed even median is truncating-toward-zero division of their sum by 2, so negatives are not floored.  
-  `forall x0. (forall x1. ((((x0 >= -1000 & x0 < 0) & x1 >= -1000) & x1 <= 0) -> stdout(concat(concat(str(x0), " "), str(x1))) = concat(str(trunc_div(add(x0, x1), 2)), "\n")))`  
-  checks: neg_trunc_mean__check_neg_trunc_mean
-- **order_irrelevant**: Any two modest inputs that carry the same integer multiset produce the same stdout.  
-  `forall x0. (forall x1. ((same_multiset(x0, x1) & safe_ints(x0)) -> stdout(x0) = stdout(x1)))`  
-  checks: order_irrelevant__check_order_irrelevant, order_irrelevant__formula
-- **above_initial_cap**: Inputs of more than 16 and fewer than 64 ones are accepted and print 1, so growth past the initial capacity of 16 succeeds for small lists.  
-  `forall x0. (((all_ones(x0) & int_count(x0) > 16) & int_count(x0) < 64) -> (exit_status(x0) = 0 & stdout(x0) = "1\n"))`  
-  checks: above_initial_cap__check_above_initial_cap, above_initial_cap__formula
-- **examples**: The inputs "1 3 2", "1 2 3 4", and "1.9 100" print 2, 2, and 1 respectively, the last because %d stops at the dot and ignores 100.  
-  `(stdout("1 3 2") = "2\n" & stdout("1 2 3 4") = "2\n") & stdout("1.9 100") = "1\n"`  
-  checks: examples__check_examples, examples__formula
-- **permissive_signs**: A leading plus and surrounding whitespace are accepted, and a lone plus sign is treated as no input.  
-  `(stdout("+7") = "7\n" & stdout("  -4") = "-4\n") & exit_status("+") = 1`  
-  checks: permissive_signs__check_permissive_signs, permissive_signs__formula
-- **canonical_decimal**: A single integer is printed with printf %d, so leading zeros and a leading plus are dropped and -0 becomes 0, always followed by a newline, with exit status 0.  
-  `((stdout("007") = "7\n" & stdout("+5") = "5\n") & stdout("-0") = "0\n") & exit_status("007") = 0`  
-  refines single_value  
-  checks: canonical_decimal__check_canonical_decimal, canonical_decimal__formula
-- **junk_after_success_ignored**: Trailing non-numeric text is ignored only after scanf has already converted an integer; a leading non-numeric token is a hard stop, not skippable junk.  
-  `(((stdout("5 foo") = "5\n" & exit_status("5 foo") = 0) & stdout("bar 5") = "") & exit_status("bar 5") = 1) & stderr("bar 5") = "median: no input\n"`  
-  refines trailing_junk  
-  checks: junk_after_success_ignored__check_junk_after_and_before, junk_after_success_ignored__formula
+- **no_int_exits_1**: If stdin has no scanf %d integer, the program writes exactly "median: no input" plus a newline to stderr, writes nothing to stdout, and exits 1.  
+  `forall x0. (no_decimal_int(x0) -> ((exit_status(x0) = 1 & stderr(x0) = "median: no input\n") & stdout(x0) = ""))`  
+  checks: no_int_exits_1__check_no_int_inputs, no_int_exits_1__formula
+- **some_int_exits_0**: If scanf reads at least one integer, the program exits 0 and writes nothing to stderr.  
+  `forall x0. (has_decimal_int(x0) -> (exit_status(x0) = 0 & stderr(x0) = ""))`  
+  checks: some_int_exits_0__check_some_int_exits_0, some_int_exits_0__formula
+- **single_safe_echo**: A lone integer between -1000000 and 1000000 is printed unchanged followed by a newline.  
+  `forall x0. ((x0 >= -1000000 & x0 <= 1000000) -> stdout(decimal(x0)) = concat(decimal(x0), "\n"))`  
+  checks: single_safe_echo__check_single_safe_echo, single_safe_echo__formula
+- **three_order_invariant**: For any three integers in that safe range, every input order prints the same median line.  
+  `forall x0. (forall x1. (forall x2. (((safe(x0) & safe(x1)) & safe(x2)) -> (stdout(triple(x0, x1, x2)) = stdout(triple(x2, x0, x1)) & stdout(triple(x0, x1, x2)) = stdout(triple(x1, x2, x0))))))`  
+  checks: three_order_invariant__check_three_order_invariant, three_order_invariant__formula
+- **three_is_middle**: For three safe integers the printed value is the middle one after sorting.  
+  `forall x0. (forall x1. (forall x2. (((safe(x0) & safe(x1)) & safe(x2)) -> stdout(triple(x0, x1, x2)) = concat(decimal(median3(x0, x1, x2)), "\n"))))`  
+  checks: three_is_middle__check_three_is_middle, three_is_middle__formula
+- **pair_trunc_div**: For two safe integers the program prints the toward-zero integer quotient of their sum divided by 2, not a rounded or fractional median.  
+  `forall x0. (forall x1. ((safe(x0) & safe(x1)) -> stdout(pair(x0, x1)) = concat(decimal(trunc_div(add(x0, x1), 2)), "\n")))`  
+  checks: pair_trunc_div__check_pair_trunc_div, pair_trunc_div__formula
+- **four_two_central**: For four safe integers the program prints the toward-zero quotient of the sum of the second and third values in sorted order, divided by 2.  
+  `forall x0. (forall x1. (forall x2. (forall x3. ((((safe(x0) & safe(x1)) & safe(x2)) & safe(x3)) -> stdout(quad(x0, x1, x2, x3)) = concat(decimal(trunc_div(add(second_sorted(x0, x1, x2, x3), third_sorted(x0, x1, x2, x3)), 2)), "\n")))))`  
+  checks: four_two_central__check_four_two_central, four_two_central__formula
+- **newline_same_as_space**: A newline between two safe integers yields the same stdout as a single space between them.  
+  `forall x0. (forall x1. ((safe(x0) & safe(x1)) -> stdout(pair_nl(x0, x1)) = stdout(pair(x0, x1))))`  
+  checks: newline_same_as_space__check_newline_same_as_space
+- **plus_sign_ok**: A leading plus on a positive safe integer is accepted and does not change the printed median.  
+  `forall x0. ((x0 >= 1 & x0 <= 1000000) -> stdout(concat("+", decimal(x0))) = concat(decimal(x0), "\n"))`  
+  checks: plus_sign_ok__check_plus_sign_ok, plus_sign_ok__formula
+- **stop_at_non_int**: After one or more integer tokens, a following token that scanf %d cannot start (such as letters) is ignored and does not change stdout or the success exit.  
+  `forall x0. (forall x1. ((has_only_ints(x0) & starts_non_int(x1)) -> (stdout(concat(concat(x0, " "), x1)) = stdout(x0) & exit_status(concat(concat(x0, " "), x1)) = 0)))`  
+  checks: stop_at_non_int__check_stop_at_non_int, stop_at_non_int__formula
+- **empty_and_ws_examples**: Empty stdin and whitespace-only stdin both fail with the no-input message and status 1, and a non-numeric token alone does the same.  
+  `((((exit_status("") = 1 & stderr("") = "median: no input\n") & exit_status("  \n\t") = 1) & stderr("  \n\t") = "median: no input\n") & exit_status("abc") = 1) & stderr("abc") = "median: no input\n"`  
+  checks: empty_and_ws_examples__check_empty_and_ws_examples, empty_and_ws_examples__formula
+- **examples_trunc_and_prefix_2**: On the integer examples, sorted middle of 1 3 2 is 2, truncating average of 1 and 2 is 1, and of -4 and -1 is -2; scanf stops at the dot in 1.5 so only 1 is read and the median printed is 1.  
+  `((stdout("1 3 2") = "2\n" & stdout("1 2") = "1\n") & stdout("-4 -1") = "-2\n") & stdout("1.5 9") = "1\n"`  
+  refines examples_trunc_and_prefix  
+  checks: examples_trunc_and_prefix_2__check_exact_four_examples, examples_trunc_and_prefix_2__formula
 
-## Refuted (3)
+## Refuted (1)
 
-- **success_quiet**: On every input that contains at least one modest integer and is shorter than 500 bytes, the program exits 0 and leaves stderr empty.  
-  `forall x0. (((has_int(x0) & safe_ints(x0)) & len(x0) < 500) -> (exit_status(x0) = 0 & stderr(x0) = ""))`  
-  counterexample (success_quiet__check_int_after_text): `{"input":"foo 1","rc":1,"stderr":"median: no input\n"}`  
-  refined by leading_non_int_is_no_input
-- **single_value**: A single modest integer is printed unchanged, followed by a newline, with exit status 0.  
-  `forall x0. ((int_count(x0) = 1 & safe_ints(x0)) -> (exit_status(x0) = 0 & stdout(x0) = concat(only_int(x0), "\n")))`  
-  counterexample (single_value__check_single_formatting_and_values): `{"expected":"007\n","got":"7\n","input":"007","rc":0}`  
-  counterexample (single_value__formula): `{"assignment":["'007'"]}`  
-  refined by canonical_decimal
-- **trailing_junk**: Once at least one modest integer has been read, a trailing non-numeric token does not change stdout and still exits 0.  
-  `forall x0. ((has_int(x0) & safe_ints(x0)) -> (stdout(concat(x0, " foo")) = stdout(x0) & exit_status(concat(x0, " foo")) = 0))`  
-  counterexample (trailing_junk__check_trailing_junk): `{"out0":"","out1":"","rc1":1,"x0":"bar 5"}`  
-  counterexample (trailing_junk__formula): `{"assignment":["'bar 5'"]}`  
-  refined by junk_after_success_ignored
-
-## Contested (2)
-
-- **odd_median**: For an odd count of modest integers, stdout is the middle value of the ascending sort followed by a newline.  
-  `forall x0. ((odd_count(x0) & safe_ints(x0)) -> stdout(x0) = concat(middle_sorted(x0), "\n"))`  
-  attack counterexample (odd_median__check_odd_median_overflow_and_random): `{"expected":"0\n","got":"-2147483648\n","list":[2147483647,-2147483648,0]}`  
-  the formula itself holds: odd_median__formula
-- **leading_non_int_is_no_input**: If the first token is not an integer, scanf stops at once, so later integers are never read, stdout is empty, stderr is "median: no input", and the exit status is 1.  
-  `forall x0. ((exit_status(concat("foo ", x0)) = 1 & stderr(concat("foo ", x0)) = "median: no input\n") & stdout(concat("foo ", x0)) = "")`  
-  refines success_quiet  
-  attack counterexample (leading_non_int_is_no_input__check_leading_non_int): `{"err":"","input":"+5","out":"5\n","rc":0}`  
-  the formula itself holds: leading_non_int_is_no_input__formula
+- **examples_trunc_and_prefix**: Documented runs: sorted middle of 1 3 2 is 2; 1 and 2 truncate to 1; -4 and -1 truncate to -2; a token like 1.5 contributes only the leading integer 1 so with 9 the median is 5.  
+  `((stdout("1 3 2") = "2\n" & stdout("1 2") = "1\n") & stdout("-4 -1") = "-2\n") & stdout("1.5 9") = "5\n"`  
+  counterexample (examples_trunc_and_prefix__check_examples_trunc_and_prefix): `{"expected":"5\n","got":"1\n","input":"1.5 9"}`  
+  counterexample (examples_trunc_and_prefix__formula): `{"assignment":[]}`  
+  refined by examples_trunc_and_prefix_2
 
 ## Build profile
 

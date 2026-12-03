@@ -2,229 +2,213 @@
   "image_id": "sha256:125620079d8427ee381ff08262cc67ee3a294d5bd299b8371dbe2c496fa14a82",
   "janeway": "0.1.0",
   "seconds": {
-    "above_initial_cap__check_above_initial_cap": {
-      "mutant:m13": 0.323,
-      "mutant:m21": 0.182,
-      "mutant:m8": 0.283,
-      "sham": 0.162,
-      "src": 0.326,
-      "src-again": 0.323
-    },
-    "above_initial_cap__formula": {
-      "mutant:m13": 0.182,
-      "mutant:m21": 0.203,
-      "mutant:m8": 0.263,
-      "sham": 0.162,
-      "src": 0.184,
-      "src-again": 0.182
-    },
-    "canonical_decimal__check_canonical_decimal": {
-      "mutant:m11": 0.224,
-      "mutant:m21": 0.243,
-      "mutant:m7": 0.223,
-      "sham": 0.183,
-      "src": 0.424,
-      "src-again": 0.403
-    },
-    "canonical_decimal__formula": {
-      "mutant:m11": 0.222,
-      "mutant:m21": 0.223,
-      "mutant:m7": 0.202,
-      "sham": 0.205,
-      "src": 0.223,
-      "src-again": 0.263
-    },
-    "even_median__check_even_median": {
-      "mutant:m15": 0.223,
-      "mutant:m18": 0.244,
-      "mutant:m3": 0.204,
-      "sham": 0.183,
-      "src": 0.344,
-      "src-again": 0.343
-    },
-    "even_median__formula": {
-      "mutant:m15": 0.263,
-      "mutant:m18": 0.203,
-      "mutant:m3": 0.282,
-      "sham": 0.202,
-      "src": 0.224,
-      "src-again": 0.222
-    },
-    "examples__check_examples": {
-      "mutant:m13": 0.202,
-      "mutant:m15": 0.183,
-      "mutant:m3": 0.203,
-      "sham": 0.162,
-      "src": 0.184,
-      "src-again": 0.203
-    },
-    "examples__formula": {
-      "mutant:m13": 0.203,
-      "mutant:m15": 0.204,
-      "mutant:m3": 0.202,
-      "sham": 0.162,
-      "src": 0.203,
-      "src-again": 0.182
-    },
-    "junk_after_success_ignored__check_junk_after_and_before": {
-      "mutant:m11": 0.203,
-      "mutant:m21": 0.222,
-      "mutant:m7": 0.243,
-      "sham": 0.182,
-      "src": 0.505,
-      "src-again": 0.486
-    },
-    "junk_after_success_ignored__formula": {
-      "mutant:m11": 0.223,
-      "mutant:m21": 0.222,
-      "mutant:m7": 0.243,
-      "sham": 0.203,
-      "src": 0.288,
-      "src-again": 0.286
-    },
-    "leading_non_int_is_no_input__check_leading_non_int": {
-      "mutant:m10": 0.284,
-      "mutant:m12": 0.223,
-      "mutant:m5": 0.305,
-      "sham": 0.205,
-      "src": 0.303,
-      "src-again": 0.366
-    },
-    "leading_non_int_is_no_input__formula": {
-      "mutant:m10": 0.243,
-      "mutant:m12": 0.264,
-      "mutant:m5": 0.244,
-      "sham": 0.203,
-      "src": 0.243,
-      "src-again": 0.244
-    },
-    "neg_trunc_mean__check_neg_trunc_mean": {
-      "mutant:m16": 0.223,
-      "mutant:m18": 0.224,
-      "mutant:m19": 0.203,
-      "sham": 0.202,
-      "src": 0.366,
-      "src-again": 0.365
-    },
-    "neg_trunc_mean__formula": {
-      "mutant:m16": 0.242,
-      "mutant:m18": 0.244,
-      "mutant:m19": 0.244,
-      "sham": 0.243,
-      "src": 0.243,
-      "src-again": 0.222
-    },
-    "no_integers__check_no_integers": {
-      "mutant:m10": 0.265,
-      "mutant:m12": 0.243,
-      "mutant:m5": 0.224,
-      "sham": 0.205,
-      "src": 0.386,
-      "src-again": 0.385
-    },
-    "no_integers__formula": {
-      "mutant:m10": 0.223,
-      "mutant:m12": 0.202,
+    "empty_and_ws_examples__check_empty_and_ws_examples": {
+      "mutant:m10": 0.264,
+      "mutant:m12": 0.224,
       "mutant:m5": 0.222,
-      "sham": 0.185,
-      "src": 0.222,
-      "src-again": 0.222
+      "sham": 0.164,
+      "src": 0.223,
+      "src-again": 0.264
     },
-    "odd_median__check_odd_median_overflow_and_random": {
-      "mutant:m13": 0.205,
-      "mutant:m14": 0.205,
-      "mutant:m3": 0.203,
-      "sham": 0.182,
-      "src": 0.245,
-      "src-again": 0.204
-    },
-    "odd_median__formula": {
-      "mutant:m13": 0.223,
-      "mutant:m14": 0.244,
-      "mutant:m3": 0.223,
-      "sham": 0.182,
-      "src": 0.202,
-      "src-again": 0.202
-    },
-    "order_irrelevant__check_order_irrelevant": {
-      "mutant:m17": 0.485,
-      "mutant:m3": 0.205,
-      "mutant:m8": 10.687,
+    "empty_and_ws_examples__formula": {
+      "mutant:m10": 0.203,
+      "mutant:m12": 0.222,
+      "mutant:m5": 0.263,
       "sham": 0.203,
-      "src": 0.466,
-      "src-again": 0.487
-    },
-    "order_irrelevant__formula": {
-      "mutant:m17": 0.222,
-      "mutant:m3": 0.223,
-      "mutant:m8": 0.223,
-      "sham": 0.183,
-      "src": 0.222,
-      "src-again": 0.222
-    },
-    "permissive_signs__check_permissive_signs": {
-      "mutant:m10": 0.182,
-      "mutant:m12": 0.184,
-      "mutant:m5": 0.182,
-      "sham": 0.162,
-      "src": 0.185,
-      "src-again": 0.224
-    },
-    "permissive_signs__formula": {
-      "mutant:m10": 0.202,
-      "mutant:m12": 0.243,
-      "mutant:m5": 0.182,
-      "sham": 0.162,
-      "src": 0.182,
-      "src-again": 0.203
-    },
-    "single_value__check_single_formatting_and_values": {
-      "mutant:m11": 0.223,
-      "mutant:m21": 0.202,
-      "mutant:m5": 0.183,
-      "sham": 0.222,
-      "src": 0.263,
+      "src": 0.223,
       "src-again": 0.243
     },
-    "single_value__formula": {
-      "mutant:m11": 0.246,
-      "mutant:m21": 0.222,
-      "mutant:m5": 0.264,
-      "sham": 0.183,
-      "src": 0.202,
-      "src-again": 0.183
+    "examples_trunc_and_prefix_2__check_exact_four_examples": {
+      "mutant:m11": 0.244,
+      "mutant:m14": 0.224,
+      "mutant:m18": 0.283,
+      "sham": 0.186,
+      "src": 0.225,
+      "src-again": 0.243
     },
-    "success_quiet__check_int_after_text": {
-      "mutant:m10": 0.242,
-      "mutant:m11": 0.243,
-      "mutant:m21": 0.223,
-      "sham": 0.183,
-      "src": 0.223,
-      "src-again": 0.222
+    "examples_trunc_and_prefix_2__formula": {
+      "mutant:m11": 0.223,
+      "mutant:m14": 0.222,
+      "mutant:m18": 0.222,
+      "sham": 0.162,
+      "src": 0.263,
+      "src-again": 0.263
     },
-    "success_quiet__formula": {
-      "mutant:m10": 0.243,
-      "mutant:m11": 0.202,
-      "mutant:m21": 0.243,
-      "sham": 0.184,
+    "examples_trunc_and_prefix__check_examples_trunc_and_prefix": {
+      "mutant:m13": 0.223,
+      "mutant:m16": 0.225,
+      "mutant:m18": 0.244,
+      "sham": 0.202,
       "src": 0.205,
       "src-again": 0.223
     },
-    "trailing_junk__check_trailing_junk": {
-      "mutant:m10": 0.204,
-      "mutant:m21": 0.204,
-      "mutant:m6": 18.055,
-      "sham": 0.224,
-      "src": 0.223,
-      "src-again": 0.223
+    "examples_trunc_and_prefix__formula": {
+      "mutant:m13": 0.204,
+      "mutant:m16": 0.204,
+      "mutant:m18": 0.243,
+      "sham": 0.182,
+      "src": 0.244,
+      "src-again": 0.224
     },
-    "trailing_junk__formula": {
-      "mutant:m10": 0.183,
-      "mutant:m21": 0.183,
-      "mutant:m6": 17.998,
+    "four_two_central__check_four_two_central": {
+      "mutant:m16": 0.223,
+      "mutant:m17": 0.222,
+      "mutant:m3": 0.224,
+      "sham": 0.182,
+      "src": 0.363,
+      "src-again": 0.367
+    },
+    "four_two_central__formula": {
+      "mutant:m16": 0.223,
+      "mutant:m17": 0.243,
+      "mutant:m3": 0.204,
+      "sham": 0.182,
+      "src": 1.006,
+      "src-again": 1.007
+    },
+    "newline_same_as_space__check_newline_same_as_space": {
+      "mutant:m10": 0.263,
+      "mutant:m6": 0.204,
+      "mutant:m7": 0.223,
+      "sham": 0.203,
+      "src": 0.464,
+      "src-again": 0.463
+    },
+    "newline_same_as_space__formula": {
+      "mutant:m10": 0.283,
+      "mutant:m6": 0.283,
+      "mutant:m7": 0.263,
+      "sham": 0.249,
+      "src": 0.304,
+      "src-again": 0.283
+    },
+    "no_int_exits_1__check_no_int_inputs": {
+      "mutant:m10": 0.284,
+      "mutant:m12": 0.266,
+      "mutant:m5": 0.242,
+      "sham": 0.223,
+      "src": 0.386,
+      "src-again": 0.347
+    },
+    "no_int_exits_1__formula": {
+      "mutant:m10": 0.326,
+      "mutant:m12": 0.326,
+      "mutant:m5": 0.267,
+      "sham": 0.223,
+      "src": 0.304,
+      "src-again": 0.285
+    },
+    "pair_trunc_div__check_pair_trunc_div": {
+      "mutant:m16": 0.223,
+      "mutant:m18": 0.224,
+      "mutant:m20": 0.243,
+      "sham": 0.162,
+      "src": 0.384,
+      "src-again": 0.383
+    },
+    "pair_trunc_div__formula": {
+      "mutant:m16": 0.205,
+      "mutant:m18": 0.222,
+      "mutant:m20": 0.203,
+      "sham": 0.205,
+      "src": 0.285,
+      "src-again": 0.264
+    },
+    "plus_sign_ok__check_plus_sign_ok": {
+      "mutant:m11": 0.262,
+      "mutant:m13": 0.364,
+      "mutant:m6": 0.263,
       "sham": 0.183,
-      "src": 0.203,
-      "src-again": 0.202
+      "src": 0.345,
+      "src-again": 0.363
+    },
+    "plus_sign_ok__formula": {
+      "mutant:m11": 0.202,
+      "mutant:m13": 0.263,
+      "mutant:m6": 0.243,
+      "sham": 0.183,
+      "src": 0.224,
+      "src-again": 0.243
+    },
+    "single_safe_echo__check_single_safe_echo": {
+      "mutant:m11": 0.265,
+      "mutant:m13": 0.385,
+      "mutant:m5": 0.265,
+      "sham": 0.204,
+      "src": 0.447,
+      "src-again": 0.404
+    },
+    "single_safe_echo__formula": {
+      "mutant:m11": 0.244,
+      "mutant:m13": 0.245,
+      "mutant:m5": 0.223,
+      "sham": 0.203,
+      "src": 0.243,
+      "src-again": 0.243
+    },
+    "some_int_exits_0__check_some_int_exits_0": {
+      "mutant:m11": 0.347,
+      "mutant:m21": 0.345,
+      "mutant:m7": 0.371,
+      "sham": 0.265,
+      "src": 0.629,
+      "src-again": 0.53
+    },
+    "some_int_exits_0__formula": {
+      "mutant:m11": 0.305,
+      "mutant:m21": 0.304,
+      "mutant:m7": 0.305,
+      "sham": 0.264,
+      "src": 0.366,
+      "src-again": 0.347
+    },
+    "stop_at_non_int__check_stop_at_non_int": {
+      "mutant:m18": 0.464,
+      "mutant:m21": 0.223,
+      "mutant:m8": 0.507,
+      "sham": 0.183,
+      "src": 0.485,
+      "src-again": 0.445
+    },
+    "stop_at_non_int__formula": {
+      "mutant:m18": 0.263,
+      "mutant:m21": 0.242,
+      "mutant:m8": 0.283,
+      "sham": 0.183,
+      "src": 0.303,
+      "src-again": 0.284
+    },
+    "three_is_middle__check_three_is_middle": {
+      "mutant:m13": 0.243,
+      "mutant:m14": 0.423,
+      "mutant:m3": 0.224,
+      "sham": 0.182,
+      "src": 0.365,
+      "src-again": 0.363
+    },
+    "three_is_middle__formula": {
+      "mutant:m13": 0.242,
+      "mutant:m14": 0.503,
+      "mutant:m3": 0.242,
+      "sham": 0.163,
+      "src": 0.444,
+      "src-again": 0.425
+    },
+    "three_order_invariant__check_three_order_invariant": {
+      "mutant:m13": 0.585,
+      "mutant:m14": 0.604,
+      "mutant:m3": 0.225,
+      "sham": 0.182,
+      "src": 0.586,
+      "src-again": 0.569
+    },
+    "three_order_invariant__formula": {
+      "mutant:m13": 1.148,
+      "mutant:m14": 1.127,
+      "mutant:m3": 0.243,
+      "sham": 0.164,
+      "src": 1.09,
+      "src-again": 1.089
     }
   }
 }

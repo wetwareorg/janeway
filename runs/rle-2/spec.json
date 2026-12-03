@@ -1,144 +1,126 @@
 {
-  "contested": [
-    {
-      "checks": [
-        "digits_break_roundtrip__formula"
-      ],
-      "counterexamples": [
-        {
-          "attack": "Feed strings containing Unicode str.isdigit() characters such as '\\u00b2' (superscript 2, where int('1\\u00b2') raises ValueError crashing decode) as well as exhaustive short ASCII digit/letter strings looking for a roundtrip fixed point or unhandled ValueError.",
-          "check": "digits_break_roundtrip__check_digits_unicode_and_fixed_points",
-          "witness": {
-            "error": "ValueError(\"invalid literal for int() with base 10: '1²1'\")",
-            "x": "²a"
-          }
-        }
-      ],
-      "fol": "forall x0. (has_digit(x0) -> decode(encode(x0)) != x0)",
-      "id": "digits_break_roundtrip",
-      "nl": "If a string contains any str.isdigit character, decoding its encoding does not return the original string."
-    }
-  ],
+  "contested": [],
   "corroborated": [
     {
+      "assembly_index": 20,
+      "checks": [
+        "doc_and_empty__check_doc_and_empty",
+        "doc_and_empty__formula"
+      ],
+      "fol": "(((((encode(\"\") = \"\" & decode(\"\") = \"\") & encode(\"aaab\") = \"3a1b\") & decode(\"3a1b\") = \"aaab\") & encode(\"a\") = \"1a\") & encode(\"ab\") = \"1a1b\") & encode(\"aab\") = \"2a1b\"",
+      "id": "doc_and_empty",
+      "nl": "Encoding the empty string yields the empty string, decoding the empty string yields the empty string, and the documented aaab example plus single-character and two-character runs encode as counts glued to each character.",
+      "round": 1
+    },
+    {
+      "assembly_index": 20,
+      "checks": [
+        "digit_count_edges__check_digit_count_edges",
+        "digit_count_edges__formula"
+      ],
+      "fol": "(((((encode(\"1\") = \"11\" & decode(encode(\"1\")) = \"\") & encode(\"²\") = \"1²\") & decode(encode(\"²\")) = \"\") & decode(\"0a1b\") = \"b\") & decode(\"01a\") = \"a\") & decode(\"10a\") = \"aaaaaaaaaa\"",
+      "id": "digit_count_edges",
+      "nl": "A lone ASCII digit encodes to two digits and decodes back to empty; a superscript two is treated as a digit by decode so it also fails to round-trip; a zero count emits nothing, leading zeros do not increase the count, and a two-digit count of ten is honored.",
+      "round": 1
+    },
+    {
+      "assembly_index": 4,
+      "checks": [
+        "missing_mode_exit__check_missing_mode_cli",
+        "missing_mode_exit__formula"
+      ],
+      "fol": "exit_status(\"missing-mode\") = 1 & stderr_contains(\"missing-mode\", \"list index out of range\")",
+      "id": "missing_mode_exit",
+      "nl": "Running the script with no mode argument exits with status 1 and writes an IndexError whose message contains list index out of range, because sys.argv[1] is read before stdin.",
+      "round": 1
+    },
+    {
       "assembly_index": 7,
       "checks": [
-        "roundtrip_no_digits__check_roundtrip_no_digits",
-        "roundtrip_no_digits__formula"
+        "lossless_without_isdigit__check_lossless_without_isdigit",
+        "lossless_without_isdigit__formula"
       ],
       "fol": "forall x0. (~has_digit(x0) -> decode(encode(x0)) = x0)",
-      "id": "roundtrip_no_digits",
-      "nl": "Decoding the encoding of a string that contains no str.isdigit character returns that string.",
-      "round": 1
-    },
-    {
-      "assembly_index": 11,
-      "checks": [
-        "trailing_digits_ignored__check_trailing_digits_ignored",
-        "trailing_digits_ignored__formula"
-      ],
-      "fol": "forall x0. (forall x1. ((~has_digit(x0) & all_digits(x1)) -> decode(concat(encode(x0), x1)) = x0))",
-      "id": "trailing_digits_ignored",
-      "nl": "Extra trailing digit characters after a canonical encoding of a digit-free string are ignored by decode.",
-      "round": 1
-    },
-    {
-      "assembly_index": 8,
-      "checks": [
-        "missing_count_value_error__check_missing_count_value_error",
-        "missing_count_value_error__formula"
-      ],
-      "fol": "forall x0. ((x0 != \"\" & ~has_digit(x0)) -> error_message(x0) = \"invalid literal for int() with base 10: ''\")",
-      "id": "missing_count_value_error",
-      "nl": "Decoding a non-empty string with no digit characters raises ValueError with message invalid literal for int() with base 10: ''.",
+      "id": "lossless_without_isdigit",
+      "nl": "If a string contains no character for which str.isdigit() is true, decoding its encoding returns that same string.",
       "round": 1
     },
     {
       "assembly_index": 7,
       "checks": [
-        "single_char_encode__check_single_char_encode",
-        "single_char_encode__formula"
+        "encode_nonempty_starts_digit__check_encode_nonempty_starts_digit",
+        "encode_nonempty_starts_digit__formula"
       ],
-      "fol": "forall x0. (len(x0) = 1 -> encode(x0) = concat(\"1\", x0))",
-      "id": "single_char_encode",
-      "nl": "Encoding a one-character string yields the character 1 followed by that character.",
-      "round": 1
-    },
-    {
-      "assembly_index": 13,
-      "checks": [
-        "leading_zero_permissive__check_leading_zero_permissive"
-      ],
-      "fol": "forall x0. ((len(x0) = 1 & ~is_digit(x0)) -> (decode(concat(\"01\", x0)) = x0 & encode(x0) != concat(\"01\", x0)))",
-      "id": "leading_zero_permissive",
-      "nl": "A length-1 non-digit prefixed by 01 decodes to that character even though encode does not produce that form.",
-      "round": 1
-    },
-    {
-      "assembly_index": 10,
-      "checks": [
-        "zero_count_emits_nothing__check_zero_count_emits_nothing",
-        "zero_count_emits_nothing__formula"
-      ],
-      "fol": "forall x0. ((len(x0) = 1 & ~is_digit(x0)) -> decode(concat(\"0\", x0)) = \"\")",
-      "id": "zero_count_emits_nothing",
-      "nl": "A count of zero before a single non-digit character decodes to the empty string.",
-      "round": 1
-    },
-    {
-      "assembly_index": 8,
-      "checks": [
-        "documented_examples__check_documented_examples",
-        "documented_examples__formula"
-      ],
-      "fol": "(encode(\"aaab\") = \"3a1b\" & encode(\"a\") = \"1a\") & decode(\"3a1b\") = \"aaab\"",
-      "id": "documented_examples",
-      "nl": "Encoding aaab yields 3a1b, encoding a yields 1a, and decoding 3a1b yields aaab.",
-      "round": 1
-    },
-    {
-      "assembly_index": 13,
-      "checks": [
-        "cli_encode__check_cli_encode_newlines_and_extra_args",
-        "cli_encode__formula"
-      ],
-      "fol": "forall x0. ((has_mode(x0) & mode(x0) = \"encode\") -> (stdout(x0) = encode(text(x0)) & exit_status(x0) = 0))",
-      "id": "cli_encode",
-      "nl": "When argv supplies a mode and that mode is exactly encode, the program writes the encoding of stdin and exits 0.",
-      "round": 1
-    },
-    {
-      "assembly_index": 14,
-      "checks": [
-        "cli_other_mode_decodes__check_cli_other_mode_decodes",
-        "cli_other_mode_decodes__formula"
-      ],
-      "fol": "forall x0. (((has_mode(x0) & mode(x0) != \"encode\") & all_digits(text(x0))) -> (stdout(x0) = \"\" & exit_status(x0) = 0))",
-      "id": "cli_other_mode_decodes",
-      "nl": "Any supplied mode other than encode decodes stdin, so an all-digit payload writes nothing and exits 0.",
-      "round": 1
-    },
-    {
-      "assembly_index": 14,
-      "checks": [
-        "cli_bad_decode_exits_1__check_cli_bad_decode_exits_1",
-        "cli_bad_decode_exits_1__formula"
-      ],
-      "fol": "forall x0. ((((has_mode(x0) & mode(x0) != \"encode\") & text(x0) != \"\") & ~has_digit(text(x0))) -> exit_status(x0) = 1)",
-      "id": "cli_bad_decode_exits_1",
-      "nl": "A supplied mode other than encode on non-empty digit-free stdin exits with status 1.",
+      "fol": "forall x0. (x0 != \"\" -> (encode(x0) != \"\" & starts_with_digit(encode(x0))))",
+      "id": "encode_nonempty_starts_digit",
+      "nl": "Encoding a non-empty string always yields a non-empty string whose first character satisfies str.isdigit(), since every run length is at least 1.",
       "round": 1
     },
     {
       "assembly_index": 6,
       "checks": [
-        "cli_no_mode_exits_1__check_cli_no_mode_exits_1",
-        "cli_no_mode_exits_1__formula"
+        "trailing_digits_dropped__check_trailing_digits_dropped"
       ],
-      "fol": "forall x0. (~has_mode(x0) -> exit_status(x0) = 1)",
-      "id": "cli_no_mode_exits_1",
-      "nl": "Running the program with no mode argument exits with status 1.",
+      "fol": "forall x0. (all_digits(x0) -> decode(concat(\"1a\", x0)) = \"a\")",
+      "id": "trailing_digits_dropped",
+      "nl": "After a well-formed 1a prefix, decode ignores any suffix whose every character satisfies str.isdigit(), including the empty suffix, and returns a single a.",
       "round": 1
+    },
+    {
+      "assembly_index": 7,
+      "checks": [
+        "missing_count_raises__check_missing_count_raises"
+      ],
+      "fol": "forall x0. ((x0 != \"\" & ~starts_with_digit(x0)) -> raises_value_error(x0))",
+      "id": "missing_count_raises",
+      "nl": "Decode raises ValueError when the input is non-empty and its first character does not satisfy str.isdigit(), because int is called on an empty count.",
+      "round": 1
+    },
+    {
+      "assembly_index": 4,
+      "checks": [
+        "cli_encode_exact__check_cli_encode_universal_newlines_and_modes",
+        "cli_encode_exact__formula"
+      ],
+      "fol": "forall x0. stdout_for(\"encode\", x0) = encode(x0)",
+      "id": "cli_encode_exact",
+      "nl": "When the script is run with mode encode, stdout is exactly encode of the full stdin bytes decoded as text, with no extra newline added.",
+      "round": 1
+    },
+    {
+      "assembly_index": 10,
+      "checks": [
+        "cli_other_mode_decodes__check_cli_other_mode_universal_newlines",
+        "cli_other_mode_decodes__formula"
+      ],
+      "fol": "forall x0. (~raises_value_error(x0) -> (stdout_for(\"Encode\", x0) = decode(x0) & stdout_for(\"decode\", x0) = decode(x0)))",
+      "id": "cli_other_mode_decodes",
+      "nl": "When the script is run with a mode other than the exact string encode, including Encode and decode, it decodes stdin whenever that decode call does not raise.",
+      "round": 1
+    },
+    {
+      "assembly_index": 5,
+      "checks": [
+        "unicode_isdigit_decode_raises__check_unicode_superscript_decode",
+        "unicode_isdigit_decode_raises__formula"
+      ],
+      "fol": "exists x0. (x0 = \"²a\" & decode_raises_value_error(encode(x0)))",
+      "id": "unicode_isdigit_decode_raises",
+      "nl": "Some inputs that contain a non-ASCII str.isdigit character, such as \"²a\", encode to a string whose digit run int() rejects, so decode(encode(s)) raises ValueError instead of returning a string.",
+      "refines": "isdigit_not_lossless",
+      "round": 2
+    },
+    {
+      "assembly_index": 9,
+      "checks": [
+        "long_run_encoding_shorter__check_aaa_and_run_compression",
+        "long_run_encoding_shorter__formula"
+      ],
+      "fol": "exists x0. ((x0 = \"aaa\" & encode(x0) = \"3a\") & len(encode(x0)) < len(x0))",
+      "id": "long_run_encoding_shorter",
+      "nl": "A run of three or more identical characters is written as a decimal count plus one character, so some digit-free strings, such as \"aaa\", have a strictly shorter encoding.",
+      "refines": "nondigit_encoding_not_shorter",
+      "round": 2
     }
   ],
   "coverage": {
@@ -163,22 +145,71 @@
     "undefined_behaviour": "A crash, sanitizer report or out-of-contract result under undefined behaviour counts as a counterexample only when the check reproduces it on SRC twice."
   },
   "protocol": 2,
-  "refuted": [],
+  "refuted": [
+    {
+      "counterexamples": [
+        {
+          "attack": "Feed strings containing Unicode isdigit() characters that int() rejects (such as '²a', '³b', '₁x', Kharosthi digits) as well as ASCII digit combinations to test whether decode(encode(x0)) crashes with ValueError or accidentally equals x0.",
+          "check": "isdigit_not_lossless__check_unicode_isdigit_crash_and_fixed_point",
+          "witness": {
+            "encoded": "1²1a",
+            "exception": "ValueError(\"invalid literal for int() with base 10: '1²1'\")",
+            "input": "²a"
+          }
+        }
+      ],
+      "fol": "forall x0. (has_digit(x0) -> decode(encode(x0)) != x0)",
+      "id": "isdigit_not_lossless",
+      "nl": "If a string contains any character for which str.isdigit() is true, decoding its encoding does not return the original string, because those characters are absorbed into counts.",
+      "refined_by": [
+        "unicode_isdigit_decode_raises"
+      ]
+    },
+    {
+      "counterexamples": [
+        {
+          "attack": "Test strings with runs of length >= 3 (such as 'aaa', 'aaaa', 'bbbbbbbbbb') where encode(x0) compresses the run to '3a' (length 2 < 3), refuting len(x0) <= len(encode(x0)).",
+          "check": "nondigit_encoding_not_shorter__check_nondigit_run_compresses",
+          "witness": {
+            "enc": "3a",
+            "len_enc": 2,
+            "len_x0": 3,
+            "x0": "aaa"
+          }
+        },
+        {
+          "attack": "the claim's formula evaluated over the adapter's DOMAIN",
+          "check": "nondigit_encoding_not_shorter__formula",
+          "witness": {
+            "assignment": [
+              "'aaa'"
+            ]
+          }
+        }
+      ],
+      "fol": "forall x0. (~has_digit(x0) -> len(x0) <= len(encode(x0)))",
+      "id": "nondigit_encoding_not_shorter",
+      "nl": "For a string with no str.isdigit() character, the encoding is at least as long as the input, because each character is written with a count of at least one.",
+      "refined_by": [
+        "long_run_encoding_shorter"
+      ]
+    }
+  ],
   "signature_conflicts": [],
   "src": "0cac31005c30317f7460a108662454bb871a9b54ba4d5dd481059c93e9c909ef",
-  "summary": "The program run-length encodes by writing each maximal run as a decimal count plus the character, and decodes by treating digit characters as a count that is applied when a non-digit appears. Digit-free strings round-trip; a one-character input becomes the digit 1 plus that character, and the usual examples (aaab, a, 3a1b) match. Decode is permissive: a leading 01 still emits the following character, a zero count emits nothing, and leftover trailing digits after a canonical digit-free encoding are dropped. A non-empty digit-free payload raises ValueError because the count string is empty. As a script, mode encode writes the encoding and exits 0; any other supplied mode decodes (an all-digit stdin therefore writes nothing and exits 0, while non-empty digit-free stdin exits 1); omitting the mode exits 1. The claim that every string containing a str.isdigit character fails to round-trip by returning a different string was refuted: some Unicode digits make decode raise ValueError instead.",
+  "summary": "rle.py run-length encodes by writing each maximal run as a decimal count glued to its character, and decodes by reading digit runs (including non-ASCII str.isdigit characters) as repeat counts for the following non-digit. Empty input round-trips; documented runs such as aaab become count-plus-character text; a string with no str.isdigit character round-trips; a non-empty encoding always starts with a digit; a lone ASCII digit encodes to two digits and decodes to empty; zero counts emit nothing, leading zeros do not raise the count, and a count of ten is honored; after a well-formed 1a prefix any all-digit suffix is dropped; a non-empty decode that does not start with a digit raises ValueError on an empty count; some inputs such as ²a encode to a digit run that int() rejects, so decode(encode(s)) raises ValueError; runs of three or more identical characters can encode strictly shorter (aaa becomes 3a). The CLI with mode exactly encode writes encode of stdin text with no added newline; any other mode decodes stdin when that call does not raise; missing argv[1] exits 1 with an IndexError whose message contains list index out of range. Refuted: it is not true that every string containing a str.isdigit character merely fails to round-trip (some crash in decode(encode)), and it is not true that a digit-free encoding is always at least as long as the input.",
   "unfalsifiable": [],
   "uses": [
-    "roundtrip_no_digits",
-    "trailing_digits_ignored",
-    "missing_count_value_error",
-    "single_char_encode",
-    "leading_zero_permissive",
-    "zero_count_emits_nothing",
-    "documented_examples",
-    "cli_encode",
+    "doc_and_empty",
+    "digit_count_edges",
+    "missing_mode_exit",
+    "lossless_without_isdigit",
+    "encode_nonempty_starts_digit",
+    "trailing_digits_dropped",
+    "missing_count_raises",
+    "cli_encode_exact",
     "cli_other_mode_decodes",
-    "cli_bad_decode_exits_1",
-    "cli_no_mode_exits_1"
+    "unicode_isdigit_decode_raises",
+    "long_run_encoding_shorter"
   ]
 }
