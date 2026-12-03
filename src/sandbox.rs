@@ -58,11 +58,13 @@ pub fn parse_output(stdout: &str) -> (Verdict, Value) {
     (Verdict::Error, json!("no JSON verdict line"))
 }
 
-fn tail(s: &[u8], n: usize) -> String {
-    let s = String::from_utf8_lossy(s);
+fn tail(s: &str, n: usize) -> String {
     let c: Vec<char> = s.chars().collect();
     c[c.len().saturating_sub(n)..].iter().collect()
 }
+
+/// The last 600 characters of stderr, as stored in the trace.
+const STDERR: usize = 600;
 
 /// Kills the process group led by `pid`, so programs a check launched cannot hold its pipes open.
 fn kill_group(pid: u32) {
@@ -147,7 +149,7 @@ fn run_cmd(mut cmd: Command, timeout: Duration, cleanup: &dyn Fn()) -> Run {
         return Run {
             verdict: Verdict::Error,
             witness: json!("timeout"),
-            stderr: tail(&err, 600),
+            stderr: String::from_utf8_lossy(&err).into_owned(),
             seconds,
         };
     }
@@ -155,7 +157,7 @@ fn run_cmd(mut cmd: Command, timeout: Duration, cleanup: &dyn Fn()) -> Run {
     Run {
         verdict,
         witness,
-        stderr: tail(&err, 600),
+        stderr: String::from_utf8_lossy(&err).into_owned(),
         seconds,
     }
 }
@@ -309,7 +311,9 @@ impl Sandbox for Docker {
                 ch.wait().ok();
             }
         };
-        run_cmd(c, self.timeout + Duration::from_secs(30), &rm)
+        let mut r = run_cmd(c, self.timeout + Duration::from_secs(30), &rm);
+        r.stderr = tail(&r.stderr, STDERR);
+        r
     }
     fn describe(&self) -> Value {
         json!({"backend": "docker", "image": self.image, "image_id": self.image_id, "timeout": self.timeout.as_secs(), "network": "none"})
@@ -351,6 +355,8 @@ impl Sandbox for Local {
         for (p, as_docker) in [(script, "/check/check.py"), (src, "/src"), (&tmp, "/tmp")] {
             r.stderr = r.stderr.replace(&p.display().to_string(), as_docker);
         }
+        // Clipped after renaming, so the kept text does not depend on path lengths either.
+        r.stderr = tail(&r.stderr, STDERR);
         r
     }
     fn describe(&self) -> Value {
