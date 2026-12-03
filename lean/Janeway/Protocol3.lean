@@ -54,29 +54,42 @@ def stripComments (path text : String) : String := Id.run do
   let b := text.toList.toArray
   let atS (i : Nat) (s : String) : Bool := (s.toList.zipIdx).all fun (c, k) => b[i + k]? == some c
   let mut out : Array Char := #[]
-  let mut quote : Option Char := none
+  let mut quote : Option (Char × Bool) := none
   let mut i := 0
   for _ in [0:b.size + 1] do
     if i ≥ b.size then break
     let c := b[i]!
-    if let some q := quote then
-      out := out.push c
-      if c == '\\' && i + 1 < b.size then
-        out := out.push b[i+1]!
-        i := i + 1
-      else if c == q || c == '\n' then
+    if let some (q, triple) := quote then
+      if triple && atS i (String.ofList [q, q, q]) then
+        out := out ++ #[q, q, q]
+        i := i + 3
         quote := none
-      i := i + 1
+      else
+        out := out.push c
+        if c == '\\' && i + 1 < b.size then
+          out := out.push b[i+1]!
+          i := i + 1
+        else if !triple && (c == q || c == '\n') then
+          quote := none
+        i := i + 1
     else if line.any (atS i) then
       while i < b.size && b[i]! != '\n' do i := i + 1
     else if let some (o, cl) := block.filter (fun (o, _) => atS i o) then
       i := i + o.length
+      let mut nl := false
       while i < b.size && !atS i cl do
-        if b[i]! == '\n' then out := out.push '\n'
+        if b[i]! == '\n' then
+          out := out.push '\n'
+          nl := true
         i := i + 1
+      if !nl then out := out.push ' '
       i := i + cl.length
+    else if e == "py" && (atS i "\"\"\"" || atS i "'''") then
+      out := out ++ #[c, c, c]
+      i := i + 3
+      quote := some (c, true)
     else
-      if c == '"' || (c == '\'' && e != "rs" && e != "lean") then quote := some c
+      if c == '"' || (c == '\'' && e != "rs" && e != "lean") then quote := some (c, false)
       out := out.push c
       i := i + 1
   return String.ofList out.toList
@@ -87,14 +100,19 @@ def stripComments (path text : String) : String := Id.run do
 #guard stripComments "README.md" "# Title\ntext\n" == "\n\n"
 #guard stripComments "q.rs" "let s = \"a // b\"; // c\n" == "let s = \"a // b\"; \n"
 #guard stripComments "f.lean" "def x := 1 -- c\n/- b\n-/ def y := 2\n" == "def x := 1 \n\n def y := 2\n"
+#guard stripComments "t.c" "int/**/x;\n" == "int x;\n"
+#guard stripComments "s.py" "s = \"\"\"\n# kept\n\"\"\" # gone\nt = '''it's'''\n" == "s = \"\"\"\n# kept\n\"\"\" \nt = '''it's'''\n"
 #guard seed (String.join (List.replicate 32 "ab")) "c" == "ecaed17032eefc1ebe72603c7258a0865a50eb2b46284e88783c200ecae6bc7e"
 
 /-- sha256 over `<sha256(stripped)>  <path>\n` for every SRC file, as `critic_manifest`. -/
 def criticManifest (src : System.FilePath) (paths : Array String) : IO String := do
   let mut m := ""
   for p in paths do
-    let t ← IO.FS.readFile (src / p)
-    m := m ++ s!"{Sha256.hashString (stripComments p t)}  {p}\n"
+    let bs ← IO.FS.readBinFile (src / p)
+    let h := match String.fromUTF8? bs with
+      | some t => Sha256.hashString (stripComments p t)
+      | none => Sha256.digest bs
+    m := m ++ s!"{h}  {p}\n"
   return Sha256.hashString m
 
 end Janeway.Protocol3

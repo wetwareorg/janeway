@@ -236,18 +236,24 @@ pub fn strip_comments(path: &str, text: &str) -> String {
         _ => (&[], None),
     };
     let mut out = String::with_capacity(text.len());
-    let mut quote: Option<char> = None;
+    let mut quote: Option<(char, bool)> = None;
     let mut i = 0;
     let b: Vec<char> = text.chars().collect();
     let at = |i: usize, s: &str| s.chars().enumerate().all(|(k, c)| b.get(i + k) == Some(&c));
     while i < b.len() {
         let c = b[i];
-        if let Some(q) = quote {
+        if let Some((q, triple)) = quote {
+            if triple && at(i, &q.to_string().repeat(3)) {
+                out.extend([q; 3]);
+                i += 3;
+                quote = None;
+                continue;
+            }
             out.push(c);
             if c == '\\' && i + 1 < b.len() {
                 out.push(b[i + 1]);
                 i += 1;
-            } else if c == q || c == '\n' {
+            } else if !triple && (c == q || c == '\n') {
                 quote = None;
             }
         } else if line.iter().any(|m| at(i, m)) {
@@ -257,17 +263,28 @@ pub fn strip_comments(path: &str, text: &str) -> String {
             continue;
         } else if let Some((open, close)) = block.filter(|(o, _)| at(i, o)) {
             i += open.chars().count();
+            let mut nl = false;
             while i < b.len() && !at(i, close) {
                 if b[i] == '\n' {
                     out.push('\n');
+                    nl = true;
                 }
                 i += 1;
             }
+            // A comment still separates the tokens around it.
+            if !nl {
+                out.push(' ');
+            }
             i += close.chars().count();
+            continue;
+        } else if ext == "py" && (at(i, "\"\"\"") || at(i, "'''")) {
+            out.extend([c; 3]);
+            i += 3;
+            quote = Some((c, true));
             continue;
         } else {
             if c == '"' || (c == '\'' && ext != "rs" && ext != "lean") {
-                quote = Some(c);
+                quote = Some((c, false));
             }
             out.push(c);
         }
@@ -276,31 +293,37 @@ pub fn strip_comments(path: &str, text: &str) -> String {
     out
 }
 
-/// The critic's view of SRC: a scratch copy of every file with its comments stripped.
+/// A file as the critic sees it: text with its comments stripped; other bytes unchanged, so
+/// `render_src` still counts them unreadable rather than showing them.
+fn critic_bytes(src: &Path, p: &str) -> Result<Vec<u8>> {
+    Ok(match String::from_utf8(std::fs::read(src.join(p))?) {
+        Ok(t) => strip_comments(p, &t).into_bytes(),
+        Err(e) => e.into_bytes(),
+    })
+}
+
+/// The critic's view of SRC: an owner-only scratch copy of every file with its comments stripped.
 fn critic_dir(src: &Path, files: &[(String, String)]) -> Result<PathBuf> {
+    use std::os::unix::fs::DirBuilderExt;
     let dir = std::env::temp_dir().join(format!(
         "janeway-critic-{}-{}",
         std::process::id(),
         entropy()?
     ));
+    std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
     for (p, _) in files {
-        let text = String::from_utf8_lossy(&std::fs::read(src.join(p))?).into_owned();
         let to = dir.join(p);
         std::fs::create_dir_all(to.parent().unwrap())?;
-        std::fs::write(&to, strip_comments(p, &text))?;
+        std::fs::write(&to, critic_bytes(src, p)?)?;
     }
     Ok(dir)
 }
 
-/// sha256 of `<sha256(stripped)>  <path>\n` over SRC, as the SRC manifest is.
+/// sha256 of `<sha256(critic's view)>  <path>\n` over SRC, as the SRC manifest is.
 pub fn critic_manifest(src: &Path, files: &[(String, String)]) -> Result<String> {
     let mut m = String::new();
     for (p, _) in files {
-        let text = String::from_utf8_lossy(&std::fs::read(src.join(p))?).into_owned();
-        m.push_str(&format!(
-            "{}  {p}\n",
-            sha256_hex(strip_comments(p, &text).as_bytes())
-        ));
+        m.push_str(&format!("{}  {p}\n", sha256_hex(&critic_bytes(src, p)?)));
     }
     Ok(sha256_hex(m.as_bytes()))
 }
@@ -1346,12 +1369,6 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
         if run["membrane"] != json!(grants_of(&profile)) {
             bail!("the run's membrane is not the profile's");
         }
-        let files: Vec<(String, String)> = of(ev, "file")
-            .map(|f| (str_of(f, "path"), str_of(f, "sha256")))
-            .collect();
-        if run["critic_view"] != critic_manifest(&dir.join("src"), &files)? {
-            bail!("critic_view is not SRC with its comments stripped");
-        }
     }
     for e in std::fs::read_dir(dir)? {
         let n = e?.file_name().to_string_lossy().to_string();
@@ -1379,6 +1396,14 @@ pub fn audit(dir: &Path, head: &str, ev: &[Value]) -> Result<Value> {
     listed.sort();
     if on_disk != listed || run["files"] != json!(listed.len()) {
         bail!("src/ does not hold exactly the files the trace lists");
+    }
+    if p3 {
+        let files: Vec<(String, String)> = of(ev, "file")
+            .map(|f| (str_of(f, "path"), str_of(f, "sha256")))
+            .collect();
+        if run["critic_view"] != critic_manifest(&dir.join("src"), &files)? {
+            bail!("critic_view is not SRC with its comments stripped");
+        }
     }
 
     // stored model calls
@@ -1699,6 +1724,12 @@ mod p3_tests {
                 "f.lean",
                 "def x := 1 -- c\n/- b\n-/ def y := 2\n",
                 "def x := 1 \n\n def y := 2\n",
+            ),
+            ("t.c", "int/**/x;\n", "int x;\n"),
+            (
+                "s.py",
+                "s = \"\"\"\n# kept\n\"\"\" # gone\nt = '''it's'''\n",
+                "s = \"\"\"\n# kept\n\"\"\" \nt = '''it's'''\n",
             ),
         ] {
             assert_eq!(strip_comments(p, i), o, "{p}");
