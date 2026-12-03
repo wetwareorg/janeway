@@ -134,7 +134,10 @@ def audit2 (dir : System.FilePath) (head : String) (evs : Array Json) :
     let stored ← IO.ofExcept (Json.parse (← IO.FS.readFile (dir / "minds" / s!"{r}.json")))
     let body := stored.getObjValD "request"
     if Sha256.hashString body.compress != r then fail s!"minds/{r}.json does not hash to its name"
-    if str body "model" != str (run.getObjValD role) "model" then fail s!"minds/{r}.json was not asked of the pinned {role}"
+    let system := ((body.getObjValD "messages").getArrVal? 0).toOption.getD Json.null
+    let charter ← IO.FS.readFile (dir / s!"charter-{role}.md")
+    if str body "model" != str (run.getObjValD role) "model" || (system.getObjValD "content").getStr?.toOption != some charter then
+      fail s!"minds/{r}.json was not asked of the pinned {role}"
     if str e "model" != str (stored.getObjValD "response") "model" then fail s!"{str e "e"} event misnames the model that answered {r}"
   if (← filesUnder (dir / "minds")) != sorted (reqs.map (· ++ ".json")) then
     fail "minds/ does not hold exactly the calls the trace makes"
