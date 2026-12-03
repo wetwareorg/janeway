@@ -297,6 +297,16 @@ fn main() -> Result<()> {
             }
             let (head, ev) = trace::read(&run.join("trace.txt"))?;
             let r = &ev.first().context("empty trace")?.clone();
+            let image = r["sandbox"]["image"].as_str();
+            if sandbox.as_deref().unwrap_or("docker") == "docker"
+                && dockerfile.is_none()
+                && image.is_some_and(|i| i != sandbox::default_image())
+            {
+                anyhow::bail!(
+                    "replay: the run used a custom image ({}); pass its --dockerfile",
+                    image.unwrap()
+                );
+            }
             // Checks load SRC: the frozen copy must be the one the run recorded before any runs.
             let scratch = std::env::temp_dir().join(format!(
                 "janeway-src-{}-{}",

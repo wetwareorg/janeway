@@ -181,13 +181,25 @@ pub struct Docker {
     pub timeout: Duration,
 }
 
+fn image(dockerfile: &str) -> String {
+    format!(
+        "janeway-sandbox:{}",
+        &sha256_hex(dockerfile.as_bytes())[..12]
+    )
+}
+
+/// The image tag `Docker::build` gives the built-in Dockerfile.
+pub fn default_image() -> String {
+    image(DOCKERFILE)
+}
+
 impl Docker {
     pub fn build(dockerfile: Option<&Path>, timeout: Duration) -> Result<Self> {
         let text = match dockerfile {
             Some(p) => std::fs::read_to_string(p)?,
             None => DOCKERFILE.to_string(),
         };
-        let image = format!("janeway-sandbox:{}", &sha256_hex(text.as_bytes())[..12]);
+        let image = image(&text);
         let have = Command::new("docker")
             .args(["image", "inspect", &image])
             .stdout(Stdio::null())
