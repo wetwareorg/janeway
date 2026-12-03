@@ -56,14 +56,9 @@ fn expr(f: &F, depth: usize) -> String {
         F::Pred(p, a)
             if a.len() == 2 && ["=", "!=", "<", "<=", ">", ">="].contains(&p.as_str()) =>
         {
-            let (x, y) = (term(&a[0]), term(&a[1]));
-            match p.as_str() {
-                "=" => format!("({x} == {y})"),
-                "!=" => format!("({x} != {y})"),
-                op => format!("_cmp({x}, {op:?}, {y})"),
-            }
+            format!("_cmp({}, {p:?}, {})", term(&a[0]), term(&a[1]))
         }
-        F::Pred(p, a) => format!("bool({}({}))", py_name(p), args(a)),
+        F::Pred(p, a) => format!("bool(_v({}({})))", py_name(p), args(a)),
         F::Not(g) => format!("(not {})", expr(g, depth)),
         F::And(a, b) => format!("({} and {})", expr(a, depth), expr(b, depth)),
         F::Or(a, b) => format!("({} or {})", expr(a, depth), expr(b, depth)),
@@ -106,20 +101,35 @@ pub fn evaluator(f: &F) -> String {
 _D = list(DOMAIN)
 if not _D:
     raise SystemExit("DOMAIN is empty")
+class _Undef(Exception):
+    pass
+def _v(x):
+    # Adapters return None outside a function's sort: an atom over it has no truth value.
+    if x is None:
+        raise _Undef
+    return x
 def _cmp(a, op, b):
-    # An ordering between values of different sorts (or an undefined None) is false, as `=` is.
+    a, b = _v(a), _v(b)
+    # An ordering between values of different sorts is false, as `=` is.
     try:
-        return {{"<": _op.lt, "<=": _op.le, ">": _op.gt, ">=": _op.ge}}[op](a, b)
+        return {{"=": _op.eq, "!=": _op.ne, "<": _op.lt, "<=": _op.le, ">": _op.gt, ">=": _op.ge}}[op](a, b)
     except TypeError:
         return False
 def _holds({params}):
     return {e}
 _n = 0
 for _xs in _it.product(_D, repeat={k}):
+    # An assignment that reaches an undefined value is skipped: it neither passes nor refutes.
+    try:
+        _ok = _holds(*_xs)
+    except _Undef:
+        continue
     _n += 1
-    if not _holds(*_xs):
+    if not _ok:
         _a = [repr(x)[:200] for x in _xs]
         {fail}
+if not _n:
+    raise SystemExit("no assignment in the sample domain is defined")
 print(_json.dumps({{"verdict": "pass", "witness": {{"assignments": _n, "domain": _bi.len(_D)}}}}))
 "#,
         params = vars.join(", "),
@@ -157,7 +167,7 @@ mod tests {
         let mixed =
             "def size(x): return len(x) if isinstance(x, str) else None\nDOMAIN = ['', 'a', 3]\n";
         assert!(run(&check(&g, mixed)).contains("\"verdict\": \"pass\""));
-        let shadow = "def len(x): return None\nDOMAIN = [1, 2]\n";
+        let shadow = "def len(x): return 0\nDOMAIN = [1, 2]\n";
         let h = parse_closed("forall x. len(x) = len(x)").unwrap();
         assert!(run(&check(&h, shadow)).contains("\"domain\": 2"));
         let some = "def big(x): return x > 5\nDOMAIN = [1, 2]\n";
@@ -171,6 +181,26 @@ mod tests {
         }
         let out = run(&check(&parse_closed("forall x. big(x)").unwrap(), some));
         assert!(out.contains("\"verdict\": \"fail\""));
+        let partial = "def f(x): return None if x == 3 else x\ndef g(x): return None if x == 3 else 1\nDOMAIN = [1, 3]\n";
+        let out = run(&check(
+            &parse_closed("forall x. f(x) = g(x)").unwrap(),
+            partial,
+        ));
+        assert!(out.contains("\"assignments\": 1"), "{out}");
+        let out = run(&check(
+            &parse_closed("forall x. f(x) != g(x)").unwrap(),
+            partial,
+        ));
+        assert!(
+            out.contains("\"verdict\": \"fail\"") && out.contains("[\"1\"]"),
+            "{out}"
+        );
+        let none = "def f(x): return None\nDOMAIN = [1]\n";
+        let out = run(&check(
+            &parse_closed("forall x. f(x) = f(x)").unwrap(),
+            none,
+        ));
+        assert!(!out.contains("verdict"), "{out}");
     }
 
     fn run(code: &str) -> String {
