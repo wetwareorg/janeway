@@ -1,0 +1,188 @@
+{
+  "image_id": "sha256:125620079d8427ee381ff08262cc67ee3a294d5bd299b8371dbe2c496fa14a82",
+  "janeway": "0.1.0",
+  "seconds": {
+    "decode_empty__decode_empty_str": {
+      "mutant:m7": 0.203,
+      "mutant:m8": 0.224,
+      "sham": 0.205,
+      "src": 0.203,
+      "src-again": 0.203
+    },
+    "decode_empty__formula": {
+      "mutant:m7": 0.222,
+      "mutant:m8": 0.203,
+      "sham": 0.223,
+      "src": 0.202,
+      "src-again": 0.223
+    },
+    "digit_breaks_roundtrip__digit_roundtrip_counterexample": {
+      "mutant:m2": 0.162,
+      "mutant:m3": 0.263,
+      "mutant:m4": 0.263,
+      "sham": 0.166,
+      "src": 0.485,
+      "src-again": 0.507
+    },
+    "digit_breaks_roundtrip__formula": {
+      "mutant:m2": 0.203,
+      "mutant:m3": 0.184,
+      "mutant:m4": 0.183,
+      "sham": 0.203,
+      "src": 0.223,
+      "src-again": 0.202
+    },
+    "doc_examples__doc_examples_exact": {
+      "mutant:m1": 0.308,
+      "mutant:m3": 0.306,
+      "mutant:m6": 0.307,
+      "sham": 0.311,
+      "src": 0.324,
+      "src-again": 0.327
+    },
+    "doc_examples__formula": {
+      "mutant:m1": 0.265,
+      "mutant:m3": 0.268,
+      "mutant:m6": 0.286,
+      "sham": 0.269,
+      "src": 0.285,
+      "src-again": 0.287
+    },
+    "encode_empty_iff__encode_empty_input": {
+      "mutant:m2": 0.224,
+      "mutant:m7": 0.184,
+      "sham": 0.223,
+      "src": 0.223,
+      "src-again": 0.225
+    },
+    "encode_empty_iff__encode_nonempty_inputs": {
+      "mutant:m1": 0.183,
+      "mutant:m2": 0.185,
+      "mutant:m3": 0.182,
+      "sham": 0.183,
+      "src": 0.183,
+      "src-again": 0.184
+    },
+    "encode_empty_iff__formula": {
+      "mutant:m1": 0.182,
+      "mutant:m2": 0.183,
+      "mutant:m3": 0.202,
+      "mutant:m7": 0.203,
+      "sham": 0.183,
+      "src": 0.185,
+      "src-again": 0.187
+    },
+    "missing_count_raises__formula": {
+      "mutant:m7": 0.183,
+      "mutant:m8": 0.222,
+      "mutant:m9": 0.183,
+      "sham": 0.184,
+      "src": 0.163,
+      "src-again": 0.206
+    },
+    "missing_count_raises__missing_count_raises_value_error": {
+      "mutant:m7": 0.183,
+      "mutant:m8": 0.208,
+      "mutant:m9": 0.222,
+      "sham": 0.205,
+      "src": 0.204,
+      "src-again": 0.202
+    },
+    "nonempty_encode_min_len__formula": {
+      "mutant:m1": 0.183,
+      "mutant:m2": 0.184,
+      "mutant:m3": 0.183,
+      "sham": 0.182,
+      "src": 0.225,
+      "src-again": 0.162
+    },
+    "nonempty_encode_min_len__nonempty_encode_len_and_digit": {
+      "mutant:m1": 0.203,
+      "mutant:m2": 0.186,
+      "mutant:m3": 0.182,
+      "sham": 0.202,
+      "src": 0.204,
+      "src-again": 0.203
+    },
+    "not_left_inverse__formula": {
+      "mutant:m1": 0.182,
+      "mutant:m2": 0.223,
+      "mutant:m3": 0.225,
+      "sham": 0.204,
+      "src": 0.183,
+      "src-again": 0.163
+    },
+    "not_left_inverse__non_canonical_decode_witness": {
+      "mutant:m1": 0.184,
+      "mutant:m2": 0.202,
+      "mutant:m3": 0.185,
+      "sham": 0.183,
+      "src": 0.225,
+      "src-again": 0.186
+    },
+    "roundtrip_without_digits__formula": {
+      "mutant:m1": 0.31,
+      "mutant:m2": 0.306,
+      "mutant:m6": 0.295,
+      "sham": 0.266,
+      "src": 0.226,
+      "src-again": 0.248
+    },
+    "roundtrip_without_digits__roundtrip_nondigit_strings": {
+      "mutant:m1": 0.245,
+      "mutant:m2": 0.226,
+      "mutant:m6": 0.206,
+      "sham": 0.243,
+      "src": 0.245,
+      "src-again": 0.263
+    },
+    "single_nondigit_char__formula": {
+      "mutant:m1": 0.202,
+      "mutant:m3": 0.206,
+      "mutant:m6": 0.184,
+      "sham": 0.223,
+      "src": 0.284,
+      "src-again": 0.285
+    },
+    "single_nondigit_char__single_nondigit_char_cases": {
+      "mutant:m1": 0.307,
+      "mutant:m3": 0.266,
+      "mutant:m6": 0.265,
+      "sham": 0.248,
+      "src": 0.264,
+      "src-again": 0.267
+    },
+    "trailing_digits_ignored__formula": {
+      "mutant:m7": 0.203,
+      "mutant:m8": 0.225,
+      "mutant:m9": 0.204,
+      "sham": 0.184,
+      "src": 0.203,
+      "src-again": 0.166
+    },
+    "trailing_digits_ignored__trailing_digits_discarded": {
+      "mutant:m7": 0.204,
+      "mutant:m8": 0.182,
+      "mutant:m9": 0.203,
+      "sham": 0.246,
+      "src": 0.203,
+      "src-again": 0.224
+    },
+    "zero_and_split_runs__decode_trailing_and_split_runs": {
+      "mutant:m7": 0.183,
+      "mutant:m8": 0.225,
+      "mutant:m9": 0.224,
+      "sham": 0.184,
+      "src": 0.223,
+      "src-again": 0.222
+    },
+    "zero_and_split_runs__formula": {
+      "mutant:m7": 0.183,
+      "mutant:m8": 0.185,
+      "mutant:m9": 0.182,
+      "sham": 0.185,
+      "src": 0.183,
+      "src-again": 0.184
+    }
+  }
+}
