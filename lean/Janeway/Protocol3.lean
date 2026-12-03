@@ -47,7 +47,10 @@ def stripComments (path text : String) : String := Id.run do
   let (line, block) : List String × Option (String × String) :=
     if ["py", "sh", "rb", "toml", "yaml", "yml", "r", "pl"].contains e then (["#"], none)
     else if ["c", "h", "cc", "cpp", "hpp", "rs", "js", "mjs", "ts", "go", "java", "cs", "swift", "kt", "bend"].contains e then (["//"], some ("/*", "*/"))
-    else if ["lean", "hs", "lua", "sql"].contains e then (["--"], some ("/-", "-/"))
+    else if e == "lean" then (["--"], some ("/-", "-/"))
+    else if e == "hs" then (["--"], some ("{-", "-}"))
+    else if e == "sql" then (["--"], some ("/*", "*/"))
+    else if e == "lua" then (["--"], none)
     else ([], none)
   if ["md", "txt", "rst", "adoc", "html", "org", "tex"].contains e then
     return String.ofList (text.toList.filter (· == '\n'))
@@ -69,14 +72,14 @@ def stripComments (path text : String) : String := Id.run do
         if c == '\\' && i + 1 < b.size then
           out := out.push b[i+1]!
           i := i + 1
-        else if !triple && (c == q || c == '\n') then
+        else if !triple && (c == q || (c == '\n' && q != '`')) then
           quote := none
         i := i + 1
     else if line.any (atS i) then
       while i < b.size && b[i]! != '\n' do i := i + 1
     else if let some (o, cl) := block.filter (fun (o, _) => atS i o) then
       i := i + o.length
-      let nests := e == "rs" || e == "lean"
+      let nests := e == "rs" || e == "lean" || e == "hs"
       let mut depth := 1
       let mut nl := false
       while i < b.size && depth > 0 do
@@ -97,7 +100,8 @@ def stripComments (path text : String) : String := Id.run do
       i := i + 3
       quote := some (c, true)
     else
-      if c == '"' || (c == '\'' && e != "rs" && e != "lean") then quote := some (c, false)
+      if c == '"' || (c == '\'' && e != "rs" && e != "lean") || (c == '`' && ["js", "mjs", "ts"].contains e) then
+        quote := some (c, false)
       out := out.push c
       i := i + 1
   return String.ofList out.toList
@@ -109,6 +113,8 @@ def stripComments (path text : String) : String := Id.run do
 #guard stripComments "q.rs" "let s = \"a // b\"; // c\n" == "let s = \"a // b\"; \n"
 #guard stripComments "f.lean" "def x := 1 -- c\n/- b\n-/ def y := 2\n" == "def x := 1 \n\n def y := 2\n"
 #guard stripComments "t.c" "int/**/x;\n" == "int x;\n"
+#guard stripComments "q.sql" "select 1 /* x */ -- y\n" == "select 1   \n"
+#guard stripComments "t.js" "let u = `a // b\n// c`; // d\n" == "let u = `a // b\n// c`; \n"
 #guard stripComments "n.rs" "a /* x /* y */ z */ b\n" == "a   b\n"
 #guard stripComments "n.lean" "a /- x /- y -/ z -/ b\n" == "a   b\n"
 #guard stripComments "n.c" "a /* x /* y */ z */ b\n" == "a   z */ b\n"

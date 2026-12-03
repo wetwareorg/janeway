@@ -229,7 +229,10 @@ pub fn strip_comments(path: &str, text: &str) -> String {
         "py" | "sh" | "rb" | "toml" | "yaml" | "yml" | "r" | "pl" => (&["#"], None),
         "c" | "h" | "cc" | "cpp" | "hpp" | "rs" | "js" | "mjs" | "ts" | "go" | "java" | "cs"
         | "swift" | "kt" | "bend" => (&["//"], Some(("/*", "*/"))),
-        "lean" | "hs" | "lua" | "sql" => (&["--"], Some(("/-", "-/"))),
+        "lean" => (&["--"], Some(("/-", "-/"))),
+        "hs" => (&["--"], Some(("{-", "-}"))),
+        "sql" => (&["--"], Some(("/*", "*/"))),
+        "lua" => (&["--"], None),
         "md" | "txt" | "rst" | "adoc" | "html" | "org" | "tex" => {
             return text.chars().filter(|c| *c == '\n').collect();
         }
@@ -253,7 +256,7 @@ pub fn strip_comments(path: &str, text: &str) -> String {
             if c == '\\' && i + 1 < b.len() {
                 out.push(b[i + 1]);
                 i += 1;
-            } else if !triple && (c == q || c == '\n') {
+            } else if !triple && (c == q || (c == '\n' && q != '`')) {
                 quote = None;
             }
         } else if line.iter().any(|m| at(i, m)) {
@@ -263,7 +266,7 @@ pub fn strip_comments(path: &str, text: &str) -> String {
             continue;
         } else if let Some((open, close)) = block.filter(|(o, _)| at(i, o)) {
             i += open.chars().count();
-            let nests = ext == "rs" || ext == "lean";
+            let nests = matches!(ext, "rs" | "lean" | "hs");
             let (mut depth, mut nl) = (1, false);
             while i < b.len() && depth > 0 {
                 if at(i, close) {
@@ -291,7 +294,8 @@ pub fn strip_comments(path: &str, text: &str) -> String {
             quote = Some((c, true));
             continue;
         } else {
-            if c == '"' || (c == '\'' && ext != "rs" && ext != "lean") {
+            let js = matches!(ext, "js" | "mjs" | "ts");
+            if c == '"' || (c == '\'' && ext != "rs" && ext != "lean") || (c == '`' && js) {
                 quote = Some((c, false));
             }
             out.push(c);
@@ -1736,6 +1740,12 @@ mod p3_tests {
                 "def x := 1 \n\n def y := 2\n",
             ),
             ("t.c", "int/**/x;\n", "int x;\n"),
+            ("q.sql", "select 1 /* x */ -- y\n", "select 1   \n"),
+            (
+                "t.js",
+                "let u = `a // b\n// c`; // d\n",
+                "let u = `a // b\n// c`; \n",
+            ),
             ("n.rs", "a /* x /* y */ z */ b\n", "a   b\n"),
             ("n.lean", "a /- x /- y -/ z -/ b\n", "a   b\n"),
             ("n.c", "a /* x /* y */ z */ b\n", "a   z */ b\n"),
