@@ -313,11 +313,17 @@ def _defined(f, x):
         return bool(f(x))
     except _Undef:
         return None
-# A sample that reaches an undefined value is left out of a nested quantifier, whatever its order.
+# A sample that reaches an undefined value is left out of a nested quantifier, whatever its order;
+# a quantifier with no defined sample is itself undefined.
+def _some(f):
+    d = [v for v in (_defined(f, x) for x in _D) if v is not None]
+    if not d:
+        raise _Undef
+    return d
 def _all(f):
-    return all(_defined(f, x) is not False for x in _D)
+    return all(_some(f))
 def _any(f):
-    return any(_defined(f, x) is True for x in _D)
+    return any(_some(f))
 def _holds({params}):
     return {e}
 _n = 0
@@ -422,6 +428,10 @@ mod tests {
         let np = "class N:\n    def __eq__(s, o): return 1\ndef f(x): return N()\nDOMAIN = [1]\n";
         let e = parse_closed("forall x. exists y. f(y) = x").unwrap();
         assert!(run(&check(&e, np)).contains("\"verdict\": \"pass\""));
+        let undef = "def f(x): return None\nDOMAIN = [1, 3]\n";
+        let e = parse_closed("forall x. x = 1 -> forall y. f(y) = 1").unwrap();
+        let out = run(&check(&e, undef));
+        assert!(out.contains("\"assignments\": 1"), "{out}");
     }
 
     fn run(code: &str) -> String {
