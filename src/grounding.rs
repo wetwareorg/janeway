@@ -310,7 +310,7 @@ def _cmp(a, op, b):
         return False
 def _defined(f, x):
     try:
-        return f(x)
+        return bool(f(x))
     except _Undef:
         return None
 # A sample that reaches an undefined value is left out of a nested quantifier, whatever its order.
@@ -418,6 +418,10 @@ mod tests {
         let inner = "def f(x): return None\ndef p(x): return x is not None\nDOMAIN = [1]\n";
         let out = run(&check(&parse_closed("forall x. p(f(x))").unwrap(), inner));
         assert!(!out.contains("verdict"), "{out}");
+        // NumPy-style comparisons return truthy values that are not `True`.
+        let np = "class N:\n    def __eq__(s, o): return 1\ndef f(x): return N()\nDOMAIN = [1]\n";
+        let e = parse_closed("forall x. exists y. f(y) = x").unwrap();
+        assert!(run(&check(&e, np)).contains("\"verdict\": \"pass\""));
     }
 
     fn run(code: &str) -> String {
