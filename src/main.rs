@@ -290,6 +290,14 @@ fn main() -> Result<()> {
             }
             let (head, ev) = trace::read(&run.join("trace.txt"))?;
             let r = &ev.first().context("empty trace")?.clone();
+            // Checks load SRC: the frozen copy must be the one the run recorded before any runs.
+            let scratch = std::env::temp_dir().join(format!("janeway-src-{}", std::process::id()));
+            std::fs::create_dir_all(&scratch)?;
+            let snap = sandbox::snapshot(&run.join("src"), &scratch, &scratch, true, true);
+            std::fs::remove_dir_all(&scratch).ok();
+            if Some(snap?.hash.as_str()) != r["src"].as_str() {
+                anyhow::bail!("replay: src/ does not match the SRC hash in the trace");
+            }
             let protocol = r["protocol"].as_u64().unwrap_or(1) as u8;
             let s = |v: &serde_json::Value| v.as_str().unwrap_or("").to_string();
             let skipped = r["coverage"]["skipped"].as_array().map(|a| {
